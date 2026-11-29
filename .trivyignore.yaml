@@ -22,3 +22,16 @@ vulnerabilities:
   - id: CVE-2026-78661
     statement: golang.org/x/net v0.60.0 inside CLIProxyAPI's binary in the third-party cpa image; a denial of service in the HTML parser; the fix is in a CLIProxyAPI release, so the pin moves when one has it (our own Caddy build has it raised in the Dockerfile)
     expired_at: 2026-12-12
+  # Debian 12 packages in every image built on debian:bookworm-slim (and the cpa image's own base). Debian has fixed them in its security
+  # archive, but the newest bookworm-slim (24 Nov 2026) still ships the old versions. Our binaries link only libc, libm and
+  # libgcc_s (checked with ldd) and no container authenticates anyone; CLIProxyAPI in the cpa image was not checked. Look again when
+  # the next base image has the fixes.
+  - id: CVE-2025-6020
+    statement: linux-pam (libpam0g, libpam-modules, libpam-runtime) in the Debian base; nothing in the images authenticates through PAM (no login, su or sshd, nologin shells); the fix is in the next bookworm-slim image
+    expired_at: 2026-12-12
+  - id: CVE-2026-124851
+    statement: libzstd1 in the Debian base; none of our binaries links it (they link only libc, libm and libgcc_s); the fix is in the next bookworm-slim image
+    expired_at: 2026-12-12
+  - id: CVE-2026-85091
+    statement: zlib1g's gz file API in the Debian base; none of our binaries links zlib (they link only libc, libm and libgcc_s); the fix is in the next bookworm-slim image
+    expired_at: 2026-12-12
