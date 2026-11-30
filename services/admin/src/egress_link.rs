@@ -7,7 +7,7 @@
 //! proxy is seen at once). No entry is `allow_private` unless the administrator approved that destination for that source
 //! (`egress_approvals`, P4.4a): an approval is the only way a private address is allowed, and its change is an audited action. Each push is recorded in the auditor first (source, count, version:
 //! no host) and is not made if that fails. A proxy that does not answer is a log line and a sentence for the Services page; it
-//! never blocks saving settings, since the push retries. `ASKBAR_EGRESS_PROXY_URL` unset means no link is made (`main`).
+//! never blocks saving settings, since the push retries. `TETERA_EGRESS_PROXY_URL` unset means no link is made (`main`).
 //!
 //! No host, topic or token is logged, returned or put in an error here.
 
@@ -15,10 +15,6 @@ use crate::alerter_link::{read_email, read_ntfy};
 use crate::link_client::LinkClient;
 use crate::web::{err, Failure};
 use crate::AdminState;
-use askbar_proto::egress::{normalize_host, Host};
-use askbar_proto::egress::{Denied, EgressConfig, EgressStatus, Entry, SourceRules};
-use askbar_proto::http::ApiError;
-use askbar_proto::problem::ErrorCode;
 use axum::{extract::Query, extract::State, http::StatusCode, Json};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
@@ -27,15 +23,19 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
+use tetera_proto::egress::{normalize_host, Host};
+use tetera_proto::egress::{Denied, EgressConfig, EgressStatus, Entry, SourceRules};
+use tetera_proto::http::ApiError;
+use tetera_proto::problem::ErrorCode;
 
 /// The link's name, as `bootstrap` names it.
-pub const LINK: &str = askbar_proto::links::ADMIN_EGRESS_PROXY;
+pub const LINK: &str = tetera_proto::links::ADMIN_EGRESS_PROXY;
 /// How often the admin reads the proxy's status (ADR 0028: every 10 to 15 seconds).
 const CHECK_EVERY: Duration = Duration::from_secs(12);
 
-/// The proxy's address, or `None` (no push): `ASKBAR_EGRESS_PROXY_URL`, `http://egress-admin-host:8086` in the stack.
+/// The proxy's address, or `None` (no push): `TETERA_EGRESS_PROXY_URL`, `http://egress-admin-host:8086` in the stack.
 pub fn proxy_url() -> Option<String> {
-    std::env::var("ASKBAR_EGRESS_PROXY_URL").ok().filter(|v| !v.trim().is_empty())
+    std::env::var("TETERA_EGRESS_PROXY_URL").ok().filter(|v| !v.trim().is_empty())
 }
 
 /// The token this admin sends the proxy, made by `bootstrap` (ADR 0049).
@@ -202,7 +202,7 @@ fn checked(source: &str, host: &str, port: u16) -> Result<String, Failure> {
 pub async fn put_approval(
     State(state): St,
     notes: Option<axum::Extension<crate::actions::ActionNotes>>,
-    askbar_proto::http::ApiJson(mut a): askbar_proto::http::ApiJson<Approval>,
+    tetera_proto::http::ApiJson(mut a): tetera_proto::http::ApiJson<Approval>,
 ) -> Result<Json<Approval>, Failure> {
     a.host = checked(&a.source, &a.host, a.port)?;
     if a.note.chars().count() > MAX_NOTE_CHARS {
@@ -330,7 +330,7 @@ impl EgressLink {
         Arc::new(EgressLink {
             denied: Default::default(),
             last: Default::default(),
-            link: LinkClient::new(base, token, LINK, "egress-proxy", askbar_proto::paths::EGRESS_PROXY_V1, Duration::from_secs(15)),
+            link: LinkClient::new(base, token, LINK, "egress-proxy", tetera_proto::paths::EGRESS_PROXY_V1, Duration::from_secs(15)),
         })
     }
 
@@ -356,7 +356,7 @@ impl EgressLink {
 
     /// `GET /status`: `None` if the proxy did not answer or did not take the token.
     pub async fn status_now(&self) -> Option<EgressStatus> {
-        let result = self.link.request(reqwest::Method::GET, askbar_service::routes::STATUS, None).await;
+        let result = self.link.request(reqwest::Method::GET, tetera_service::routes::STATUS, None).await;
         let ok = match &result {
             Ok((200, body)) => serde_json::from_slice::<EgressStatus>(body).ok(),
             _ => None,
@@ -378,7 +378,7 @@ impl EgressLink {
 
     /// Ask the proxy to restart. Returns the boot ID of the process that is about to stop, or why not.
     pub async fn restart(&self) -> Result<String, ApiError> {
-        match self.link.request(reqwest::Method::POST, askbar_service::routes::RESTART, None).await {
+        match self.link.request(reqwest::Method::POST, tetera_service::routes::RESTART, None).await {
             Ok((202, body)) => Ok(serde_json::from_slice::<serde_json::Value>(&body)
                 .ok()
                 .and_then(|v| v["boot_id"].as_str().map(String::from))
@@ -387,7 +387,7 @@ impl EgressLink {
                 ErrorCode::TooManyAttempts,
                 "The egress proxy started less than 30 seconds ago. Restart it again in a moment.",
             )
-            .retry_after(askbar_service::restart::COOLDOWN.as_secs())),
+            .retry_after(tetera_service::restart::COOLDOWN.as_secs())),
             Ok(_) | Err(()) => Err(ApiError::new(ErrorCode::ServerUnavailable, "The egress proxy did not take the restart request.")),
         }
     }
@@ -396,7 +396,7 @@ impl EgressLink {
     /// when it cannot be (ADR 0010).
     async fn put_config(&self, state: &AdminState, config: &EgressConfig, version: u64) -> Result<(), Sync> {
         let body = serde_json::to_value(config).unwrap_or_default();
-        let send = || self.link.request(reqwest::Method::PUT, askbar_service::routes::CONFIG, Some(&body));
+        let send = || self.link.request(reqwest::Method::PUT, tetera_service::routes::CONFIG, Some(&body));
         let counts: serde_json::Map<String, serde_json::Value> =
             config.sources.iter().map(|(name, r)| (name.clone(), r.entries.len().into())).collect();
         let sent = match state.actions.get() {

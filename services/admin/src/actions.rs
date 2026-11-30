@@ -13,7 +13,6 @@
 
 use crate::web::err;
 use crate::AdminState;
-use askbar_proto::audit::AdminActionStart;
 use axum::extract::{MatchedPath, RawPathParams, Request, State};
 use axum::http::{header, Method, StatusCode};
 use axum::middleware::Next;
@@ -22,6 +21,7 @@ use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tetera_proto::audit::AdminActionStart;
 
 /// The link's name, as `bootstrap` names it.
 pub const APPEND_LINK: &str = "admin-auditor-append";
@@ -88,7 +88,7 @@ impl ActionLog {
     /// these (three within ten minutes is a `restart_loop` alert, ADR 0051); the admin has no span to end, so it learns nothing.
     /// Runs in the background and gives up only when it succeeds.
     pub async fn hello_until_done(self: Arc<Self>, boot_id: String) {
-        let url = format!("{}{}/hello", self.base, askbar_proto::paths::AUDIT_V1);
+        let url = format!("{}{}/hello", self.base, tetera_proto::paths::AUDIT_V1);
         let mut wait = Duration::from_millis(500);
         loop {
             let sent = self.http.post(&url).bearer_auth(&self.token).json(&json!({ "boot_id": boot_id })).send().await;
@@ -105,7 +105,7 @@ impl ActionLog {
 
     /// `POST /admin-actions`. `Ok` once the auditor has the record committed.
     pub async fn record(&self, r: &AdminActionStart) -> Result<(), NotRecorded> {
-        let url = format!("{}{}/admin-actions", self.base, askbar_proto::paths::AUDIT_V1);
+        let url = format!("{}{}/admin-actions", self.base, tetera_proto::paths::AUDIT_V1);
         let sent = self.http.post(url).bearer_auth(&self.token).json(r).send().await;
         if let Ok(resp) = &sent {
             self.token_watch.saw(resp.status().as_u16());
@@ -179,7 +179,7 @@ impl ActionNotes {
 /// each item viewed). Signing in and out are not changes, and the
 /// first goes through its own route that this layer is never put on.
 pub fn classify(method: &Method, template: &str) -> Option<(&'static str, &'static str)> {
-    let v1 = askbar_proto::paths::ADMIN_V1;
+    let v1 = tetera_proto::paths::ADMIN_V1;
     let rest = template.strip_prefix(v1)?;
     Some(match (method.as_str(), rest) {
         ("POST", "/providers") => ("providers", "create"),

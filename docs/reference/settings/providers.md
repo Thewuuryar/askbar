@@ -12,7 +12,7 @@ Where answers come from, and which models people can pick. A provider is an upst
 
 ## Providers
 
-The services Askbar gets answers from. Add a provider, check that it works, and set what it costs per million tokens. Leave the cost empty if you do not know it: cost then shows as unknown, not as zero.
+The services Tetera gets answers from. Add a provider, check that it works, and set what it costs per million tokens. Leave the cost empty if you do not know it: cost then shows as unknown, not as zero.
 
 ## Claude and ChatGPT accounts
 

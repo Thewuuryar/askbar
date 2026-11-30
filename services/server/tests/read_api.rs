@@ -1,9 +1,9 @@
-use askbar_proto::{Conversation, ConversationDetail, ModelChoice, ModelList, Prefs, SearchHit, Settings};
+use tetera_proto::{Conversation, ConversationDetail, ModelChoice, ModelList, Prefs, SearchHit, Settings};
 mod common;
-use askbar_server::{auth, AppState};
 use common::{client, serve};
 use std::net::SocketAddr;
 use std::sync::Arc;
+use tetera_server::{auth, AppState};
 
 const PROVIDER_SECRET: &str = "sk-live-VERY-SECRET-123";
 
@@ -15,12 +15,12 @@ struct T {
     http: reqwest::Client,
     /// The user's personal space.
     space: String,
-    _rig: askbar_server::testing::Rig,
+    _rig: tetera_server::testing::Rig,
 }
 
 /// A conversation in `user`'s personal space.
 fn add_conversation(state: &AppState, user: &str, title: &str, msgs: &[(&str, &str)]) -> String {
-    let space = askbar_server::testing::personal_space(state, user);
+    let space = tetera_server::testing::personal_space(state, user);
     let db = space.lock();
     let id = db.create_conversation(user, title).unwrap();
     for (role, content) in msgs {
@@ -30,18 +30,18 @@ fn add_conversation(state: &AppState, user: &str, title: &str, msgs: &[(&str, &s
 }
 
 async fn start() -> T {
-    let db = askbar_server::Db::open_in_memory().unwrap();
+    let db = tetera_server::Db::open_in_memory().unwrap();
     let user = db.seed_server().unwrap();
-    askbar_server::testing::add_provider(&db, askbar_server::testing::provider("p1", "mock", "http://x/v1", "m1"));
-    let code = askbar_server::testing::add_pair_code(&db, &user, "t");
+    tetera_server::testing::add_provider(&db, tetera_server::testing::provider("p1", "mock", "http://x/v1", "m1"));
+    let code = tetera_server::testing::add_pair_code(&db, &user, "t");
     // The catalog comes from the gateway (ADR 0014), so these tests run with one.
-    let rig = askbar_server::testing::Rig::start().await;
-    let state = rig.attach(AppState::new(db, askbar_server::MIN_CLIENT)).await;
+    let rig = tetera_server::testing::Rig::start().await;
+    let state = rig.attach(AppState::new(db, tetera_server::MIN_CLIENT)).await;
     rig.sync(&state);
     let token = auth::redeem_pair_code(&state.db.lock().unwrap(), &code).unwrap().unwrap();
-    let app = askbar_server::client_router(state.clone());
+    let app = tetera_server::client_router(state.clone());
     let addr = serve(app).await;
-    let space = askbar_server::testing::personal_space(&state, &user).id.clone();
+    let space = tetera_server::testing::personal_space(&state, &user).id.clone();
     T { addr, state, user, token, http: client(), space, _rig: rig }
 }
 
@@ -80,7 +80,7 @@ async fn endpoints_return_scoped_data() {
     assert_eq!(t.req(reqwest::Method::DELETE, &t.sp(&format!("/conversations/{c2}"))).send().await.unwrap().status(), 404);
     assert_eq!(t.req(reqwest::Method::DELETE, &t.sp(&format!("/conversations/{c1}"))).send().await.unwrap().status(), 204);
     assert_eq!(t.get_text(&t.sp(&format!("/conversations/{c1}"))).await.0, 404);
-    let theirs = askbar_server::testing::personal_space(&t.state, "U2");
+    let theirs = tetera_server::testing::personal_space(&t.state, "U2");
     let n: i64 = theirs.lock().conn().query_row("SELECT COUNT(*) FROM messages", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 1, "other user's rows untouched");
 
@@ -103,7 +103,7 @@ async fn settings_have_defaults_and_no_system_prompt() {
     let s: Settings = serde_json::from_str(&body).unwrap();
     assert_eq!(s, Settings::default());
     // What the admin pushed is served; the system prompt in the same snapshot is not.
-    askbar_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| {
+    tetera_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| {
         s.display.width = 900;
         s.system_prompt = Some("TOP SECRET PROMPT".into());
     });
@@ -115,11 +115,11 @@ async fn settings_have_defaults_and_no_system_prompt() {
 
 #[tokio::test]
 async fn the_policy_is_the_defaults_until_the_admin_pushes_one_and_then_what_it_pushed() {
-    use askbar_proto::{notice_version, Policy, DEFAULT_PRIVACY_NOTICE};
+    use tetera_proto::{notice_version, Policy, DEFAULT_PRIVACY_NOTICE};
     let t = start().await;
     let served = |body: &str| serde_json::from_str::<Settings>(body).unwrap().policy;
     // A snapshot with no policy (an older admin): both on, the default wording, and the retention the snapshot has.
-    askbar_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| {
+    tetera_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| {
         s.policy = None;
         s.audit_retention_days = 45;
     });
@@ -130,7 +130,7 @@ async fn the_policy_is_the_defaults_until_the_admin_pushes_one_and_then_what_it_
     assert_eq!((p.notice.retention_days, p.notice.text.as_str()), (45, DEFAULT_PRIVACY_NOTICE));
     // What the admin pushed is served as it is: its wording, its version, whether each is on.
     let own = Policy::new(false, "Our own words.", true, "Be careful.", 7);
-    askbar_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| s.policy = Some(own.clone()));
+    tetera_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| s.policy = Some(own.clone()));
     let (_, body) = t.get_text("/api/client/v1/settings").await;
     assert_eq!(served(&body), own);
     assert_eq!(served(&body).notice.version, notice_version("Our own words.", 7));
@@ -142,7 +142,7 @@ async fn the_policy_is_the_defaults_until_the_admin_pushes_one_and_then_what_it_
     let r = t
         .http
         .get(format!("http://{}/api/client/v1/settings", t.addr))
-        .header("x-askbar-client-version", askbar_server::MIN_CLIENT)
+        .header("x-tetera-client-version", tetera_server::MIN_CLIENT)
         .send()
         .await
         .unwrap();
@@ -216,8 +216,8 @@ async fn prefs_are_shared_by_a_users_clients_and_not_by_other_users() {
     let (second, other) = {
         let db = t.state.db.lock().unwrap();
         db.conn().execute("INSERT INTO users (id, name, created_at) VALUES ('U2','other',0)", []).unwrap();
-        let c1 = askbar_server::testing::add_pair_code(&db, &t.user, "second client");
-        let c2 = askbar_server::testing::add_pair_code(&db, "U2", "their client");
+        let c1 = tetera_server::testing::add_pair_code(&db, &t.user, "second client");
+        let c2 = tetera_server::testing::add_pair_code(&db, "U2", "their client");
         (auth::redeem_pair_code(&db, &c1).unwrap().unwrap(), auth::redeem_pair_code(&db, &c2).unwrap().unwrap())
     };
 
@@ -262,7 +262,7 @@ async fn read_api_failures_are_problems_with_a_code_and_a_sentence() {
         let r = t.req(method.clone(), &path).send().await.unwrap();
         assert_eq!(r.status().as_u16(), status, "{method} {path}");
         assert_eq!(r.headers()["content-type"], "application/problem+json", "{method} {path}");
-        let p: askbar_proto::Problem = r.json().await.unwrap();
+        let p: tetera_proto::Problem = r.json().await.unwrap();
         assert_eq!((p.error.as_str(), p.status), (code, status), "{method} {path}");
         assert!(!p.detail.is_empty());
     }
@@ -273,5 +273,5 @@ async fn read_api_failures_are_problems_with_a_code_and_a_sentence() {
         .await
         .unwrap();
     assert_eq!(r.status(), 400);
-    assert_eq!(r.json::<askbar_proto::Problem>().await.unwrap().error, "model_not_approved");
+    assert_eq!(r.json::<tetera_proto::Problem>().await.unwrap().error, "model_not_approved");
 }

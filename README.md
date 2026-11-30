@@ -1,8 +1,8 @@
-# Askbar
+# Tetera
 
 A Spotlight-style AI popup. Press a hotkey, a bar appears in the upper-middle of the screen, type a question, read the answer, press Esc. Your own server holds the conversations and the provider keys; the desktop app is a thin client that pairs with it.
 
-Askbar is an open-source project for personal hardware, with no support or uptime guarantee. Everything else (how it fits together, configuration, HTTPS, the audit trail, upgrades, backups, tests) is in the **[Askbar guide](docs/guide.md)**. The design is in [docs/architecture.md](docs/architecture.md) and the [ADRs](docs/adr/README.md).
+Tetera is an open-source project for personal hardware, with no support or uptime guarantee. Everything else (how it fits together, configuration, HTTPS, the audit trail, upgrades, backups, tests) is in the **[Tetera guide](docs/guide.md)**. The design is in [docs/architecture.md](docs/architecture.md) and the [ADRs](docs/adr/README.md).
 
 ## Features
 
@@ -42,7 +42,7 @@ To stop the stack, or before rebuilding after an update: `docker compose --profi
 
 ## The desktop app
 
-Download an installer from the [releases page](https://github.com/Thewuuryar/askbar/releases), or build it. The installers are not signed by Apple or Microsoft, so macOS and Windows show a first-open warning ([how to open them](docs/guide.md#verifying-images-and-files)).
+Download an installer from the [releases page](https://github.com/Thewuuryar/tetera/releases), or build it. The installers are not signed by Apple or Microsoft, so macOS and Windows show a first-open warning ([how to open them](docs/guide.md#verifying-images-and-files)).
 
 ### Build and run
 
@@ -76,8 +76,8 @@ Tray icon > **Pair with server...**, then paste a pairing key from the admin sit
 | Ctrl+N | new conversation |
 | Ctrl+Shift+C | copy the last reply |
 
-Ctrl is used on macOS too. On Wayland, bind a shortcut to the command `askbar` instead. The hotkey, `client.yaml`, the keychain prompt on macOS and the rest are in the [guide's desktop app section](docs/guide.md#the-desktop-app).
+Ctrl is used on macOS too. On Wayland, bind a shortcut to the command `tetera` instead. The hotkey, `client.yaml`, the keychain prompt on macOS and the rest are in the [guide's desktop app section](docs/guide.md#the-desktop-app).
 
 ## License
 
-[AGPL-3.0-or-later](LICENSE). Source: <https://github.com/Thewuuryar/askbar>; see the [guide](docs/guide.md#license). The admin site shows the same notice and source link, so anyone using a server over the network can find the source. Third-party licenses are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[AGPL-3.0-or-later](LICENSE). Source: <https://github.com/Thewuuryar/tetera>; see the [guide](docs/guide.md#license). The admin site shows the same notice and source link, so anyone using a server over the network can find the source. Third-party licenses are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

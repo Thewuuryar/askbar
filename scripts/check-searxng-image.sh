@@ -16,8 +16,8 @@ ok() { echo "ok    $1"; }
 echo "image: $FROM"
 case "$FROM" in *:latest@*) bad "the tag is latest";; esac
 [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] && ok "the digest is a sha256 of 64 hex digits" || bad "the digest '$DIGEST' is not sha256:<64 hex>"
-ROW=$(grep '^| `askbar-searxng`' scripts/third-party-notices.images.md)
-[ -n "$ROW" ] || bad "no askbar-searxng row in scripts/third-party-notices.images.md"
+ROW=$(grep '^| `tetera-searxng`' scripts/third-party-notices.images.md)
+[ -n "$ROW" ] || bad "no tetera-searxng row in scripts/third-party-notices.images.md"
 case "$ROW" in *"$DIGEST"*) ok "the notices row names the Dockerfile's digest";; *) bad "the notices row does not name the digest $DIGEST";; esac
 case "$ROW" in *":$TAG\`"*) ok "the notices row names the tag $TAG";; *) bad "the notices row does not name the tag $TAG";; esac
 case "$ROW" in *"https://github.com/searxng/searxng/tree/${TAG##*-}"*) ok "the notices row links the source at ${TAG##*-}";; *) bad "the notices row has no source link at commit ${TAG##*-}";; esac
@@ -31,7 +31,7 @@ echo "$STAGE" | grep -q '^FROM ' || bad "release: no searxng stage in the Docker
 [ -z "$BADLINE" ] && ok "release: the searxng stage is FROM, the two COPYs of our files and metadata lines only (no RUN, ADD or COPY --from)" || bad "release: the searxng stage has a line that may change upstream code: $BADLINE"
 echo "$STAGE" | grep -q '^COPY .*settings\.yml' && echo "$STAGE" | grep -q '^COPY .*start\.sh' && ok "release: the stage copies settings.yml and start.sh" || bad "release: the stage does not copy both settings.yml and start.sh"
 [ "$(ls docker/searxng | sort | tr '\n' ' ')" = "settings.yml start.sh " ] && ok "release: docker/searxng holds exactly settings.yml and start.sh" || bad "release: docker/searxng holds something besides settings.yml and start.sh"
-case "$ROW" in *askbar-searxng*searxng/searxng:*AGPL-3.0*) ok "release: the notices row names the image and the AGPL-3.0 licence";; *) bad "release: the notices row does not name the image and AGPL-3.0";; esac
+case "$ROW" in *tetera-searxng*searxng/searxng:*AGPL-3.0*) ok "release: the notices row names the image and the AGPL-3.0 licence";; *) bad "release: the notices row does not name the image and AGPL-3.0";; esac
 case "$ROW" in *"](https://github.com/searxng/searxng/"*"${TAG##*-}"*) ok "release: the notices source link matches the pinned version ${TAG##*-}";; *) bad "release: the notices source link does not contain ${TAG##*-}";; esac
 SVC=$(awk '/^  searxng:/ { p = 1; next } p && /^  [a-z]/ { exit } p && !/^[[:space:]]*#/' compose.yaml)
 [ -n "$SVC" ] && ! echo "$SVC" | grep -qE '^[[:space:]]+(args|volumes):' && ok "release: compose's searxng service has no build.args and no volumes" || bad "release: compose's searxng service is missing, or has build.args or volumes"

@@ -4,9 +4,9 @@
 //!
 //! The key is derived from the kind and the typed fields, never from anything a sender supplies as a key.
 
-use askbar_proto::alerter::Event;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use tetera_proto::alerter::Event;
 
 /// One delivery for each key in this many seconds.
 pub const WINDOW_SECS: i64 = 60 * 60;
@@ -111,7 +111,7 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use askbar_proto::alerter::{Fields, Kind, Severity};
+    use tetera_proto::alerter::{Fields, Kind, Severity};
 
     fn ev(kind: Kind, link: Option<&str>, minutes: Option<u32>) -> Event {
         Event { kind, severity: kind.severity(), at: 0, fields: Fields { link: link.map(Into::into), minutes, ..Fields::default() } }

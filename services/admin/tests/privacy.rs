@@ -3,7 +3,6 @@
 //! gateway config and the front's config carrying `pii`, with the admin's front version equal to the front's own.
 
 mod common;
-use askbar_admin::mcp_link::{McpLink, Sync};
 use axum::{
     extract::State,
     routing::{get, put},
@@ -12,6 +11,7 @@ use axum::{
 use reqwest::Method as M;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
+use tetera_admin::mcp_link::{McpLink, Sync};
 
 const URL: &str = "/api/admin/v1/privacy";
 const MARKER: &str = "zq-marker-term-7731";
@@ -20,7 +20,7 @@ const MARKER: &str = "zq-marker-term-7731";
 struct Front(Mutex<Vec<Value>>);
 
 async fn status(State(f): State<Arc<Front>>) -> Json<Value> {
-    let v = f.0.lock().unwrap().last().map(|c| serde_json::from_value::<askbar_mcp_gateway::config::Config>(c.clone()).unwrap().version());
+    let v = f.0.lock().unwrap().last().map(|c| serde_json::from_value::<tetera_mcp_gateway::config::Config>(c.clone()).unwrap().version());
     Json(json!({ "config_version": v, "boot_id": "b", "calls": {} }))
 }
 
@@ -29,9 +29,9 @@ async fn config(State(f): State<Arc<Front>>, Json(b): Json<Value>) -> Json<Value
     Json(json!({}))
 }
 
-async fn gateway(t: &common::T) -> askbar_proto::gateway::GatewayConfig {
+async fn gateway(t: &common::T) -> tetera_proto::gateway::GatewayConfig {
     let db = t.admin.db.lock().await;
-    askbar_admin::gateway_link::build_config(db.conn(), &t.admin.secrets, None).unwrap()
+    tetera_admin::gateway_link::build_config(db.conn(), &t.admin.secrets, None).unwrap()
 }
 
 #[tokio::test]
@@ -76,8 +76,8 @@ async fn privacy_defaults_round_trip_and_reach_the_gateway_config_and_the_front(
     assert!(matches!(link.sync(&t.admin).await, Sync::Pushed(_)));
     let pushed = front.0.lock().unwrap().last().unwrap().clone();
     assert_eq!(pushed["pii"]["mode"], "enforce");
-    let mine = askbar_admin::mcp_link::build_config(t.admin.db.lock().await.conn());
-    let theirs: askbar_mcp_gateway::config::Config = serde_json::from_value(pushed).unwrap();
+    let mine = tetera_admin::mcp_link::build_config(t.admin.db.lock().await.conn());
+    let theirs: tetera_mcp_gateway::config::Config = serde_json::from_value(pushed).unwrap();
     assert_eq!(mine.version(), theirs.version(), "the admin hashes what the front hashes");
     assert_eq!(theirs.pii.deny_terms, [MARKER]);
 

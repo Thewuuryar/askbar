@@ -1,14 +1,14 @@
 ---
 id: home
 title: Home
-summary: How Askbar is doing and what needs you: what needs attention, the request numbers and chart, the services, the backup and the clients.
+summary: How Tetera is doing and what needs you: what needs attention, the request numbers and chart, the services, the backup and the clients.
 keywords: [home, overview, needs attention, requests, errors, tokens, cost, latency, chart, services, backup, clients]
 settings: [home]
 ---
 
 # Home
 
-How Askbar is doing, and what needs you. The page opens with what needs attention, then the request numbers and a chart for the range you choose, then the services, the backup and the clients. The range selector at the top of the page sets how far back the numbers and the chart look.
+How Tetera is doing, and what needs you. The page opens with what needs attention, then the request numbers and a chart for the range you choose, then the services, the backup and the clients. The range selector at the top of the page sets how far back the numbers and the chart look.
 
 ## Needs attention
 
@@ -32,7 +32,7 @@ Not available yet, so the section is greyed: the audit statistics are grouped by
 
 ## Services
 
-Whether each part of Askbar is running, with a link to the Services page, where each can be restarted: [Services](settings/services.md). How long each has run is greyed because the server does not report it.
+Whether each part of Tetera is running, with a link to the Services page, where each can be restarted: [Services](settings/services.md). How long each has run is greyed because the server does not report it.
 
 ## Backup
 

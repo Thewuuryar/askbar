@@ -9,7 +9,7 @@
 #   --paths  print the repository path each link points to, one per line, instead of the notes
 # It fails if the notes file is missing, if a link points to a path that is not in the repository, or if a link is only a
 # `#anchor` (it would not work on the release page).
-#   ASKBAR_RELEASE_REPO  owner/name (default Thewuuryar/askbar)
+#   TETERA_RELEASE_REPO  owner/name (default Thewuuryar/tetera)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TAG=${1:?usage: scripts/release-notes.sh <tag> [--paths | --out <file>]}
@@ -17,7 +17,7 @@ MODE=${2:-notes}
 OUTFILE=${3:-}
 NOTES="docs/releases/$TAG.md"
 [ -f "$NOTES" ] || { echo "release-notes.sh: $NOTES does not exist" >&2; exit 1; }
-python3 - "$NOTES" "$TAG" "$MODE" "${ASKBAR_RELEASE_REPO:-Thewuuryar/askbar}" "$OUTFILE" <<'PY'
+python3 - "$NOTES" "$TAG" "$MODE" "${TETERA_RELEASE_REPO:-Thewuuryar/tetera}" "$OUTFILE" <<'PY'
 import os, posixpath, re, sys
 notes, tag, mode, repo, outfile = sys.argv[1:6]
 text = open(notes, encoding="utf-8").read()

@@ -15,11 +15,11 @@ use crate::db::{Db, DbError};
 use crate::error::ApiError;
 use crate::space::{is_space_id, SpaceStore};
 use crate::AppState;
-use askbar_proto::problem::ErrorCode;
 use futures_util::StreamExt;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use tetera_proto::problem::ErrorCode;
 
 const PREFIX: &str = ".import-";
 
@@ -64,7 +64,7 @@ fn unpack(tar: &Path, dir: &Path) -> Result<BTreeSet<String>, ApiError> {
     let mut have_control = false;
     std::fs::create_dir_all(dir.join("spaces")).map_err(internal)?;
     let mut refused: Option<&'static str> = None;
-    let read = askbar_service::tar::for_each(&mut file, |name, _size, data| {
+    let read = tetera_service::tar::for_each(&mut file, |name, _size, data| {
         let target = if name == "control.db" {
             if std::mem::replace(&mut have_control, true) {
                 refused = Some("The backup holds the control database twice.");

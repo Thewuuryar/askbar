@@ -4,7 +4,7 @@ Previous: [Phase 9](phase-9-executor.md) · Next: [Tiered routing risks](risks.m
 
 Part of [the tiered routing plan](../plan-tiered-routing.md). Its How to run, Owner gates and Assumptions sections apply to every step here.
 
-Deferrable: starts only when the owner asks. Expand at phase start. Needs Phase 9, G11. Library thresholds (`match_min`, `fit_min`, `candidates`, `demote_below`, `retire_after_failures`) go in `constants.rs`, bounds in `askbar-proto`.
+Deferrable: starts only when the owner asks. Expand at phase start. Needs Phase 9, G11. Library thresholds (`match_min`, `fit_min`, `candidates`, `demote_below`, `retire_after_failures`) go in `constants.rs`, bounds in `tetera-proto`.
 
 - [ ] **P10.1** `feat(server): add the script catalog and entry format` · sonnet · folder with `SCRIPT.md`, `inputs.json`, `run.*`, `tests/`, `manifest.yaml`; hash.
 - [ ] **P10.2** `feat(executor): run tests for a draft in a sandbox` · sonnet · no network beyond the manifest's hosts.

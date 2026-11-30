@@ -1,10 +1,10 @@
 //! `stream_chat_report` against the real tests/mock_llm.py: timings, statuses and Retry-After.
 
-use askbar_model_gateway::llm::{http_client, stream_chat_report, ChatMessage, Provider, ProviderKind, StreamOutcome, Usage};
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tetera_model_gateway::llm::{http_client, stream_chat_report, ChatMessage, Provider, ProviderKind, StreamOutcome, Usage};
 use tokio::sync::oneshot;
 
 pub struct Mock {
@@ -162,7 +162,7 @@ async fn a_connection_that_cannot_be_made_has_no_status() {
     let (_k, cancel) = oneshot::channel::<()>();
     let e = stream_chat_report(&http_client(), &p, "", &[ChatMessage::new("user", "hi")], cancel, |_| {}).await.unwrap_err();
     assert_eq!(e.report.http_status, None);
-    assert!(matches!(e.error, askbar_model_gateway::llm::ChatError::Connect { .. }));
+    assert!(matches!(e.error, tetera_model_gateway::llm::ChatError::Connect { .. }));
 }
 
 #[tokio::test]

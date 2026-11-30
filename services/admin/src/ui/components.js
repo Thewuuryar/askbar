@@ -1,4 +1,4 @@
-// Askbar admin: the shared component builders (plan step 1.9). Loads before app.js and audit.js and
+// Tetera admin: the shared component builders (plan step 1.9). Loads before app.js and audit.js and
 // exposes `window.ui`. The server-rendered half of each component is a macro in templates/components.html;
 // the parts built from API data are built here, with DOM calls and textContent only (the CSP sets Trusted
 // Types to 'none', so nothing here may assign HTML). No limit or interval is typed here: they come from
@@ -1116,7 +1116,7 @@
   // The collapse button shrinks the menu to icons (rule 2). The choice is this browser's own, so it lives in
   // localStorage; a store that is blocked or throws leaves the menu expanded and the page working. The class
   // is set here, as the page loads and while #app is still hidden, so there is no inline script.
-  const MENU_KEY = 'askbar-admin.menu';
+  const MENU_KEY = 'tetera-admin.menu';
   const stored = (() => { try { return localStorage.getItem(MENU_KEY); } catch (_) { return null; } })();
   function setCollapsed(collapsed, remember) {
     document.documentElement.classList.toggle('menu-collapsed', collapsed);

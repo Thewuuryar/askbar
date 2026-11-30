@@ -1,4 +1,4 @@
-//! The supervisor in the `askbar-cpa` image ([ADR 0037](../../../docs/adr/0037-askbar-cpa-image-and-supervisor.md)).
+//! The supervisor in the `tetera-cpa` image ([ADR 0037](../../../docs/adr/0037-tetera-cpa-image-and-supervisor.md)).
 //!
 //! CLIProxyAPI reads its config only when it starts. This program runs it as a child and restarts it:
 //! - when `config.yaml` changes (by content, checked every `poll`);
@@ -45,7 +45,7 @@ impl Settings {
     pub fn for_dir(dir: &str, command: Vec<String>) -> Settings {
         let d = PathBuf::from(dir);
         let auth =
-            std::env::var("ASKBAR_CPA_AUTH_DIR").ok().filter(|a| !a.trim().is_empty()).unwrap_or_else(|| "/root/.cli-proxy-api".into());
+            std::env::var("TETERA_CPA_AUTH_DIR").ok().filter(|a| !a.trim().is_empty()).unwrap_or_else(|| "/root/.cli-proxy-api".into());
         Settings {
             command,
             config: d.join("config.yaml"),
@@ -79,7 +79,7 @@ fn unix_now() -> i64 {
 }
 
 fn log(msg: &str) {
-    eprintln!("askbar-cpa-supervisor: {msg}");
+    eprintln!("tetera-cpa-supervisor: {msg}");
 }
 
 fn spawn(s: &Settings) -> Option<Child> {

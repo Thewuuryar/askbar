@@ -1,9 +1,9 @@
 //! End-to-end streaming tests against a local mock server speaking just enough
 //! HTTP + SSE to stand in for OpenAI-compatible and Anthropic endpoints.
 
-use askbar_model_gateway::llm::{http_client, stream_chat_report, ChatError, ChatMessage, Provider, ProviderKind, StreamOutcome};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
+use tetera_model_gateway::llm::{http_client, stream_chat_report, ChatError, ChatMessage, Provider, ProviderKind, StreamOutcome};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;

@@ -833,7 +833,7 @@ mod tests {
 
     #[test]
     fn a_space_file_persists_and_migrates_once_on_disk() {
-        let dir = std::env::temp_dir().join(format!("askbar-space-test-{}", new_id()));
+        let dir = std::env::temp_dir().join(format!("tetera-space-test-{}", new_id()));
         let id = new_id();
         {
             let spaces = Spaces::on_disk(dir.clone());
@@ -860,7 +860,7 @@ mod tests {
 
     #[test]
     fn only_a_canonical_space_id_names_a_file() {
-        let spaces = Spaces::on_disk(std::env::temp_dir().join("askbar-space-ids"));
+        let spaces = Spaces::on_disk(std::env::temp_dir().join("tetera-space-ids"));
         let id = new_id();
         assert!(is_space_id(&id));
         for bad in ["", "personal", "../control", "01ARZ3NDEKTSV4RRFFQ69G5FA/", &id.to_lowercase(), &format!("{id}.db")] {
@@ -872,7 +872,7 @@ mod tests {
 
     #[test]
     fn a_control_database_is_not_opened_as_a_space() {
-        let dir = std::env::temp_dir().join(format!("askbar-space-app-{}", new_id()));
+        let dir = std::env::temp_dir().join(format!("tetera-space-app-{}", new_id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("control.db");
         drop(crate::Db::open(&path).unwrap());
@@ -957,7 +957,7 @@ mod tests {
     #[test]
     fn a_space_file_from_before_reply_labels_is_migrated_and_keeps_its_rows() {
         // A file at version 1, as servers before migration 2 left it, with a question and a reply.
-        let dir = std::env::temp_dir().join(format!("askbar-space-v1-{}", new_id()));
+        let dir = std::env::temp_dir().join(format!("tetera-space-v1-{}", new_id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(format!("{}.db", new_id()));
         {
@@ -1007,7 +1007,7 @@ mod tests {
 
     #[test]
     fn a_space_file_from_before_the_task_tables_is_migrated_and_keeps_its_rows() {
-        let dir = std::env::temp_dir().join(format!("askbar-space-v4-{}", new_id()));
+        let dir = std::env::temp_dir().join(format!("tetera-space-v4-{}", new_id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(format!("{}.db", new_id()));
         {
@@ -1032,7 +1032,7 @@ mod tests {
     #[test]
     fn a_space_file_from_before_failed_questions_is_migrated_and_keeps_its_rows() {
         // A file at version 2, as servers before migration 3 left it.
-        let dir = std::env::temp_dir().join(format!("askbar-space-v2-{}", new_id()));
+        let dir = std::env::temp_dir().join(format!("tetera-space-v2-{}", new_id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(format!("{}.db", new_id()));
         {
@@ -1182,7 +1182,7 @@ mod tests {
 
     #[test]
     fn an_unexpected_space_version_is_refused() {
-        let dir = std::env::temp_dir().join(format!("askbar-space-ver-{}", new_id()));
+        let dir = std::env::temp_dir().join(format!("tetera-space-ver-{}", new_id()));
         std::fs::create_dir_all(&dir).unwrap();
         let newer = dir.join("newer.db");
         drop(SpaceStore::open(&newer).unwrap());

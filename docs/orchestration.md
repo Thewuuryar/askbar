@@ -4,7 +4,7 @@ Every plan with numbered steps (the files `docs/plan-*.md` and `docs/plan-tiered
 
 ## Starting a session (owner)
 
-In the repository root, start Claude Code on Sonnet (`claude --model sonnet`, or `/model sonnet` in a running session). Accept the workspace trust prompt: the repository's skills in `.claude/skills/` (including `ponytail`) load only after it. Connect the Graphify MCP server for `Thewuuryar/askbar` if you have it. Then send:
+In the repository root, start Claude Code on Sonnet (`claude --model sonnet`, or `/model sonnet` in a running session). Accept the workspace trust prompt: the repository's skills in `.claude/skills/` (including `ponytail`) load only after it. Connect the Graphify MCP server for `Thewuuryar/tetera` if you have it. Then send:
 
 > You are the orchestrator for `docs/<plan file>`. Read `docs/orchestration.md` and the plan file, then follow the plan from the first unchecked step.
 
@@ -67,7 +67,7 @@ Keep it this small:
 
 Agents read the code they change; they don't read the codebase.
 
-1. **Graphify first**, when its tools are present. Load them with `ToolSearch` (`+Graphify`) and pass `repository_id: "Thewuuryar/askbar"`.
+1. **Graphify first**, when its tools are present. Load them with `ToolSearch` (`+Graphify`) and pass `repository_id: "Thewuuryar/tetera"`.
    - A file's outline: `graphify_file_neighbors` with `symbols_only: true`.
    - Who calls something: `graphify_callers`.
    - What a change reaches: `graphify_impact`.
@@ -85,7 +85,7 @@ Run each command as `<command> > /tmp/check.log 2>&1; echo "exit $?"; tail -n 30
 | --- | --- |
 | Rust crate or service | `cargo fmt --all --check`, `cargo clippy -p <crate> --all-targets --locked -- -D warnings`, `cargo test -p <crate>` (OpenAPI tests run with it) |
 | `clients/desktop` | The same three inside `clients/desktop`, then `npm test` |
-| Admin UI (`services/admin/src/ui`) | `cargo test -p askbar-admin`, then `npm test` |
+| Admin UI (`services/admin/src/ui`) | `cargo test -p tetera-admin`, then `npm test` |
 | Docs or ADR only | `scripts/check-docs.sh` |
 | Dependency or crate feature added | `cargo deny check`; `node scripts/check-npm-licenses.js package-lock.json clients/desktop/package-lock.json` |
 | `compose.yaml`, Dockerfile, network, volume, `scripts/check-isolation.sh` | `scripts/check-isolation.sh` (needs Docker) |
@@ -96,7 +96,7 @@ Run each command as `<command> > /tmp/check.log 2>&1; echo "exit $?"; tail -n 30
 - **Secrets and text:** no prompt text, reply text, provider key or signing key in logs, errors, `/status` or audit attributes. Only sealed payloads carry text.
 - **Audit:** every model or tool call has its audit span acknowledged before the call.
 - **Compatibility:** new fields are additive with `#[serde(default)]`, and old payloads still parse.
-- **Constants:** no literal behaviour values (limits, intervals, thresholds, defaults) in service code. They live in `services/admin/src/constants.rs`, with bounds in `askbar-proto` when a service also checks them.
+- **Constants:** no literal behaviour values (limits, intervals, thresholds, defaults) in service code. They live in `services/admin/src/constants.rs`, with bounds in `tetera-proto` when a service also checks them.
 - **Migrations and tests:** no earlier migration edited, and no test loosened without a stated contract change.
 - **Ponytail:**
   - no wrapper, option or abstraction the step didn't need;
@@ -142,4 +142,4 @@ Never accept an ADR, merge, or batch ADR amendments. One amendment is one commit
 - Proto and API changes are additive: `#[serde(default)]`, optional fields, no renames.
 - An old server with a new gateway keeps working, and the reverse. A test parses the old payload shape.
 - Never rename a volume. Append migrations; never edit an earlier one.
-- Pushed constants are additive and defaulted. A service uses the `askbar-proto` defaults until its first push.
+- Pushed constants are additive and defaulted. A service uses the `tetera-proto` defaults until its first push.

@@ -1,8 +1,8 @@
-use askbar_auditor::{disk, Auditor, Limits, DEFAULT_PORT};
-use askbar_service::boot::{self, die};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Duration;
+use tetera_auditor::{disk, Auditor, Limits, DEFAULT_PORT};
+use tetera_service::boot::{self, die};
 
 /// Resolves `raw` (`host:port`, a name or an address) to exactly one socket address.
 fn resolve_one(var: &str, raw: &str) -> SocketAddr {
@@ -18,32 +18,32 @@ fn resolve_one(var: &str, raw: &str) -> SocketAddr {
     }
 }
 
-/// Where the token API listens. `ASKBAR_AUDIT_API_ADDRS` is a comma-separated list of `host:port`, each resolved to
+/// Where the token API listens. `TETERA_AUDIT_API_ADDRS` is a comma-separated list of `host:port`, each resolved to
 /// the address its alias has on one network, so nothing on `audit-caddy` can reach it (ADR 0051). Without it,
-/// `ASKBAR_AUDIT_API_ADDR`, default `0.0.0.0:8083` (a development run, with no networks to keep apart).
+/// `TETERA_AUDIT_API_ADDR`, default `0.0.0.0:8083` (a development run, with no networks to keep apart).
 fn api_addrs() -> Vec<SocketAddr> {
-    if let Some(list) = std::env::var("ASKBAR_AUDIT_API_ADDRS").ok().filter(|v| !v.trim().is_empty()) {
-        return list.split(',').map(|raw| resolve_one("ASKBAR_AUDIT_API_ADDRS", raw.trim())).collect();
+    if let Some(list) = std::env::var("TETERA_AUDIT_API_ADDRS").ok().filter(|v| !v.trim().is_empty()) {
+        return list.split(',').map(|raw| resolve_one("TETERA_AUDIT_API_ADDRS", raw.trim())).collect();
     }
-    let raw = std::env::var("ASKBAR_AUDIT_API_ADDR").unwrap_or_else(|_| format!("0.0.0.0:{DEFAULT_PORT}"));
+    let raw = std::env::var("TETERA_AUDIT_API_ADDR").unwrap_or_else(|_| format!("0.0.0.0:{DEFAULT_PORT}"));
     vec![raw
         .parse()
-        .unwrap_or_else(|_| die(format!("ASKBAR_AUDIT_API_ADDR is not a socket address: {raw} (example: 0.0.0.0:{DEFAULT_PORT})"), 1))]
+        .unwrap_or_else(|_| die(format!("TETERA_AUDIT_API_ADDR is not a socket address: {raw} (example: 0.0.0.0:{DEFAULT_PORT})"), 1))]
 }
 
-/// `ASKBAR_AUDIT_INGEST_ADDR`: where Caddy's access lines are taken (`host:port`, one address). Unset: no ingest.
+/// `TETERA_AUDIT_INGEST_ADDR`: where Caddy's access lines are taken (`host:port`, one address). Unset: no ingest.
 fn ingest_addr() -> Option<SocketAddr> {
-    std::env::var("ASKBAR_AUDIT_INGEST_ADDR")
+    std::env::var("TETERA_AUDIT_INGEST_ADDR")
         .ok()
         .filter(|v| !v.trim().is_empty())
-        .map(|raw| resolve_one("ASKBAR_AUDIT_INGEST_ADDR", raw.trim()))
+        .map(|raw| resolve_one("TETERA_AUDIT_INGEST_ADDR", raw.trim()))
 }
 
 fn audit_dir() -> PathBuf {
-    std::env::var("ASKBAR_AUDIT_DIR").ok().filter(|p| !p.trim().is_empty()).map_or_else(|| "/audit".into(), PathBuf::from)
+    std::env::var("TETERA_AUDIT_DIR").ok().filter(|p| !p.trim().is_empty()).map_or_else(|| "/audit".into(), PathBuf::from)
 }
 
-/// `askbar-auditor healthcheck`: GET the health route locally; exit 0 on a 200.
+/// `tetera-auditor healthcheck`: GET the health route locally; exit 0 on a 200.
 fn healthy() -> bool {
     let first = api_addrs()[0];
     // A wildcard address is reached on the loopback; an address of one network is reached on itself.
@@ -58,19 +58,19 @@ async fn main() {
     }
     tracing_subscriber::fmt().with_target(false).init();
     let dir = audit_dir();
-    let db = askbar_audit::AuditDb::open(&dir.join("audit.db")).unwrap_or_else(|e| die(e, 1));
+    let db = tetera_audit::AuditDb::open(&dir.join("audit.db")).unwrap_or_else(|e| die(e, 1));
     let limits = Limits::default();
-    let recorder = askbar_audit::Recorder::spawn(db, limits.max_queued);
+    let recorder = tetera_audit::Recorder::spawn(db, limits.max_queued);
     let auditor = Auditor::new(recorder, limits, disk::free_space_of(&dir, Duration::from_secs(2)));
     // The rules that send alerts (plan step 4.2, ADR 0055), over the link to the alerter. Without its token nothing is sent.
-    let alerts = askbar_auditor::alert_link::client(&askbar_auditor::token_dir());
+    let alerts = tetera_auditor::alert_link::client(&tetera_auditor::token_dir());
     tokio::spawn(alerts.clone().drain_forever());
     let auditor = auditor.with_alerts(alerts);
-    tokio::spawn(askbar_auditor::rules_every_30_seconds(auditor.clone()));
+    tokio::spawn(tetera_auditor::rules_every_30_seconds(auditor.clone()));
     // Docker does not restart an unhealthy container; the watchdog does, by exiting (ADR 0005).
-    askbar_service::restart::start_watchdog(healthy);
-    tokio::spawn(askbar_auditor::retention_daily(auditor.clone()));
-    let token_dir = askbar_auditor::token_dir();
+    tetera_service::restart::start_watchdog(healthy);
+    tokio::spawn(tetera_auditor::retention_daily(auditor.clone()));
+    let token_dir = tetera_auditor::token_dir();
     if !token_dir.join("accept").is_dir() {
         die(
             format!(
@@ -89,9 +89,9 @@ async fn main() {
         if let Some(rules) = auditor.rules() {
             rules.watch_caddy();
         }
-        tokio::spawn(askbar_auditor::ingest::serve(listener, auditor.clone()));
+        tokio::spawn(tetera_auditor::ingest::serve(listener, auditor.clone()));
     }
-    let app = askbar_auditor::router(auditor, askbar_auditor::links(&token_dir));
+    let app = tetera_auditor::router(auditor, tetera_auditor::links(&token_dir));
     let mut servers = tokio::task::JoinSet::new();
     for addr in api_addrs() {
         let listener = tokio::net::TcpListener::bind(addr).await.unwrap_or_else(|e| die(format!("cannot listen on {addr}: {e}"), 1));

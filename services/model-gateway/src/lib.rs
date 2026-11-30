@@ -23,17 +23,6 @@ pub mod seal;
 pub mod task;
 pub mod usage;
 
-use askbar_proto::audit::{SpanFinish, SpanKind, SpanStart};
-use askbar_proto::gateway::{pinned_model, ChatEvent, ChatRequest, FailureClass, GatewayConfig, Role};
-use askbar_proto::http::ApiError;
-use askbar_proto::links::{ADMIN_MODEL_GATEWAY, SERVER_MODEL_GATEWAY};
-use askbar_proto::paths::MODEL_GATEWAY_V1;
-use askbar_proto::ErrorCode;
-use askbar_service::audit_client::{AuditClient, Refused};
-pub use askbar_service::links::RouteEntry;
-use askbar_service::links::{self, Caller, LinkDef, Links, Routes};
-use askbar_service::restart::Restarter;
-use askbar_service::status::BootId;
 use axum::extract::State;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::routing::{get, post, put};
@@ -44,6 +33,17 @@ use std::convert::Infallible;
 use std::path::{Path as FsPath, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
+use tetera_proto::audit::{SpanFinish, SpanKind, SpanStart};
+use tetera_proto::gateway::{pinned_model, ChatEvent, ChatRequest, FailureClass, GatewayConfig, Role};
+use tetera_proto::http::ApiError;
+use tetera_proto::links::{ADMIN_MODEL_GATEWAY, SERVER_MODEL_GATEWAY};
+use tetera_proto::paths::MODEL_GATEWAY_V1;
+use tetera_proto::ErrorCode;
+use tetera_service::audit_client::{AuditClient, Refused};
+pub use tetera_service::links::RouteEntry;
+use tetera_service::links::{self, Caller, LinkDef, Links, Routes};
+use tetera_service::restart::Restarter;
+use tetera_service::status::BootId;
 use tokio::sync::{mpsc, oneshot, watch};
 
 /// The port both listeners use, on the address each caller's network gives them.
@@ -60,7 +60,7 @@ pub const MAX_ERROR_PAYLOAD_BYTES: usize = 4096;
 /// A turn the server has not finished this long after the generation time limit is finished as interrupted.
 pub const STALE_TURN_GRACE: Duration = Duration::from_secs(60);
 
-pub use askbar_service::audit_client::now_parts;
+pub use tetera_service::audit_client::now_parts;
 
 /// What a `PUT /config` put in place.
 struct Applied {
@@ -69,7 +69,7 @@ struct Applied {
     audit_key: [u8; 32],
     timeout: Duration,
     /// The token budget, authoritative here (ADR 0014).
-    budget: askbar_proto::Budget,
+    budget: tetera_proto::Budget,
     /// The providers whose tokens do not count toward it (subscriptions).
     free: BTreeSet<String>,
     kill_switch: bool,
@@ -78,23 +78,23 @@ struct Applied {
     /// The approved models, `(provider id, model)`; a reply asks for one of these or is refused (ADR 0014).
     catalog: BTreeSet<(String, String)>,
     /// The same, as the server is shown it, with the default.
-    choices: askbar_proto::ModelList,
+    choices: tetera_proto::ModelList,
     /// The approval signing key, in memory only (plan step P5.3); none until the admin has pushed one.
-    approval_key: Option<askbar_proto::gateway::ApprovalSigningKey>,
+    approval_key: Option<tetera_proto::gateway::ApprovalSigningKey>,
     approval_ttl_secs: u32,
     /// The model each role uses (plan W4.1); a request naming a role with no pin is refused.
     role_pins: BTreeMap<Role, String>,
     /// The quick search limits (plan W5.2) that `POST /approvals/quick-search` holds a reply to.
-    quick_search: askbar_proto::quick_search::QuickSearchLimits,
+    quick_search: tetera_proto::quick_search::QuickSearchLimits,
     /// Whether quick search is on for everyone (plan P8.6e).
     quick_search_enabled: bool,
     /// The task limits (plan phase 5B): the token cap a task's calls are held to, and its tool-call limit.
-    task_limits: askbar_proto::research::TaskLimits,
+    task_limits: tetera_proto::research::TaskLimits,
     /// Whether research is on for everyone (plan P5B.1); `POST /approvals/research` and `/decide` refuse while off.
     research_enabled: bool,
     /// The PII settings (plan PII-P1.1); detection reads them in plan PII-P1.2.
     #[allow(dead_code)]
-    pii: askbar_proto::pii::PiiConfig,
+    pii: tetera_proto::pii::PiiConfig,
     /// Whether the echo canary runs (ADR 0054).
     canary_enabled: bool,
 }
@@ -155,10 +155,10 @@ impl Gateway {
     /// Read the auditor's totals for the day and the month now. Returns whether it did.
     pub async fn refresh_usage(&self) -> bool {
         let (Some(reader), Some(cfg)) = (self.reader.get(), self.applied()) else { return false };
-        let now = askbar_service::audit_client::now_parts().0;
+        let now = tetera_service::audit_client::now_parts().0;
         let (daily, monthly) = tokio::join!(
-            reader.metered_total(askbar_service::periods::day_start(now), &cfg.free),
-            reader.metered_total(askbar_service::periods::month_start(now), &cfg.free)
+            reader.metered_total(tetera_service::periods::day_start(now), &cfg.free),
+            reader.metered_total(tetera_service::periods::month_start(now), &cfg.free)
         );
         match (daily, monthly) {
             (Some(d), Some(m)) => {
@@ -269,9 +269,9 @@ pub fn admin_links(token_dir: &FsPath) -> Links {
     links_for(token_dir, &LINKS[1])
 }
 
-/// The credential volume, read-only: `ASKBAR_GATEWAY_TOKEN_DIR`, default `/model-gateway-token`.
+/// The credential volume, read-only: `TETERA_GATEWAY_TOKEN_DIR`, default `/model-gateway-token`.
 pub fn token_dir() -> PathBuf {
-    links::token_dir("ASKBAR_GATEWAY_TOKEN_DIR", "/model-gateway-token")
+    links::token_dir("TETERA_GATEWAY_TOKEN_DIR", "/model-gateway-token")
 }
 
 // ------------------------------------------------------------------ the routes
@@ -289,7 +289,7 @@ pub fn server_router(gw: Arc<Gateway>, links: Links) -> Router {
         .route(&full("/approvals/quick-search"), post(approval::quick_search))
         .route(&full("/approvals/research"), post(approval::research))
         .route(&full("/decide"), post(decide::decide))
-        .layer(axum::middleware::from_fn_with_state(links, askbar_service::links::require));
+        .layer(axum::middleware::from_fn_with_state(links, tetera_service::links::require));
     shell(gw, protected)
 }
 
@@ -301,8 +301,8 @@ pub fn admin_router(gw: Arc<Gateway>, links: Links) -> Router {
         .route(&full("/config"), put(put_config))
         .route(&full("/models"), post(list_models))
         .route(&full("/providers/{id}/test"), post(test_provider))
-        .route(&full("/restart"), post(askbar_service::restart::handler).with_state(restart))
-        .layer(axum::middleware::from_fn_with_state(links, askbar_service::links::require));
+        .route(&full("/restart"), post(tetera_service::restart::handler).with_state(restart))
+        .layer(axum::middleware::from_fn_with_state(links, tetera_service::links::require));
     shell(gw, protected)
 }
 
@@ -317,7 +317,7 @@ fn bad(detail: impl Into<String>) -> Failure {
 }
 
 async fn status(State(gw): State<Arc<Gateway>>) -> Json<serde_json::Value> {
-    let mut body = askbar_service::status::body(gw.config_version(), &gw.boot_id);
+    let mut body = tetera_service::status::body(gw.config_version(), &gw.boot_id);
     let (cap_75, cap_90) = gw.tasks.lock().unwrap_or_else(|e| e.into_inner()).totals();
     body["task_cap_75"] = cap_75.into();
     body["task_cap_90"] = cap_90.into();
@@ -327,7 +327,7 @@ async fn status(State(gw): State<Arc<Gateway>>) -> Json<serde_json::Value> {
 // ------------------------------------------------------------------ models and the provider test
 
 /// `GET /catalog`: the approved models and the default, for the server to offer clients and to check a send against.
-async fn catalog(State(gw): State<Arc<Gateway>>) -> Result<Json<askbar_proto::ModelList>, Failure> {
+async fn catalog(State(gw): State<Arc<Gateway>>) -> Result<Json<tetera_proto::ModelList>, Failure> {
     let Some(cfg) = gw.applied() else {
         return Err(ApiError::new(ErrorCode::NotConfigured, "The gateway has not received its settings yet. Try again in a few seconds.")
             .retry_after(5));
@@ -384,14 +384,14 @@ fn check_config(c: &GatewayConfig) -> Result<Applied, String> {
         if providers.insert(p.id.clone(), provider).is_some() {
             return Err("Two providers have the same id.".into());
         }
-        if p.billing == askbar_proto::Billing::Subscription {
+        if p.billing == tetera_proto::Billing::Subscription {
             free.insert(p.id.clone());
         }
     }
     if c.approval_key.as_ref().is_some_and(|k| k.pkcs8.is_empty() || k.pkcs8.len() > MAX_KEY_CHARS) {
         return Err(format!("approval_key.pkcs8 must be 1 to {MAX_KEY_CHARS} characters."));
     }
-    if !(askbar_proto::MIN_APPROVAL_TTL_SECS..=askbar_proto::MAX_APPROVAL_TTL_SECS).contains(&c.approval_ttl_secs) {
+    if !(tetera_proto::MIN_APPROVAL_TTL_SECS..=tetera_proto::MAX_APPROVAL_TTL_SECS).contains(&c.approval_ttl_secs) {
         return Err("approval_ttl_secs is out of range.".into());
     }
     if c.quick_search.validate().is_err() {
@@ -418,7 +418,7 @@ fn check_config(c: &GatewayConfig) -> Result<Applied, String> {
         if !catalog.insert((e.provider_id.clone(), e.model.clone())) {
             return Err("The catalog lists a model twice.".into());
         }
-        choices.push(askbar_proto::ModelChoice {
+        choices.push(tetera_proto::ModelChoice {
             id: e.id(),
             provider_id: e.provider_id.clone(),
             provider_name: p.name.clone(),
@@ -447,7 +447,7 @@ fn check_config(c: &GatewayConfig) -> Result<Applied, String> {
         aborts_running: c.kill_switch_aborts_running,
         paused: c.paused_users.iter().cloned().collect(),
         catalog,
-        choices: askbar_proto::ModelList { models: choices, default: c.default_model.clone() },
+        choices: tetera_proto::ModelList { models: choices, default: c.default_model.clone() },
         approval_key: c.approval_key.clone(),
         approval_ttl_secs: c.approval_ttl_secs,
         role_pins: c.role_pins.clone(),
@@ -462,18 +462,18 @@ fn check_config(c: &GatewayConfig) -> Result<Applied, String> {
 
 impl Gateway {
     /// The approval signing key, or none before the first push that carried one: a caller with none signs nothing.
-    pub fn approval_key(&self) -> Option<askbar_proto::gateway::ApprovalSigningKey> {
+    pub fn approval_key(&self) -> Option<tetera_proto::gateway::ApprovalSigningKey> {
         self.applied()?.approval_key.clone()
     }
 
-    /// How long an approval lasts: the pushed value, or the `askbar-proto` default before the first push.
+    /// How long an approval lasts: the pushed value, or the `tetera-proto` default before the first push.
     pub fn approval_ttl_secs(&self) -> u32 {
-        self.applied().map_or(askbar_proto::DEFAULT_APPROVAL_TTL_SECS, |a| a.approval_ttl_secs)
+        self.applied().map_or(tetera_proto::DEFAULT_APPROVAL_TTL_SECS, |a| a.approval_ttl_secs)
     }
 
-    /// The task limits: the pushed ones, or the `askbar-proto` defaults before the first push.
-    fn task_limits(&self) -> askbar_proto::research::TaskLimits {
-        self.applied().map_or(askbar_proto::research::TaskLimits::DEFAULT, |a| a.task_limits)
+    /// The task limits: the pushed ones, or the `tetera-proto` defaults before the first push.
+    fn task_limits(&self) -> tetera_proto::research::TaskLimits {
+        self.applied().map_or(tetera_proto::research::TaskLimits::DEFAULT, |a| a.task_limits)
     }
 
     /// Count one tool call of `task`, or refuse with `task_tool_calls` once it has made as many as it may. For
@@ -566,7 +566,7 @@ fn refuse_at_gate(gw: &Gateway, req: &ChatRequest, name: &str, error_code: &str,
 }
 
 fn gate_blocked(gw: &Gateway, trace: &str, user: &str, client: Option<String>, name: &str, error_code: &str, attrs: serde_json::Value) {
-    let id = askbar_service::ids::new_id();
+    let id = tetera_service::ids::new_id();
     let mut start = start_of(&id, trace, None, SpanKind::Gate, name);
     start.user_id = Some(user.into());
     start.client_id = client;
@@ -611,7 +611,7 @@ impl Gateway {
             let types: Vec<&str> = pii_blocked.keys().copied().collect();
             refuse_at_gate(self, req, "pii_block", "pii_blocked", serde_json::json!({ "types": types, "counts": pii_blocked }));
             return Err(
-                ApiError::new(ErrorCode::PiiBlocked, askbar_proto::http::default_detail(ErrorCode::PiiBlocked)).with("types", types)
+                ApiError::new(ErrorCode::PiiBlocked, tetera_proto::http::default_detail(ErrorCode::PiiBlocked)).with("types", types)
             );
         }
         let (daily, monthly) = (cfg.budget.daily_tokens, cfg.budget.monthly_tokens);
@@ -718,7 +718,7 @@ async fn start_turn(gw: &Arc<Gateway>, mut req: ChatRequest, name: &str) -> Resu
     // The model asked for; `gates` below refuses it unless the catalog approves it for this provider.
     provider.model = req.model.clone();
     let messages: Vec<ChatMessage> = req.messages.iter().map(|m| ChatMessage::new(&m.role, &m.content)).collect();
-    if askbar_proto::gateway::normalize(&messages).is_empty() {
+    if tetera_proto::gateway::normalize(&messages).is_empty() {
         return Err(bad("There is nothing to send."));
     }
     // The stops and the budget, from this gateway's own copy: the authoritative one (ADR 0014). Each refusal is a gate span
@@ -729,7 +729,7 @@ async fn start_turn(gw: &Arc<Gateway>, mut req: ChatRequest, name: &str) -> Resu
     gw.gates(&cfg, &req, &redacted.blocked)?;
 
     // The turn span, on record before any provider is called (ADR 0010 rules 1 to 3).
-    let turn_id = askbar_service::ids::new_id();
+    let turn_id = tetera_service::ids::new_id();
     let mut turn = start_of(&turn_id, &req.generation_id, None, SpanKind::Turn, name);
     turn.provider_id = Some(req.provider_id.clone());
     turn.model = Some(provider.model.clone());
@@ -802,7 +802,7 @@ async fn run_attempts(
                 None => f,
             }
         });
-        let attempt_id = askbar_service::ids::new_id();
+        let attempt_id = tetera_service::ids::new_id();
         let mut start = start_of(&attempt_id, &req.generation_id, Some(&turn_id), SpanKind::Attempt, &provider.name);
         start.provider_id = Some(req.provider_id.clone());
         start.model = Some(provider.model.clone());
@@ -834,7 +834,7 @@ async fn run_attempts(
         // Counts by type only: no value, snippet or offset. Not a model call, so it needs no acknowledgment. Finished
         // after the stream, with the number of placeholders put back.
         let step_id = redact.as_ref().map(|attrs| {
-            let step_id = askbar_service::ids::new_id();
+            let step_id = tetera_service::ids::new_id();
             let mut step = start_of(&step_id, &req.generation_id, Some(&attempt_id), SpanKind::Step, "redact");
             step.user_id = Some(req.user_id.clone());
             step.client_id = req.client_id.clone();
@@ -845,7 +845,7 @@ async fn run_attempts(
 
         // Not a model call, so no acknowledgment. Finished after the stream with the outcome; the markers never leave here.
         let canary_step = planted.as_ref().map(|_| {
-            let step_id = askbar_service::ids::new_id();
+            let step_id = tetera_service::ids::new_id();
             let mut step = start_of(&step_id, &req.generation_id, Some(&attempt_id), SpanKind::Step, "canary");
             step.user_id = Some(req.user_id.clone());
             step.client_id = req.client_id.clone();

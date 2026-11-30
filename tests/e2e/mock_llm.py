@@ -1,4 +1,4 @@
-"""Tiny OpenAI-compatible streaming server for trying Askbar without an API key.
+"""Tiny OpenAI-compatible streaming server for trying Tetera without an API key.
 
     python3 tests/e2e/mock_llm.py 8765
 

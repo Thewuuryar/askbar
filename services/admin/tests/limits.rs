@@ -3,9 +3,6 @@
 //! outside their range with nothing saved or pushed, audited, and carried to the server, the gateway config and the front.
 
 mod common;
-use askbar_admin::mcp_link::{McpLink, Sync};
-use askbar_proto::mcp as m;
-use askbar_proto::quick_search as q;
 use axum::{
     extract::State,
     routing::{get, put},
@@ -14,6 +11,9 @@ use axum::{
 use reqwest::Method as M;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
+use tetera_admin::mcp_link::{McpLink, Sync};
+use tetera_proto::mcp as m;
+use tetera_proto::quick_search as q;
 
 const URL: &str = "/api/admin/v1/limits";
 const TOKEN: &str = "admmcp_test_token";
@@ -23,7 +23,7 @@ struct Front(Mutex<Vec<Value>>);
 
 async fn status(State(f): State<Arc<Front>>) -> Json<Value> {
     let v = f.0.lock().unwrap().last().map(|c| {
-        let cfg: askbar_mcp_gateway::config::Config = serde_json::from_value(c.clone()).unwrap();
+        let cfg: tetera_mcp_gateway::config::Config = serde_json::from_value(c.clone()).unwrap();
         cfg.version()
     });
     Json(json!({ "config_version": v, "boot_id": "b", "calls": {} }))
@@ -35,12 +35,12 @@ async fn config(State(f): State<Arc<Front>>, Json(b): Json<Value>) -> Json<Value
 }
 
 async fn server_limits(t: &common::T) -> q::QuickSearchLimits {
-    askbar_server::snapshot::current(&t.server.db.lock().unwrap()).unwrap().unwrap().quick_search
+    tetera_server::snapshot::current(&t.server.db.lock().unwrap()).unwrap().unwrap().quick_search
 }
 
 async fn gateway_limits(t: &common::T) -> q::QuickSearchLimits {
     let db = t.admin.db.lock().await;
-    askbar_admin::gateway_link::build_config(db.conn(), &t.admin.secrets, None).unwrap().quick_search
+    tetera_admin::gateway_link::build_config(db.conn(), &t.admin.secrets, None).unwrap().quick_search
 }
 
 #[tokio::test]
@@ -117,10 +117,10 @@ async fn limits_list_change_reset_and_reach_the_server_the_gateway_and_the_front
 async fn the_task_limits_and_the_research_switch_ride_the_snapshot_and_the_gateway_config_as_defaults() {
     let t = common::start(true).await;
     let db = t.admin.db.lock().await;
-    let snap = askbar_admin::server_link::build_snapshot(db.conn()).unwrap();
-    let cfg = askbar_admin::gateway_link::build_config(db.conn(), &t.admin.secrets, None).unwrap();
-    assert_eq!((snap.task_limits, cfg.task_limits), (askbar_admin::constants::TASK_LIMITS, askbar_admin::constants::TASK_LIMITS));
-    assert_eq!(askbar_admin::constants::TASK_LIMITS, askbar_proto::research::TaskLimits::DEFAULT);
+    let snap = tetera_admin::server_link::build_snapshot(db.conn()).unwrap();
+    let cfg = tetera_admin::gateway_link::build_config(db.conn(), &t.admin.secrets, None).unwrap();
+    assert_eq!((snap.task_limits, cfg.task_limits), (tetera_admin::constants::TASK_LIMITS, tetera_admin::constants::TASK_LIMITS));
+    assert_eq!(tetera_admin::constants::TASK_LIMITS, tetera_proto::research::TaskLimits::DEFAULT);
     assert!(snap.research_enabled && cfg.research_enabled);
 }
 
@@ -128,14 +128,14 @@ async fn the_task_limits_and_the_research_switch_ride_the_snapshot_and_the_gatew
 async fn quick_search_on_off_round_trips_is_audited_and_changes_what_the_server_and_gateway_are_pushed() {
     let t = common::start(true).await;
     let put = |on: Value| {
-        let body = json!({ "system_prompt": "p", "display": askbar_proto::DisplaySettings::default(), "quick_search_enabled": on });
+        let body = json!({ "system_prompt": "p", "display": tetera_proto::DisplaySettings::default(), "quick_search_enabled": on });
         async { t.call(M::PUT, "/api/admin/v1/settings", body).await.0 }
     };
     let read = || async { t.call(M::GET, "/api/admin/v1/settings", json!(null)).await.1["quick_search_enabled"].clone() };
     let pushed = || async {
-        let on_server = askbar_server::snapshot::current(&t.server.db.lock().unwrap()).unwrap().unwrap().quick_search_enabled;
+        let on_server = tetera_server::snapshot::current(&t.server.db.lock().unwrap()).unwrap().unwrap().quick_search_enabled;
         let db = t.admin.db.lock().await;
-        let cfg = askbar_admin::gateway_link::build_config(db.conn(), &t.admin.secrets, None).unwrap();
+        let cfg = tetera_admin::gateway_link::build_config(db.conn(), &t.admin.secrets, None).unwrap();
         (on_server, cfg.quick_search_enabled, cfg.version)
     };
     // On by default, apart from the kill switch.
@@ -149,7 +149,7 @@ async fn quick_search_on_off_round_trips_is_audited_and_changes_what_the_server_
     assert_eq!((read().await, srv, gw), (json!(false), false, false));
     assert_ne!(v_on, v_off, "the gateway sees a new version and is pushed again");
     // A save that leaves it out keeps it.
-    let body = json!({ "system_prompt": "p2", "display": askbar_proto::DisplaySettings::default() });
+    let body = json!({ "system_prompt": "p2", "display": tetera_proto::DisplaySettings::default() });
     assert_eq!(t.call(M::PUT, "/api/admin/v1/settings", body).await.0, 204);
     assert_eq!(read().await, json!(false));
     assert_eq!(put(json!(true)).await, 204);
@@ -158,20 +158,20 @@ async fn quick_search_on_off_round_trips_is_audited_and_changes_what_the_server_
     assert!(rows.iter().any(|r| r[0].as_str().is_some_and(|d| d.contains("\"quick_search_enabled\":false"))), "{rows:?}");
 }
 
-async fn gateway_task(t: &common::T) -> (askbar_proto::research::TaskLimits, bool, u64) {
+async fn gateway_task(t: &common::T) -> (tetera_proto::research::TaskLimits, bool, u64) {
     let db = t.admin.db.lock().await;
-    let cfg = askbar_admin::gateway_link::build_config(db.conn(), &t.admin.secrets, None).unwrap();
+    let cfg = tetera_admin::gateway_link::build_config(db.conn(), &t.admin.secrets, None).unwrap();
     (cfg.task_limits, cfg.research_enabled, cfg.version)
 }
 
-fn server_task(t: &common::T) -> (askbar_proto::research::TaskLimits, bool) {
-    let s = askbar_server::snapshot::current(&t.server.db.lock().unwrap()).unwrap().unwrap();
+fn server_task(t: &common::T) -> (tetera_proto::research::TaskLimits, bool) {
+    let s = tetera_server::snapshot::current(&t.server.db.lock().unwrap()).unwrap().unwrap();
     (s.task_limits, s.research_enabled)
 }
 
 #[tokio::test]
 async fn research_limits_list_change_reset_and_reach_the_server_and_the_gateway_in_one_push() {
-    use askbar_proto::research as r;
+    use tetera_proto::research as r;
     let t = common::start(true).await;
     let (_, list) = t.call(M::GET, URL, json!(null)).await;
     assert_eq!(list["research"].as_array().unwrap().len(), 6);
@@ -210,7 +210,7 @@ async fn research_limits_list_change_reset_and_reach_the_server_and_the_gateway_
 async fn research_on_off_round_trips_is_audited_and_changes_the_server_snapshot_and_the_gateway_config() {
     let t = common::start(true).await;
     let put = |on: Value| {
-        let body = json!({ "system_prompt": "p", "display": askbar_proto::DisplaySettings::default(), "research_enabled": on });
+        let body = json!({ "system_prompt": "p", "display": tetera_proto::DisplaySettings::default(), "research_enabled": on });
         async { t.call(M::PUT, "/api/admin/v1/settings", body).await.0 }
     };
     let read = || async { t.call(M::GET, "/api/admin/v1/settings", json!(null)).await.1 };
@@ -224,7 +224,7 @@ async fn research_on_off_round_trips_is_audited_and_changes_the_server_snapshot_
     assert_eq!((server_task(&t).1, gw), (false, false));
     assert_ne!(v_on, v_off, "the gateway sees a new version and is pushed again");
     // A save that leaves it out keeps it.
-    let body = json!({ "system_prompt": "p2", "display": askbar_proto::DisplaySettings::default() });
+    let body = json!({ "system_prompt": "p2", "display": tetera_proto::DisplaySettings::default() });
     assert_eq!(t.call(M::PUT, "/api/admin/v1/settings", body).await.0, 204);
     assert_eq!(read().await["research_enabled"], json!(false));
     assert_eq!(put(json!(true)).await, 204);

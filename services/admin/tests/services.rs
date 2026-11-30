@@ -3,8 +3,6 @@
 
 mod common;
 
-use askbar_admin::server_link::ServerLink;
-use askbar_admin::{web, AdminDb, AdminState};
 use axum::{
     extract::State,
     http::StatusCode,
@@ -17,6 +15,8 @@ use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+use tetera_admin::server_link::ServerLink;
+use tetera_admin::{web, AdminDb, AdminState};
 
 #[tokio::test]
 async fn the_seven_services_are_listed_from_the_services_themselves() {
@@ -65,10 +65,10 @@ async fn status(State(f): State<Arc<FakeServer>>) -> Json<Value> {
     Json(json!({ "config_version": 1, "boot_id": if f.restarted.load(Ordering::SeqCst) { "B" } else { "A" } }))
 }
 
-async fn restart(State(f): State<Arc<FakeServer>>) -> Result<(StatusCode, Json<Value>), askbar_proto::http::ApiError> {
+async fn restart(State(f): State<Arc<FakeServer>>) -> Result<(StatusCode, Json<Value>), tetera_proto::http::ApiError> {
     f.asked.fetch_add(1, Ordering::SeqCst);
     if f.refuse {
-        return Err(askbar_proto::http::ApiError::new(askbar_proto::problem::ErrorCode::TooManyAttempts, "This service started 3s ago.")
+        return Err(tetera_proto::http::ApiError::new(tetera_proto::problem::ErrorCode::TooManyAttempts, "This service started 3s ago.")
             .retry_after(27));
     }
     let f2 = f.clone();
@@ -87,10 +87,10 @@ async fn admin_with_fake_server(refuse: bool) -> (String, String, Arc<FakeServer
     let db = AdminDb::open_in_memory().unwrap();
     web::init_password(&db, PW).unwrap();
     let admin = AdminState::with_server(db, ServerLink::new(&url, "mgt_t".into()));
-    let adm = serve(askbar_admin::router(admin.clone())).await;
+    let adm = serve(tetera_admin::router(admin.clone())).await;
     let r = reqwest::Client::new()
         .post(format!("{adm}/api/admin/v1/session"))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .json(&json!({ "password": PW }))
         .send()
         .await
@@ -101,7 +101,7 @@ async fn admin_with_fake_server(refuse: bool) -> (String, String, Arc<FakeServer
 
 async fn post_as(adm: &str, cookie: &str, path: &str) -> (u16, Value) {
     let r =
-        reqwest::Client::new().post(format!("{adm}{path}")).header("x-askbar-admin", "1").header("cookie", cookie).send().await.unwrap();
+        reqwest::Client::new().post(format!("{adm}{path}")).header("x-tetera-admin", "1").header("cookie", cookie).send().await.unwrap();
     (r.status().as_u16(), r.json().await.unwrap_or(json!(null)))
 }
 
@@ -133,8 +133,8 @@ async fn the_admin_restarts_itself_by_answering_and_exiting() {
     let t = start(true).await;
     let exited = Arc::new(AtomicBool::new(false));
     let e = exited.clone();
-    let _ = t.admin.restarter.set(askbar_service::restart::Restarter::for_tests(
-        askbar_service::status::BootId::new(),
+    let _ = t.admin.restarter.set(tetera_service::restart::Restarter::for_tests(
+        tetera_service::status::BootId::new(),
         Duration::ZERO,
         Duration::from_secs(1),
         || {},
@@ -180,7 +180,7 @@ async fn an_admin_api_key_cannot_restart_services() {
         let r = reqwest::Client::new()
             .request(m, format!("{}{path}", t.adm))
             .bearer_auth(key)
-            .header("X-Askbar-Admin", "1")
+            .header("X-Tetera-Admin", "1")
             .send()
             .await
             .unwrap();
@@ -188,7 +188,7 @@ async fn an_admin_api_key_cannot_restart_services() {
     }
     let r = reqwest::Client::new()
         .post(format!("{}/api/admin/v1/services/server/restart", t.adm))
-        .header("X-Askbar-Admin", "1")
+        .header("X-Tetera-Admin", "1")
         .send()
         .await
         .unwrap();
@@ -208,10 +208,10 @@ async fn at_most_six_actions_a_minute() {
 #[tokio::test]
 async fn cpa_is_restarted_through_its_supervisor_files() {
     // ADR 0037: the admin writes restart-request and waits for the supervisor to echo it in restart-done.
-    // A thread stands in for the supervisor. (Only this test sets ASKBAR_CPA_CONFIG_DIR.)
-    let dir = std::env::temp_dir().join(format!("askbar-cpa-restart-{}", std::process::id()));
+    // A thread stands in for the supervisor. (Only this test sets TETERA_CPA_CONFIG_DIR.)
+    let dir = std::env::temp_dir().join(format!("tetera-cpa-restart-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    std::env::set_var("ASKBAR_CPA_CONFIG_DIR", &dir);
+    std::env::set_var("TETERA_CPA_CONFIG_DIR", &dir);
     let d = dir.clone();
     let supervisor = std::thread::spawn(move || {
         for _ in 0..200 {

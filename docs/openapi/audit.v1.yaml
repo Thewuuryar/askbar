@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Askbar audit API
+  title: Tetera audit API
   version: 1.0.0
   summary: What services and the admin call on the auditor. Internal.
   description: |
@@ -752,7 +752,7 @@ components:
       properties:
         type:
           type: string
-          description: A URN, `urn:askbar:problem:<error>`; nothing is hosted at it.
+          description: A URN, `urn:tetera:problem:<error>`; nothing is hosted at it.
         title:
           type: string
         status:

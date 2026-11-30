@@ -8,8 +8,6 @@
 use crate::error::{ApiError, ApiJson};
 use crate::generation;
 use crate::{auth::ClientAuth, client_api::MemberSpace, AppState};
-use askbar_proto::problem::ErrorCode;
-use askbar_proto::{ChatEvent, ChatRequest};
 use axum::{
     extract::State,
     response::sse::{Event, KeepAlive, Sse},
@@ -17,6 +15,8 @@ use axum::{
     Extension,
 };
 use std::sync::Arc;
+use tetera_proto::problem::ErrorCode;
+use tetera_proto::{ChatEvent, ChatRequest};
 use tokio_stream::StreamExt;
 
 fn internal<E>(_: E) -> ApiError {

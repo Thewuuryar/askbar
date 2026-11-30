@@ -11,15 +11,13 @@
 //! | `caddy` | its admin socket | push its configuration again (a live reload) |
 //! | `cpa` | its management API (accounts) | ask its supervisor through `restart-request`, wait for `restart-done` and the API |
 //!
-//! CLIProxyAPI reads its config only at start, so it runs under a supervisor in the `askbar-cpa` image
+//! CLIProxyAPI reads its config only at start, so it runs under a supervisor in the `tetera-cpa` image
 //! (ADR 0037) that restarts it when the admin writes `restart-request` (or its config changes).
 //! Only a person's own session may restart (a script's API key may not), every attempt is written to
 //! `service_actions` first, and a few actions per minute is the most that is allowed. Each service the
-//! project builds also refuses a restart in its first 30 seconds (askbar_service::restart).
+//! project builds also refuses a restart in its first 30 seconds (tetera_service::restart).
 
 use crate::AdminState;
-use askbar_proto::http::ApiError;
-use askbar_proto::problem::ErrorCode;
 use axum::{
     extract::{Path, State},
     http::StatusCode,
@@ -28,6 +26,8 @@ use axum::{
 use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tetera_proto::http::ApiError;
+use tetera_proto::problem::ErrorCode;
 
 type St = State<Arc<AdminState>>;
 type Failure = ApiError;
@@ -80,8 +80,8 @@ async fn alerter_state(state: &Arc<AdminState>) -> Value {
                 _ => "",
             };
             let release = match link.releases().await {
-                Some(r) if r.newer => format!(" Askbar {} is available; this install runs {}.", r.latest.unwrap_or_default(), r.current),
-                Some(r) if r.latest.is_some() => format!(" Askbar is up to date ({}).", r.current),
+                Some(r) if r.newer => format!(" Tetera {} is available; this install runs {}.", r.latest.unwrap_or_default(), r.current),
+                Some(r) if r.latest.is_some() => format!(" Tetera is up to date ({}).", r.current),
                 Some(r) if r.failed_at.is_some() => " The last check for a new release did not work.".to_string(),
                 _ => String::new(),
             };
@@ -200,18 +200,18 @@ pub async fn restart(State(state): St, Path(name): Path<String>) -> Result<(Stat
 /// Ask the server to restart, then wait until a new process answers (a new boot ID).
 async fn restart_server(state: &Arc<AdminState>) -> Result<(StatusCode, Json<Value>), Failure> {
     let link = state.server.clone().ok_or_else(|| unreachable("No link to the server is set up."))?;
-    let path = askbar_proto::paths::join(askbar_proto::paths::SERVER_V1, askbar_service::routes::RESTART);
+    let path = tetera_proto::paths::join(tetera_proto::paths::SERVER_V1, tetera_service::routes::RESTART);
     let (status, body) = link
         .request(reqwest::Method::POST, &path, None)
         .await
         .map_err(|_| unreachable("The server did not answer, so it could not be asked to restart."))?;
     if status != 202 {
-        let p: Option<askbar_proto::Problem> = serde_json::from_slice(&body).ok();
+        let p: Option<tetera_proto::Problem> = serde_json::from_slice(&body).ok();
         let detail = p.as_ref().map(|p| p.detail.clone()).unwrap_or_else(|| format!("The server answered {status}."));
         return Err(match p.as_ref().and_then(|p| p.code()) {
             // The server's cooldown (its first 30 seconds): pass the refusal on.
             Some(ErrorCode::TooManyAttempts) => {
-                ApiError::new(ErrorCode::TooManyAttempts, detail).retry_after(askbar_service::restart::COOLDOWN.as_secs())
+                ApiError::new(ErrorCode::TooManyAttempts, detail).retry_after(tetera_service::restart::COOLDOWN.as_secs())
             }
             _ => unreachable(&detail),
         });
@@ -306,7 +306,7 @@ async fn restart_egress(state: &Arc<AdminState>) -> Result<(StatusCode, Json<Val
 /// Answer, then exit; Docker starts the admin again. This page reconnects when it is back.
 async fn restart_admin(state: &Arc<AdminState>) -> Result<(StatusCode, Json<Value>), Failure> {
     let r = state.restarter.get().cloned().ok_or_else(|| ApiError::new(ErrorCode::Internal, "Restart is not set up in this process."))?;
-    let _accepted = askbar_service::restart::handler(State(r)).await?;
+    let _accepted = tetera_service::restart::handler(State(r)).await?;
     Ok((
         StatusCode::ACCEPTED,
         Json(

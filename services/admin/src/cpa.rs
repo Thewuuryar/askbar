@@ -2,8 +2,8 @@
 //! through CPA's own control API (no terminal), and keeps one "managed" provider pointing at it.
 //!
 //! The control API paths and shapes below are checked against the pinned image (`eceasy/cli-proxy-api:v8.0.77`, the
-//! base of the `askbar-cpa` image) by `scripts/check-cpa-image.sh`; run it after changing the pinned digest. They are all
-//! in this file, and `tests/mock_cpa` in `askbar-admin/tests/cpa.rs` states what is assumed.
+//! base of the `tetera-cpa` image) by `scripts/check-cpa-image.sh`; run it after changing the pinned digest. They are all
+//! in this file, and `tests/mock_cpa` in `tetera-admin/tests/cpa.rs` states what is assumed.
 //!
 //! Secrets: the CPA API key and CPA's control secret are made here and kept as files in the admin's secrets
 //! directory (mode 0600). The control secret goes into CPA's config in the shared `cpa-config` volume, which
@@ -11,8 +11,6 @@
 
 use crate::server_link::write_atomic;
 use crate::AdminState;
-use askbar_proto::http::{ApiError, ApiJson};
-use askbar_proto::problem::ErrorCode;
 use axum::{
     extract::{Path, State},
     Json,
@@ -24,6 +22,8 @@ use serde_json::{json, Value};
 use std::path::{Path as FsPath, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
+use tetera_proto::http::{ApiError, ApiJson};
+use tetera_proto::problem::ErrorCode;
 
 type St = State<Arc<AdminState>>;
 type Failure = ApiError;
@@ -35,12 +35,12 @@ const LOGIN_TTL_SECS: i64 = 10 * 60;
 const MAX_PENDING: usize = 8;
 
 pub fn config_dir() -> PathBuf {
-    PathBuf::from(crate::env_or("ASKBAR_CPA_CONFIG_DIR", "/cpa-config"))
+    PathBuf::from(crate::env_or("TETERA_CPA_CONFIG_DIR", "/cpa-config"))
 }
 
-/// Where this service reaches CPA's API: `ASKBAR_CPA_URL`, default `http://cpa:8317`.
+/// Where this service reaches CPA's API: `TETERA_CPA_URL`, default `http://cpa:8317`.
 pub fn cpa_url() -> String {
-    crate::env_or("ASKBAR_CPA_URL", "http://cpa:8317")
+    crate::env_or("TETERA_CPA_URL", "http://cpa:8317")
 }
 
 #[derive(Clone)]
@@ -76,7 +76,7 @@ fn write_secret(p: &FsPath, v: &str) -> std::io::Result<()> {
 /// secret had to be replaced in an existing config (CPA then needs a restart to read it).
 pub fn ensure_config(config_dir: &FsPath, secrets_dir: &FsPath) -> std::io::Result<(Keys, bool)> {
     // An address, never a secret. CLIProxyAPI's Claude and Codex dialers ignore HTTPS_PROXY, so the config key is the way.
-    let proxy = std::env::var("ASKBAR_CPA_PROXY_URL").ok().filter(|u| !u.is_empty());
+    let proxy = std::env::var("TETERA_CPA_PROXY_URL").ok().filter(|u| !u.is_empty());
     ensure_config_with(config_dir, secrets_dir, proxy.as_deref())
 }
 
@@ -121,7 +121,7 @@ fn ensure_config_with(config_dir: &FsPath, secrets_dir: &FsPath, proxy: Option<&
         None => false,
     };
     let api_key = read_trim(&api_path)
-        .or_else(|| read_trim(&config_dir.join("askbar-api-key")))
+        .or_else(|| read_trim(&config_dir.join("tetera-api-key")))
         .or_else(|| {
             let after = text.split("api-keys:").nth(1)?;
             let line = after.lines().find(|l| l.trim_start().starts_with('-'))?;
@@ -155,7 +155,7 @@ fn ensure_config_with(config_dir: &FsPath, secrets_dir: &FsPath, proxy: Option<&
     Ok((Keys { api_key, control_secret: secret }, true))
 }
 
-/// The files the `askbar-cpa` supervisor watches and writes (ADR 0037), in the config directory.
+/// The files the `tetera-cpa` supervisor watches and writes (ADR 0037), in the config directory.
 pub const RESTART_REQUEST: &str = "restart-request";
 pub const RESTART_DONE: &str = "restart-done";
 
@@ -599,7 +599,7 @@ mod tests {
     #[test]
     fn a_restart_request_is_a_new_value_and_restart_done_is_group_writable() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("askbar-cpa-req-{}", ulid::Ulid::new()));
+        let dir = std::env::temp_dir().join(format!("tetera-cpa-req-{}", ulid::Ulid::new()));
         std::fs::create_dir_all(&dir).unwrap();
         let a = request_restart(&dir).unwrap();
         let b = request_restart(&dir).unwrap();
@@ -618,7 +618,7 @@ mod tests {
     /// replace the first, which then waits out its whole limit for an answer that never comes.
     #[tokio::test]
     async fn two_exports_at_once_both_get_an_answer() {
-        let dir = std::env::temp_dir().join(format!("askbar-cpa-exp-{}", ulid::Ulid::new()));
+        let dir = std::env::temp_dir().join(format!("tetera-cpa-exp-{}", ulid::Ulid::new()));
         std::fs::create_dir_all(&dir).unwrap();
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let (d, st) = (dir.clone(), stop.clone());
@@ -698,11 +698,11 @@ mod tests {
         // Again: nothing changes.
         let (k2, changed) = ensure_config(&cfg, &sec).unwrap();
         assert!(!changed && k2.api_key == k.api_key && k2.control_secret == k.control_secret);
-        // An install from before: a config written by cpa/init.sh, and the key in askbar-api-key.
+        // An install from before: a config written by cpa/init.sh, and the key in tetera-api-key.
         let (cfg2, sec2) = (d.join("cfg2"), d.join("sec2"));
         std::fs::create_dir_all(&cfg2).unwrap();
         std::fs::write(cfg2.join("config.yaml"), config_yaml("sk-cpa-OLDKEY", "$2a$10$hashedbycpa", None)).unwrap();
-        std::fs::write(cfg2.join("askbar-api-key"), "sk-cpa-OLDKEY").unwrap();
+        std::fs::write(cfg2.join("tetera-api-key"), "sk-cpa-OLDKEY").unwrap();
         let (k3, changed) = ensure_config(&cfg2, &sec2).unwrap();
         assert!(changed, "its control secret was replaced, so CPA needs a restart");
         assert_eq!(k3.api_key, "sk-cpa-OLDKEY");

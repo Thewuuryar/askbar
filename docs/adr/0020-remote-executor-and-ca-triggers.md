@@ -25,10 +25,10 @@ V2 keeps per-link tokens unless a CA trigger is met. The executor runs what it's
 
 1. Run Tailscale on the executor host, with no public port for the executor.
 2. Add an optional `executor-link` Compose service. It runs Tailscale and forwards one port to the server's executor endpoint. Tailscale stays out of the `server` container.
-3. Tag the nodes, for example `tag:askbar-link` and `tag:askbar-executor`.
-4. Allow only `tag:askbar-executor` to reach `tag:askbar-link` on that port. Add no rule from the executor to other machines, or from Askbar to the executor.
+3. Tag the nodes, for example `tag:tetera-link` and `tag:tetera-executor`.
+4. Allow only `tag:tetera-executor` to reach `tag:tetera-link` on that port. Add no rule from the executor to other machines, or from Tetera to the executor.
 5. Use a tagged OAuth client secret from a file, and keep the state directory on its own volume. Don't put an auth key in an environment variable.
-6. Test that the executor has no public port, can reach only that one port on Askbar, can't reach other machines, and is refused after revocation.
+6. Test that the executor has no public port, can reach only that one port on Tetera, can't reach other machines, and is refused after revocation.
 
 **CA triggers:** move to a CA if a requirement demands short-lived credentials or mTLS, or if there are more remote components than the owner can comfortably re-pair by hand. If a CA is adopted, keep authentication behind a shared interface, migrate one link at a time, use longer certificates, and keep the root key off the admin.
 

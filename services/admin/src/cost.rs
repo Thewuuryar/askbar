@@ -5,7 +5,7 @@
 //! An unknown price gives an unknown cost (`None`, shown as null), never 0: a wrong zero would
 //! look like a bargain.
 
-use askbar_proto::{Billing, SnapshotProvider};
+use tetera_proto::{Billing, SnapshotProvider};
 
 /// Token counts as providers report them for one reply.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -132,7 +132,7 @@ mod tests {
 
     #[test]
     fn prices_come_from_the_snapshot_provider_and_anthropic_input_excludes_cached() {
-        let mut p: askbar_proto::SnapshotProvider =
+        let mut p: tetera_proto::SnapshotProvider =
             serde_json::from_value(serde_json::json!({ "id": "p", "name": "p", "type": "openai", "model": "m" })).unwrap();
         p.price_in = Some(1.0);
         let prices = Prices::of(&p);

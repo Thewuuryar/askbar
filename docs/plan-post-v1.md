@@ -16,7 +16,7 @@ flowchart TB
     clients["Clients"]
     adminUser["Admin user"]
 
-    subgraph host["Askbar host"]
+    subgraph host["Tetera host"]
         caddy["<b>caddy</b><br/>Only published ports. The one service<br/>outside the egress proxy, for certificates"]
         server["<b>server</b><br/>Chats and space files<br/>Runs the agent loop"]
         auditor["<b>auditor</b><br/>Append-only log, hash chain<br/>No outbound route"]

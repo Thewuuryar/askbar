@@ -1,14 +1,14 @@
 #![cfg(unix)]
 mod common;
 
-use askbar_admin::caddy::{CaddyLink, STAGING_CA};
 use common::*;
 use reqwest::Method as M;
 use serde_json::{json, Value};
 use std::os::unix::fs::PermissionsExt;
+use tetera_admin::caddy::{CaddyLink, STAGING_CA};
 
 fn settings(tls: bool) -> Value {
-    json!({ "tls_enabled": tls, "hostname": "askbar.orraitu.com", "admin_cidr": "192.168.1.0/24", "acme_staging": true, "allowlist_enabled": true, "cloudflare_token": TOKEN })
+    json!({ "tls_enabled": tls, "hostname": "tetera.orraitu.com", "admin_cidr": "192.168.1.0/24", "acme_staging": true, "allowlist_enabled": true, "cloudflare_token": TOKEN })
 }
 
 #[tokio::test]
@@ -23,9 +23,9 @@ async fn saving_pushes_the_config_through_the_socket_and_writes_the_token_file()
     assert_eq!(loads[0].0, "text/caddyfile");
     let body = &loads[0].1;
     assert!(
-        body.contains("\naskbar.orraitu.com {")
+        body.contains("\ntetera.orraitu.com {")
             && body.contains("@admin path /admin /admin/* /api/admin/*")
-            && !body.contains("admin.askbar.orraitu.com"),
+            && !body.contains("admin.tetera.orraitu.com"),
         "one host, the admin under /admin: {body}"
     );
     assert!(body.contains("remote_ip 192.168.1.0/24") && body.contains(STAGING_CA));
@@ -78,11 +78,11 @@ async fn turning_https_off_serves_the_installs_own_certificate_and_removes_the_t
     assert_eq!(v["proxy"]["ok"], true);
     assert!(t.token_file().is_none(), "no plaintext token lying around while HTTPS is off");
     let last = t.fake.loads.lock().unwrap().last().unwrap().1.clone();
-    assert!(!last.contains("askbar.orraitu.com"));
+    assert!(!last.contains("tetera.orraitu.com"));
     assert!(last.contains("admin unix//run/caddy/admin.sock"), "Caddy keeps its admin socket");
     assert!(last.contains("\n:443 {\n\ttls /caddy-secrets/self.crt /caddy-secrets/self.key\n"), "{last}");
     // The admin made the certificate Caddy is told to use, next to where the token file was.
-    let fp = askbar_admin::self_cert::fingerprint(&t.secrets_dir).expect("self.crt is written");
+    let fp = tetera_admin::self_cert::fingerprint(&t.secrets_dir).expect("self.crt is written");
     assert_eq!(fp.len(), 64);
     assert_eq!(
         std::fs::metadata(t.secrets_dir.join("self.key")).unwrap().permissions().mode() & 0o777,
@@ -102,7 +102,7 @@ async fn a_refusal_from_caddy_is_reported_but_the_settings_stay_saved() {
     assert_eq!(v["proxy"]["ok"], false);
     let msg = v["proxy"]["message"].as_str().unwrap();
     assert!(msg.contains("Caddy refused") && msg.contains("unknown directive"), "{msg}");
-    assert_eq!(v["hostname"], "askbar.orraitu.com", "saved anyway");
+    assert_eq!(v["hostname"], "tetera.orraitu.com", "saved anyway");
 
     // Fixing Caddy and pressing Apply works without re-entering anything.
     *t.fake.refuse.lock().unwrap() = false;
@@ -207,7 +207,7 @@ async fn with_http_01_caddy_gets_no_dns_plugin_and_no_token_file() {
     let loads = t.fake.loads.lock().unwrap().clone();
     let body = &loads.last().unwrap().1;
     assert!(
-        body.contains("\naskbar.orraitu.com {") && !body.contains("acme_dns") && !body.contains("cloudflare") && !body.contains(TOKEN),
+        body.contains("\ntetera.orraitu.com {") && !body.contains("acme_dns") && !body.contains("cloudflare") && !body.contains(TOKEN),
         "{body}"
     );
     assert!(body.contains(STAGING_CA), "the staging CA still applies");

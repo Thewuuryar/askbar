@@ -6,7 +6,7 @@ name: build
 
 on:
   workflow_dispatch:
-  # Called by images.yml on a release tag. The installers are the `askbar-<os>` artifacts uploaded at the end, which the
+  # Called by images.yml on a release tag. The installers are the `tetera-<os>` artifacts uploaded at the end, which the
   # calling workflow downloads in the same run. They are not signed by Apple or Microsoft (that needs a developer ID and a
   # certificate, not in v1); images.yml signs each with cosign instead.
   workflow_call:
@@ -67,6 +67,6 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: askbar-${{ matrix.os }}
+          name: tetera-${{ matrix.os }}
           path: |
             clients/desktop/target/release/bundle/**/*

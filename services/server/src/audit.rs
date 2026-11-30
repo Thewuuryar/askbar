@@ -2,13 +2,13 @@
 //! sealed request and reply it adds to the turn span the gateway opened, and how that turn ended.
 //!
 //! The records go to the auditor over HTTP, through a bounded in-memory queue that a background task empties in order
-//! (`askbar_service::audit_client`). Only `model-gateway` opens model-call spans; the server's link opens `gate`
+//! (`tetera_service::audit_client`). Only `model-gateway` opens model-call spans; the server's link opens `gate`
 //! spans and finishes and adds payloads to spans. A server that cannot reach the auditor answers `503 audit_backlog`
 //! to a new generation instead of working unrecorded.
 
-use askbar_proto::audit as wire;
-use askbar_service::audit_client::AuditClient;
 use std::sync::Arc;
+use tetera_proto::audit as wire;
+use tetera_service::audit_client::AuditClient;
 
 pub use crate::seal::Sealed;
 
@@ -34,7 +34,7 @@ impl SpanStart {
     pub fn new(trace_id: &str, kind: Kind, name: &str) -> SpanStart {
         SpanStart {
             inner: wire::SpanStart {
-                id: askbar_service::ids::new_id(),
+                id: tetera_service::ids::new_id(),
                 trace_id: trace_id.to_string(),
                 parent_id: None,
                 kind,

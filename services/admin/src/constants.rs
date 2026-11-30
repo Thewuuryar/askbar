@@ -13,12 +13,12 @@ use std::sync::OnceLock;
 /// The one admin account's name (ADR 0007: v1 has one admin account).
 pub const ADMIN_USERNAME: &str = "admin";
 /// What every admin API key starts with, so one can be recognised (and a secret scanner can find it).
-pub const API_KEY_PREFIX: &str = "askbar-admin-";
+pub const API_KEY_PREFIX: &str = "tetera-admin-";
 /// Where the source is (the AGPL notice links to it).
-pub const SOURCE_URL: &str = "https://github.com/Thewuuryar/askbar";
+pub const SOURCE_URL: &str = "https://github.com/Thewuuryar/tetera";
 pub const LICENSE: &str = "AGPL-3.0-or-later";
 /// The licence text, in the source repository.
-pub const LICENSE_URL: &str = "https://github.com/Thewuuryar/askbar/blob/main/LICENSE";
+pub const LICENSE_URL: &str = "https://github.com/Thewuuryar/tetera/blob/main/LICENSE";
 /// The branch the source links point at (the repository's default branch).
 pub const SOURCE_BRANCH: &str = "main";
 /// Where the reference articles live, relative to the repository root.
@@ -42,18 +42,18 @@ pub const FRESH_SIGNIN_SECS: i64 = 10 * 60;
 /// The same bounds the server enforces on the snapshot.
 pub const MIN_GENERATION_TIMEOUT_SECS: u32 = 30;
 pub const MAX_GENERATION_TIMEOUT_SECS: u32 = 3600;
-pub const DEFAULT_GENERATION_TIMEOUT_SECS: u32 = askbar_proto::DEFAULT_GENERATION_TIMEOUT_SECS;
-/// How long a signed tool approval lasts. Pushed to the gateway; bounds in `askbar-proto`.
-pub const APPROVAL_TTL_SECS: u32 = askbar_proto::DEFAULT_APPROVAL_TTL_SECS;
+pub const DEFAULT_GENERATION_TIMEOUT_SECS: u32 = tetera_proto::DEFAULT_GENERATION_TIMEOUT_SECS;
+/// How long a signed tool approval lasts. Pushed to the gateway; bounds in `tetera-proto`.
+pub const APPROVAL_TTL_SECS: u32 = tetera_proto::DEFAULT_APPROVAL_TTL_SECS;
 /// The same floor the server enforces (and the audit database's own trigger): a week.
 pub const MIN_AUDIT_RETENTION_DAYS: u32 = 7;
 pub const MAX_AUDIT_RETENTION_DAYS: u32 = 3650;
-pub const DEFAULT_UNSEAL_IDLE_MINUTES: u32 = askbar_proto::audit::DEFAULT_UNSEAL_IDLE_MINUTES;
-pub const DEFAULT_UNSEAL_TOTAL_MINUTES: u32 = askbar_proto::audit::DEFAULT_UNSEAL_TOTAL_MINUTES;
+pub const DEFAULT_UNSEAL_IDLE_MINUTES: u32 = tetera_proto::audit::DEFAULT_UNSEAL_IDLE_MINUTES;
+pub const DEFAULT_UNSEAL_TOTAL_MINUTES: u32 = tetera_proto::audit::DEFAULT_UNSEAL_TOTAL_MINUTES;
 pub const MIN_UNSEAL_MINUTES: u32 = 1;
 pub const MAX_UNSEAL_MINUTES: u32 = 12 * 60;
-pub const MIN_CONTEXT_TOKENS: u32 = askbar_proto::MIN_CONTEXT_TOKENS;
-pub const MAX_CONTEXT_TOKENS: u32 = askbar_proto::MAX_CONTEXT_TOKENS;
+pub const MIN_CONTEXT_TOKENS: u32 = tetera_proto::MIN_CONTEXT_TOKENS;
+pub const MAX_CONTEXT_TOKENS: u32 = tetera_proto::MAX_CONTEXT_TOKENS;
 pub const MIN_HISTORY_TURNS: u32 = 0;
 pub const MAX_HISTORY_TURNS: u32 = 1000;
 pub const MAX_NOTICE_CHARS: usize = 2000;
@@ -78,7 +78,7 @@ pub const SERVICES: [&str; 7] = ["server", "model-gateway", "alerter", "egress-p
 /// What `cpa` may reach through the egress proxy (ADR 0056): the hosts behind the two subscription logins, nothing else.
 pub const CPA_EGRESS_HOSTS: [&str; 5] = ["api.anthropic.com", "platform.claude.com", "auth.openai.com", "chatgpt.com", "api.openai.com"];
 /// What `searxng` may reach through the egress proxy's `searxng` source: measured by the owner's run of
-/// `scripts/searxng-engine-trial.sh` on 2026-11-25 (query "askbar", one denied host per engine), approved by the owner (G14)
+/// `scripts/searxng-engine-trial.sh` on 2026-11-25 (query "tetera", one denied host per engine), approved by the owner (G14)
 /// on 2026-11-25. Limit: an engine that stops at its first denied host hides later ones, so a later engine change needs a
 /// new trial against this list (add any host that makes an engine return 0 results). `duckduckgo.com` and `lite.duckduckgo.com` from the
 /// earlier provisional list were not needed and are dropped. Used by P5A.19, not before.
@@ -104,8 +104,8 @@ pub fn engine_drift(engines: &[&str], hosts: &[&str], pairs: &[(&str, &str)]) ->
     }
 }
 
-/// The limits the admin pushes to the egress proxy; `askbar-proto` bounds them.
-pub const EGRESS_LIMITS: askbar_proto::egress::Limits = askbar_proto::egress::Limits {
+/// The limits the admin pushes to the egress proxy; `tetera-proto` bounds them.
+pub const EGRESS_LIMITS: tetera_proto::egress::Limits = tetera_proto::egress::Limits {
     head_bytes: 8 * 1024,
     header_lines: 64,
     connect_secs: 10,
@@ -114,19 +114,19 @@ pub const EGRESS_LIMITS: askbar_proto::egress::Limits = askbar_proto::egress::Li
     max_tunnels: 256,
     max_tunnels_per_source: 128,
 };
-// MCP gateway tool bounds (phase 5A). Pushed to the gateway; the bounds live in `askbar-proto::mcp`.
-pub const MCP_FETCH_MAX_BYTES: u64 = askbar_proto::mcp::DEFAULT_FETCH_MAX_BYTES;
-pub const MCP_TOOL_RESULT_MAX_BYTES: u64 = askbar_proto::mcp::DEFAULT_TOOL_RESULT_MAX_BYTES;
-pub const MCP_FETCH_TIMEOUT_SECS: u32 = askbar_proto::mcp::DEFAULT_FETCH_TIMEOUT_SECS;
-pub const MCP_FETCH_REDIRECTS: u32 = askbar_proto::mcp::DEFAULT_FETCH_REDIRECTS;
-pub const MCP_TOOL_CALL_TIMEOUT_SECS: u32 = askbar_proto::mcp::DEFAULT_TOOL_CALL_TIMEOUT_SECS;
-pub const MCP_ONE_TIME_ID_WINDOW_SECS: u32 = askbar_proto::mcp::DEFAULT_ONE_TIME_ID_WINDOW_SECS;
-pub const MCP_SEARCH_RESULTS: u32 = askbar_proto::mcp::DEFAULT_SEARCH_RESULTS;
-pub const MCP_REMEMBERED_URLS: u32 = askbar_proto::mcp::DEFAULT_REMEMBERED_URLS;
-// Quick search limits (plan W5.1). Pushed to model-gateway and the server; the bounds live in `askbar-proto::quick_search`.
-pub const QUICK_SEARCH_LIMITS: askbar_proto::quick_search::QuickSearchLimits = askbar_proto::quick_search::QuickSearchLimits::DEFAULT;
-// Research task limits (plan P5B.1). Pushed to model-gateway and the server; the bounds live in `askbar-proto::research`.
-pub const TASK_LIMITS: askbar_proto::research::TaskLimits = askbar_proto::research::TaskLimits::DEFAULT;
+// MCP gateway tool bounds (phase 5A). Pushed to the gateway; the bounds live in `tetera-proto::mcp`.
+pub const MCP_FETCH_MAX_BYTES: u64 = tetera_proto::mcp::DEFAULT_FETCH_MAX_BYTES;
+pub const MCP_TOOL_RESULT_MAX_BYTES: u64 = tetera_proto::mcp::DEFAULT_TOOL_RESULT_MAX_BYTES;
+pub const MCP_FETCH_TIMEOUT_SECS: u32 = tetera_proto::mcp::DEFAULT_FETCH_TIMEOUT_SECS;
+pub const MCP_FETCH_REDIRECTS: u32 = tetera_proto::mcp::DEFAULT_FETCH_REDIRECTS;
+pub const MCP_TOOL_CALL_TIMEOUT_SECS: u32 = tetera_proto::mcp::DEFAULT_TOOL_CALL_TIMEOUT_SECS;
+pub const MCP_ONE_TIME_ID_WINDOW_SECS: u32 = tetera_proto::mcp::DEFAULT_ONE_TIME_ID_WINDOW_SECS;
+pub const MCP_SEARCH_RESULTS: u32 = tetera_proto::mcp::DEFAULT_SEARCH_RESULTS;
+pub const MCP_REMEMBERED_URLS: u32 = tetera_proto::mcp::DEFAULT_REMEMBERED_URLS;
+// Quick search limits (plan W5.1). Pushed to model-gateway and the server; the bounds live in `tetera-proto::quick_search`.
+pub const QUICK_SEARCH_LIMITS: tetera_proto::quick_search::QuickSearchLimits = tetera_proto::quick_search::QuickSearchLimits::DEFAULT;
+// Research task limits (plan P5B.1). Pushed to model-gateway and the server; the bounds live in `tetera-proto::research`.
+pub const TASK_LIMITS: tetera_proto::research::TaskLimits = tetera_proto::research::TaskLimits::DEFAULT;
 /// At most this many service actions in a minute.
 pub const MAX_RESTARTS_PER_MINUTE: usize = 6;
 

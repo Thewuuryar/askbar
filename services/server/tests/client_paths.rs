@@ -1,6 +1,6 @@
 //! The client API lives at /api/client/v1; /api/v1 is gone except for one answer that tells an old app to update.
-use askbar_proto::Problem;
-use askbar_server::{auth, AppState};
+use tetera_proto::Problem;
+use tetera_server::{auth, AppState};
 
 struct T {
     url: String,
@@ -12,30 +12,30 @@ struct T {
 }
 
 async fn start() -> T {
-    let db = askbar_server::Db::open_in_memory().unwrap();
+    let db = tetera_server::Db::open_in_memory().unwrap();
     let user = db.seed_server().unwrap();
-    let code = askbar_server::testing::add_pair_code(&db, &user, "laptop");
-    let code2 = askbar_server::testing::add_pair_code(&db, &user, "second");
-    let state = AppState::new(db, askbar_server::MIN_CLIENT);
+    let code = tetera_server::testing::add_pair_code(&db, &user, "laptop");
+    let code2 = tetera_server::testing::add_pair_code(&db, &user, "second");
+    let state = AppState::new(db, tetera_server::MIN_CLIENT);
     let token = auth::redeem_pair_code(&state.db.lock().unwrap(), &code).unwrap().unwrap();
-    let space = askbar_server::testing::personal_space(&state, &user).id.clone();
+    let space = tetera_server::testing::personal_space(&state, &user).id.clone();
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", l.local_addr().unwrap());
-    let app = askbar_server::client_router(state);
+    let app = tetera_server::client_router(state);
     tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
     T { url, token, http: reqwest::Client::new(), code: code2, space }
 }
 
 impl T {
     fn get(&self, path: &str) -> reqwest::RequestBuilder {
-        self.http.get(format!("{}{path}", self.url)).bearer_auth(&self.token).header("x-askbar-client-version", askbar_server::MIN_CLIENT)
+        self.http.get(format!("{}{path}", self.url)).bearer_auth(&self.token).header("x-tetera-client-version", tetera_server::MIN_CLIENT)
     }
 }
 
 #[tokio::test]
 async fn the_client_api_answers_at_its_new_paths() {
     let t = start().await;
-    let h: askbar_proto::Health = t.http.get(format!("{}/api/client/v1/health", t.url)).send().await.unwrap().json().await.unwrap();
+    let h: tetera_proto::Health = t.http.get(format!("{}/api/client/v1/health", t.url)).send().await.unwrap().json().await.unwrap();
     assert_eq!(h.min_client, "0.6.0");
     assert_eq!(t.get("/api/client/v1/me").send().await.unwrap().status(), 204, "who am I: a token that is still accepted");
     let s = &t.space;
@@ -54,24 +54,24 @@ async fn the_client_api_answers_at_its_new_paths() {
     let r = t
         .http
         .post(format!("{}/api/client/v1/pairings", t.url))
-        .header("x-askbar-client-version", "0.6.0")
+        .header("x-tetera-client-version", "0.6.0")
         .json(&serde_json::json!({ "code": t.code }))
         .send()
         .await
         .unwrap();
     assert_eq!(r.status(), 200);
-    assert!(r.json::<askbar_proto::PairResponse>().await.unwrap().token.starts_with("abt_"));
+    assert!(r.json::<tetera_proto::PairResponse>().await.unwrap().token.starts_with("abt_"));
 }
 
 #[tokio::test]
 async fn the_minimum_client_is_0_6_0_and_an_older_app_on_a_new_path_is_told_to_update() {
-    assert_eq!(askbar_server::MIN_CLIENT, "0.6.0");
+    assert_eq!(tetera_server::MIN_CLIENT, "0.6.0");
     let t = start().await;
     let old = t
         .http
         .get(format!("{}/api/client/v1/me", t.url))
         .bearer_auth(&t.token)
-        .header("x-askbar-client-version", "0.4.0")
+        .header("x-tetera-client-version", "0.4.0")
         .send()
         .await
         .unwrap();

@@ -1,15 +1,15 @@
 openapi: 3.1.0
 info:
-  title: Askbar client API
+  title: Tetera client API
   version: 1.0.0
-  summary: What an Askbar app (a client) calls on the server.
+  summary: What an Tetera app (a client) calls on the server.
   description: |
     The API under `/api/client/v1`. Every error is a problem (`application/problem+json`, see the
     `Problem` schema); status codes and `Retry-After` are part of the contract. Within `v1` changes are
     additive only. The prose companion is [docs/wire-contract.md](../wire-contract.md); the overall layout
     is [docs/architecture.md](../architecture.md).
 
-    **Version gate.** Every request except `GET /health` carries `X-Askbar-Client-Version`. A missing or
+    **Version gate.** Every request except `GET /health` carries `X-Tetera-Client-Version`. A missing or
     unreadable value is 400 `client_version_missing`; one older than `min_client` is 426 `client_too_old`.
     The gate runs before the token is checked.
 
@@ -31,7 +31,7 @@ info:
     counts deltas from 1), `done`, and `error` (with a stable `code`). See `ChatEvent` below and
     the wire contract.
 servers:
-  - url: https://askbar.example.com
+  - url: https://tetera.example.com
     description: Your server's host name.
 security:
   - clientToken: []
@@ -262,7 +262,7 @@ paths:
       summary: A code to pair another app of this user (ADR 0008).
       description: >-
         A paired app asks for a one-time code for the same user's next app. The app builds the pairing key
-        (`askbar-pair:...`) from the code and the server address and certificate pin it already has; the server
+        (`tetera-pair:...`) from the code and the server address and certificate pin it already has; the server
         knows neither. The code lasts 10 minutes and is used once. At most 5 unused codes per user at a time:
         another one is refused with 429 `too_many_attempts` and `Retry-After`.
       parameters:
@@ -498,7 +498,7 @@ components:
       description: The token from `POST /pairings`. Revoking the client in the admin site makes it a 401.
   parameters:
     ClientVersion:
-      name: X-Askbar-Client-Version
+      name: X-Tetera-Client-Version
       in: header
       required: true
       description: The sending app's version, `major.minor.patch` (a leading `v` and a `-suffix` are ignored).
@@ -576,8 +576,8 @@ components:
       properties:
         type:
           type: string
-          description: A URN, `urn:askbar:problem:<error>`; nothing is hosted at it.
-          examples: ["urn:askbar:problem:not_found"]
+          description: A URN, `urn:tetera:problem:<error>`; nothing is hosted at it.
+          examples: ["urn:tetera:problem:not_found"]
         title:
           type: string
           description: Fixed for each code.

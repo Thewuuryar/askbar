@@ -1,5 +1,5 @@
 [package]
-name = "askbar-bootstrap"
+name = "tetera-bootstrap"
 license = "AGPL-3.0-or-later"
 publish = false
 version = "1.0.0"
@@ -7,7 +7,7 @@ edition = "2021"
 description = "Creates the per-link tokens on first start and rotates them on request (ADR 0049)"
 
 [dependencies]
-askbar-proto = { path = "../../crates/askbar-proto" }
+tetera-proto = { path = "../../crates/tetera-proto" }
 base64 = "0.22"
 sha2 = "0.10"
 

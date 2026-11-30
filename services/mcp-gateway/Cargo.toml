@@ -1,5 +1,5 @@
 [package]
-name = "askbar-mcp-gateway"
+name = "tetera-mcp-gateway"
 license = "AGPL-3.0-or-later"
 publish = false
 version = "1.0.0"
@@ -7,9 +7,9 @@ edition = "2021"
 description = "The MCP gateway's front in its own container: /api/mcp-gateway/v1 (ADR 0057)"
 
 [dependencies]
-askbar-proto = { path = "../../crates/askbar-proto", features = ["axum"] }
+tetera-proto = { path = "../../crates/tetera-proto", features = ["axum"] }
 # `approval`: the Ed25519 check of a signed tool action. `pii`: the detector for search queries and fetch URLs.
-askbar-service = { path = "../../crates/askbar-service", features = ["approval", "pii"] }
+tetera-service = { path = "../../crates/tetera-service", features = ["approval", "pii"] }
 axum = "0.8"
 # gzip pages (the owner chose a decompression crate): pure Rust, no C library. Not reqwest's own `gzip` feature, which would unify into the other services.
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }

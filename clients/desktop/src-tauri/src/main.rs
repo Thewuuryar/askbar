@@ -8,7 +8,6 @@ mod remote;
 mod tokens;
 mod types;
 
-use askbar_proto::{Conversation, Message};
 use client_config::Ui;
 use remote::{lock, Remote};
 use serde::Serialize;
@@ -19,6 +18,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{ipc::Channel, AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition, State, WebviewWindow, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use tetera_proto::{Conversation, Message};
 use tokio::sync::oneshot;
 use types::{Settings, StreamEvent};
 
@@ -109,7 +109,7 @@ fn show(app: &AppHandle) {
     let _ = w.show();
     let _ = w.set_focus();
     state.visible.store(true, Ordering::Relaxed);
-    let _ = app.emit("askbar:shown", ());
+    let _ = app.emit("tetera:shown", ());
 }
 
 fn hide(app: &AppHandle) {
@@ -153,7 +153,7 @@ fn register_hotkey(app: &AppHandle, spec: &str) -> Result<(), String> {
             "Could not register the hotkey \"{spec}\": {e}. Another app or the system may already use it; change `hotkey` in config.yaml."
         );
         if cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some() {
-            msg.push_str(" On Wayland, bind a desktop shortcut to the `askbar` command instead; running it again toggles the window.");
+            msg.push_str(" On Wayland, bind a desktop shortcut to the `tetera` command instead; running it again toggles the window.");
         }
         msg
     })?;
@@ -193,7 +193,7 @@ struct Bootstrap {
     model: String,
     notice: Option<String>,
     /// The privacy notice and the AI warning (ADR 0012), or `null` when the server was not asked or does not send them.
-    policy: Option<askbar_proto::Policy>,
+    policy: Option<tetera_proto::Policy>,
     /// Whether to offer the "Search the web" toggle.
     web_search: bool,
     /// Whether to offer the "Research" toggle.
@@ -407,7 +407,7 @@ fn open_url(url: String) -> Result<(), String> {
 fn main() {
     tauri::Builder::default()
         // Must be first. A second launch (e.g. a desktop shortcut running
-        // `askbar`) toggles the running instance, which is how Wayland users
+        // `tetera`) toggles the running instance, which is how Wayland users
         // get a hotkey.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| toggle(app)))
         .plugin(
@@ -473,11 +473,11 @@ fn main() {
             let reload_item = MenuItem::with_id(app, "reload", "Reload config", true, None::<&str>)?;
             let pair_item = MenuItem::with_id(app, "pair", "Pair with server…", true, None::<&str>)?;
             let pair_another_item = MenuItem::with_id(app, "pair-another", "Pair another app…", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "Quit Askbar", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Quit Tetera", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&toggle_item, &config_item, &reload_item, &pair_item, &pair_another_item, &quit_item])?;
 
-            let mut tray = TrayIconBuilder::with_id("askbar")
-                .tooltip("Askbar")
+            let mut tray = TrayIconBuilder::with_id("tetera")
+                .tooltip("Tetera")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id().as_ref() {
@@ -492,11 +492,11 @@ fn main() {
                     }
                     "pair" => {
                         show(app);
-                        let _ = app.emit("askbar:pair", ());
+                        let _ = app.emit("tetera:pair", ());
                     }
                     "pair-another" => {
                         show(app);
-                        let _ = app.emit("askbar:pair-another", ());
+                        let _ = app.emit("tetera:pair-another", ());
                     }
                     "quit" => app.exit(0),
                     _ => {}
@@ -546,7 +546,7 @@ fn main() {
             open_url,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Askbar");
+        .expect("error while running Tetera");
 }
 
 #[cfg(test)]

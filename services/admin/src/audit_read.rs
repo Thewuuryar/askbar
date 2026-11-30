@@ -3,7 +3,7 @@
 //! once, and nothing about cost is stored). Moved from the server, which priced them while it still held the store.
 
 use crate::cost::{cost_of, PriceOf, Prices};
-use askbar_proto::SnapshotProvider;
+use tetera_proto::SnapshotProvider;
 
 /// A lookup of prices by provider id, from the providers as they are now.
 pub fn price_lookup(providers: Vec<SnapshotProvider>) -> impl Fn(&str) -> Option<Prices> {
@@ -159,7 +159,7 @@ mod tests {
     /// Pins the page's figures for a fixed store, so the auditor's stats can change underneath without the admin's JSON moving.
     #[test]
     fn the_admin_stats_for_a_fixed_store_are_pinned() {
-        let db = askbar_audit::AuditDb::open_in_memory().unwrap();
+        let db = tetera_audit::AuditDb::open_in_memory().unwrap();
         let span = |id: &str,
                     trace: &str,
                     kind: &str,
@@ -188,7 +188,7 @@ mod tests {
         span("a3", "x3", "attempt", "done", d2, Some("p2"), None, None, Some(r#"{"latency_ms":300,"retry_index":1}"#));
         span("t4", "x4", "turn", "error", d2, None, None, None, None);
         span("a4", "x4", "attempt", "error", d2, Some("p3"), None, None, None);
-        let raw = askbar_audit::stats(db.conn(), 0).unwrap();
+        let raw = tetera_audit::stats(db.conn(), 0).unwrap();
         let providers = vec![provider("p1", Some(2.0), Some(4.0)), provider("p2", None, None), provider("p3", Some(1.0), Some(1.0))];
         let priced = price_stats(raw, &price_lookup(providers));
         assert_eq!(

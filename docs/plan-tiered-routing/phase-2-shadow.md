@@ -7,16 +7,16 @@ Part of [the tiered routing plan](../plan-tiered-routing.md). Its How to run, Ow
 The decider records its pick while users' chosen models route.
 
 - [ ] **P2.1** `feat(proto): add decider config` · haiku · after Phase 1
-  Files: `crates/askbar-proto/src/gateway.rs`.
+  Files: `crates/tetera-proto/src/gateway.rs`.
   Do: `decider {providers, timeout_ms, chat, judge, step_check, research}`, `chat_auto {default_tier, user_ceiling, cutoffs, mode, training_share}`, decider models (`kind: decider`, `host`), key field, `hosted_approved`, `local_to_cloud`, training examples. All defaulted; defaults and bounds for the numbers come from the P1.1a constants (add any missing one there and in `constants.rs`).
   Accept: old config JSON parses.
 - [ ] **P2.2** `feat(model-gateway): map scores to tiers` · sonnet · after P2.1
   Files: `services/model-gateway/src/routing.rs`.
-  Do: pure core for Auto steps 2 to 5 (cut-off defaults and range are in `constants.rs`, bounds in `askbar-proto`; no literals): cutoffs, sticky (only up), user-set tier untouched, ceiling, budget step-down at the configured point; returns tier and `reasons` (`sticky`, `user_choice`, `budget_stepdown`).
+  Do: pure core for Auto steps 2 to 5 (cut-off defaults and range are in `constants.rs`, bounds in `tetera-proto`; no literals): cutoffs, sticky (only up), user-set tier untouched, ceiling, budget step-down at the configured point; returns tier and `reasons` (`sticky`, `user_choice`, `budget_stepdown`).
   Accept: table-driven tests covering each rule and their order.
 - [ ] **P2.3** `feat(model-gateway): add a System One decision client` · sonnet · after P2.1, G2
   Files: `services/model-gateway/src/decider.rs` (new), `tests/fixtures/decider/<provider>/`.
-  Do: one client with a per-provider adapter for URL, auth and response quirks: TypeSafe (`POST /v1/systemone`), Cloudflare Workers AI (`.../ai/run/@cf/cloudflare/clef`; selector `clef-flash` for the 9B) and OpenRouter (`POST /api/alpha/decisions`); start with the provider chosen at G2, each other is one adapter step; capture each provider's request and response shapes (A10) as fixtures; `choice`, `score`, `noul` types; uses only the probabilities and ignores `confidence`, which is not portable; providers tried in order inside `timeout_ms` (default 800 ms and range from `askbar-proto`, set in `constants.rs`; no literal); any failure returns `decider_error`; key held in memory only, redacted in `Debug`, `/status` and logs.
+  Do: one client with a per-provider adapter for URL, auth and response quirks: TypeSafe (`POST /v1/systemone`), Cloudflare Workers AI (`.../ai/run/@cf/cloudflare/clef`; selector `clef-flash` for the 9B) and OpenRouter (`POST /api/alpha/decisions`); start with the provider chosen at G2, each other is one adapter step; capture each provider's request and response shapes (A10) as fixtures; `choice`, `score`, `noul` types; uses only the probabilities and ignores `confidence`, which is not portable; providers tried in order inside `timeout_ms` (default 800 ms and range from `tetera-proto`, set in `constants.rs`; no literal); any failure returns `decider_error`; key held in memory only, redacted in `Debug`, `/status` and logs.
   Accept: fixture tests; a test proves the key is absent from every output; base URL is configurable (a self-hosted OpenJev or Clef uses the client with its own URL); a test shows `confidence` has no effect on the result.
 - [ ] **P2.3b** `feat(model-gateway): add a second decider adapter` · sonnet · after P2.3
   Files: `services/model-gateway/src/decider.rs`, `tests/fixtures/decider/<provider>/`.

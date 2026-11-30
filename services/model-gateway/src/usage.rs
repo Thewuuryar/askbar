@@ -14,12 +14,12 @@
 //! a few seconds), because a budget it cannot read is one it cannot hold. A subscription provider's tokens are not counted,
 //! as at the server.
 
-use askbar_proto::audit::TokenCount;
-use askbar_service::periods::{day_start, month_start};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
+use tetera_proto::audit::TokenCount;
+use tetera_service::periods::{day_start, month_start};
 
 /// The link the read token belongs to, as `bootstrap` names it.
 pub const READ_LINK: &str = "model-gateway-auditor-read";
@@ -122,7 +122,7 @@ impl Reader {
     /// `GET /token-counts?since=`: one row for each provider and model, or `None` if the auditor did not answer.
     pub async fn counts(&self, since: i64) -> Option<Vec<TokenCount>> {
         let token = std::fs::read_to_string(self.token_dir.join("call").join(format!("{READ_LINK}.token"))).ok()?;
-        let url = format!("{}{}/token-counts?since={since}", self.base, askbar_proto::paths::AUDIT_V1);
+        let url = format!("{}{}/token-counts?since={since}", self.base, tetera_proto::paths::AUDIT_V1);
         let resp = self.http.get(url).bearer_auth(token.trim()).send().await.ok()?;
         if !resp.status().is_success() {
             return None;

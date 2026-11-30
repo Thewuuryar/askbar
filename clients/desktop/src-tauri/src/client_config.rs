@@ -1,19 +1,19 @@
 //! `client.yaml`: where the server is and how this client looks. Secrets
 //! (the client token) are not stored here; see `tokens`.
 
-use askbar_proto::DisplaySettings;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use tetera_proto::DisplaySettings;
 
-/// Where `client.yaml` lives. `ASKBAR_CLIENT_CONFIG` overrides it (used by tests and second profiles).
+/// Where `client.yaml` lives. `TETERA_CLIENT_CONFIG` overrides it (used by tests and second profiles).
 pub fn path() -> PathBuf {
-    if let Ok(p) = std::env::var("ASKBAR_CLIENT_CONFIG") {
+    if let Ok(p) = std::env::var("TETERA_CLIENT_CONFIG") {
         if !p.trim().is_empty() {
             return PathBuf::from(p);
         }
     }
-    dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("askbar").join("client.yaml")
+    dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("tetera").join("client.yaml")
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -187,7 +187,7 @@ mod tests {
 
     #[test]
     fn https_is_always_allowed() {
-        assert!(check_server_url("https://askbar.example.com:8443", false).is_ok());
+        assert!(check_server_url("https://tetera.example.com:8443", false).is_ok());
         assert!(check_server_url("https://192.168.1.10", false).is_ok());
     }
 
@@ -199,7 +199,7 @@ mod tests {
         for bad in [
             "http://192.168.1.10:8080",
             "http://nas.local:8080",
-            "http://askbar.example.com",
+            "http://tetera.example.com",
             "http://10.0.0.5",
             "http://localhost.evil.com",
         ] {
@@ -253,7 +253,7 @@ mod tests {
 
     #[test]
     fn yaml_holds_only_the_documented_fields() {
-        let dir = std::env::temp_dir().join(format!("askbar-client-yaml-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tetera-client-yaml-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("client.yaml");
         std::fs::write(&p, "server_url: https://x.example.com\nactive_provider: old-setting-from-v0.2\nui:\n  width: 600\n  theme: dark\n")
@@ -271,18 +271,18 @@ mod tests {
     fn a_file_the_old_yaml_library_wrote_still_loads_and_saving_round_trips() {
         // client.yaml files on people's machines were written by serde_yaml_ng; the parser that replaced
         // it must read them the same way, and what it writes must read back unchanged.
-        let dir = std::env::temp_dir().join(format!("askbar-client-yaml-compat-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tetera-client-yaml-compat-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("client.yaml");
         std::fs::write(
             &p,
-            "server_url: https://askbar.example.com:8443\nhotkey: Ctrl+Shift+Space\nui:\n  theme: dark\n  width: 720\n  \
+            "server_url: https://tetera.example.com:8443\nhotkey: Ctrl+Shift+Space\nui:\n  theme: dark\n  width: 720\n  \
              max_height: 640\n  top_percent: 0.2\n  hide_on_blur: true\nallow_insecure: false\n\
              cert_sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\n",
         )
         .unwrap();
         let c = ClientConfig::load(&p).unwrap();
-        assert_eq!(c.server_url, "https://askbar.example.com:8443");
+        assert_eq!(c.server_url, "https://tetera.example.com:8443");
         assert_eq!(c.hotkey, "Ctrl+Shift+Space");
         assert_eq!((c.ui.theme, c.ui.width, c.ui.max_height), (Some(Theme::Dark), Some(720), Some(640)));
         assert_eq!((c.ui.top_percent, c.ui.hide_on_blur, c.ui.history_width), (Some(0.2), Some(true), None));

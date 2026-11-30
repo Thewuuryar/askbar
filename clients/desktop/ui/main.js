@@ -1,4 +1,4 @@
-// Askbar UI. Talks to the Rust side only through the commands in main.rs.
+// Tetera UI. Talks to the Rust side only through the commands in main.rs.
 (() => {
   'use strict';
 
@@ -411,14 +411,14 @@
   // ------------------------------------------------------------ messages
 
   // Trusted Types (ADR 0044, D17). The CSP requires them, so the browser refuses a string for any HTML sink, and allows one policy:
-  // `askbar-markdown`, which turns Markdown into HTML with `renderMarkdown` and nothing else. The one `innerHTML` in this app is
+  // `tetera-markdown`, which turns Markdown into HTML with `renderMarkdown` and nothing else. The one `innerHTML` in this app is
   // below; if it were ever handed anything but a policy's output, the browser would refuse it. A webview with no Trusted Types
   // has no such rule, and `renderMarkdown`'s own escaping is what protects it. If the policy is refused, the reply is shown as
   // plain text: readable, and never markup.
   let markdownPolicy = null;
   try {
     if (window.trustedTypes) {
-      markdownPolicy = window.trustedTypes.createPolicy('askbar-markdown', { createHTML: (source) => window.renderMarkdown(source) });
+      markdownPolicy = window.trustedTypes.createPolicy('tetera-markdown', { createHTML: (source) => window.renderMarkdown(source) });
     }
   } catch (_) { markdownPolicy = null; }
 
@@ -1072,7 +1072,7 @@
   // What the server tells this app to say about the service (ADR 0012). Consent is assumed when the administrator makes a user, so
   // nothing is sent back: the app only remembers the version of the notice it last showed, here, and shows it again when the
   // version differs and right after pairing. Everything goes in as text.
-  const NOTICE_KEY = 'askbar.privacyNoticeVersion';
+  const NOTICE_KEY = 'tetera.privacyNoticeVersion';
   function shownVersion() {
     try { return window.localStorage.getItem(NOTICE_KEY); } catch (_) { return null; }
   }
@@ -1132,9 +1132,9 @@
     layout();
   }
 
-  listen('askbar:shown', onShown);
-  listen('askbar:pair', () => openPairing());
-  listen('askbar:pair-another', () => openShare());
+  listen('tetera:shown', onShown);
+  listen('tetera:pair', () => openPairing());
+  listen('tetera:pair-another', () => openShare());
 
   (async () => {
     await refreshBootstrap();

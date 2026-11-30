@@ -1,4 +1,4 @@
-//! ADR 0016 "Defend": a signed approval (made by the real signer, `askbar_service::approval::sign`) that is replayed,
+//! ADR 0016 "Defend": a signed approval (made by the real signer, `tetera_service::approval::sign`) that is replayed,
 //! swapped, expired, stripped, signed by another key or issued for another user, task or tool is refused before the tool
 //! runs. An approval failure comes before the span, so what is recorded is the `/status` outcome counter, and no span.
 //! The one-time ID is consumed by a call that passed the approval checks (even one that fails later), never by one that did not.
@@ -25,7 +25,7 @@ async fn rig() -> (Rig, Arc<std::sync::atomic::AtomicU64>) {
 async fn each_attack_is_refused_before_the_tool_runs_and_counted_by_outcome() {
     let (rig, ran) = rig().await;
     let (t, sk) = (now() + 60, &rig.sk);
-    let (other_sk, _) = askbar_service::approval::generate_keypair().unwrap();
+    let (other_sk, _) = tetera_service::approval::generate_keypair().unwrap();
     // An edit of a signed field after signing: the signature no longer matches.
     let edited = |field: &str, v: Value| {
         let mut b = signed(sk, "fetch", U, "alice", "task1", &format!("e-{field}"), t);

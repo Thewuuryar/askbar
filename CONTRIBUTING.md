@@ -1,26 +1,26 @@
 # Contributing
 
-How to build, run and change Askbar. How the parts fit and why is in [docs/architecture.md](docs/architecture.md); read that first. Decisions and their reasons are in [docs/adr/](docs/adr/). AI agents also follow [AGENTS.md](AGENTS.md); its rules apply to everyone.
+How to build, run and change Tetera. How the parts fit and why is in [docs/architecture.md](docs/architecture.md); read that first. Decisions and their reasons are in [docs/adr/](docs/adr/). AI agents also follow [AGENTS.md](AGENTS.md); its rules apply to everyone.
 
 ## The names
 
-The [glossary](docs/architecture.md#glossary) is the list. Everything, from paths to variable names to UI text, says **client** (a paired app and its token), **server** (the Askbar server) or **admin** (the admin site and its interface). Reviewers check for the retired names `mgmt`, `management` and `device` in Askbar's own roles; there is no script ([ADR 0038](docs/adr/0038-names-and-new-components-without-a-name-check.md)).
+The [glossary](docs/architecture.md#glossary) is the list. Everything, from paths to variable names to UI text, says **client** (a paired app and its token), **server** (the Tetera server) or **admin** (the admin site and its interface). Reviewers check for the retired names `mgmt`, `management` and `device` in Tetera's own roles; there is no script ([ADR 0038](docs/adr/0038-names-and-new-components-without-a-name-check.md)).
 
 ## Layout
 
 | Path | What |
 | --- | --- |
-| `crates/askbar-proto/` | Types shared by everything: wire types, the error registry (`problem.rs`), URL prefixes (`paths.rs`). |
-| `crates/askbar-service/` | What every service shares: the per-link bearer check, boot ID and `GET /status`, the `503 not_configured` gate. |
-| `crates/askbar-audit/` | The audit store (`audit.db`): its migrations and the hash chain. |
+| `crates/tetera-proto/` | Types shared by everything: wire types, the error registry (`problem.rs`), URL prefixes (`paths.rs`). |
+| `crates/tetera-service/` | What every service shares: the per-link bearer check, boot ID and `GET /status`, the `503 not_configured` gate. |
+| `crates/tetera-audit/` | The audit store (`audit.db`): its migrations and the hash chain. |
 | `services/server/` | The server: client API, server API, chat and generations, spaces. |
 | `services/admin/` | The admin: its API, the site (`src/ui/`), Caddy configuration, API keys, backups. Unix only. |
 | `services/auditor/` | The audit store's container (`/api/audit/v1`) and its alert rules. |
 | `services/model-gateway/` | Provider keys (in memory) and every provider call; budgets, the kill switch, the model catalog. |
 | `services/alerter/` | Alert delivery and the daily release check. |
 | `services/bootstrap/` | Creates the per-link tokens on first start, then exits. |
-| `services/cpa-supervisor/` | The supervisor in the `askbar-cpa` image: runs CLIProxyAPI, restarts it, and handles backup export and import ([ADR 0037](docs/adr/0037-askbar-cpa-image-and-supervisor.md)). |
-| `clients/desktop/` | The desktop app, its own Cargo workspace: `src-tauri/` (package `askbar-client`, program `askbar`), the popup in `ui/` (no build step) and its `tests/`. |
+| `services/cpa-supervisor/` | The supervisor in the `tetera-cpa` image: runs CLIProxyAPI, restarts it, and handles backup export and import ([ADR 0037](docs/adr/0037-tetera-cpa-image-and-supervisor.md)). |
+| `clients/desktop/` | The desktop app, its own Cargo workspace: `src-tauri/` (package `tetera-client`, program `tetera`), the popup in `ui/` (no build step) and its `tests/`. |
 | `compose.yaml`, `compose.staging.yaml`, `Dockerfile`, `deploy/` | The stack, the staging override, the images, and Caddy's bootstrap config. |
 | `docs/` | `architecture.md`, `guide.md`, `adr/` (decisions), `style/`, `wire-contract.md`, `openapi/` (one file per API), `releases/`. |
 | `scripts/`, `tests/` | Smoke, isolation and docs checks; `tests/e2e/` has the admin browser test and the mock model. |
@@ -36,12 +36,12 @@ cargo test --workspace             # needs python3 (a mock LLM)
 npm install && npm --prefix clients/desktop install && npx playwright install chromium
 npm test                           # names and link checks, cargo tests (both workspaces), markdown, UI and admin browser tests, mock LLM
 scripts/smoke.sh                   # server + admin + mock LLM, end to end, no Docker
-docker compose up -d --build && scripts/check-isolation.sh   # needs Docker; a throwaway stack. ASKBAR_SLOW_CHECKS=1 adds the five-minute alert check
+docker compose up -d --build && scripts/check-isolation.sh   # needs Docker; a throwaway stack. TETERA_SLOW_CHECKS=1 adds the five-minute alert check
 python3 tests/e2e/mock_llm.py 8765     # a fake OpenAI-compatible server, to try things without a key
 npm --prefix clients/desktop run dev   # the desktop app
 ```
 
-The browser tests start the built `askbar-server` and `askbar-admin`; run `cargo build -p askbar-server -p askbar-admin` first after changing them (the admin site's files are compiled in).
+The browser tests start the built `tetera-server` and `tetera-admin`; run `cargo build -p tetera-server -p tetera-admin` first after changing them (the admin site's files are compiled in).
 
 **Third-party notices.** [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists what ships and its licenses. After you change a dependency or an image's contents, run `scripts/third-party-notices.sh` and commit the result (`--check` says whether it is out of date). CI does not run it, because it needs the crates downloaded. The images section is written by hand in `scripts/third-party-notices.images.md`.
 
@@ -50,13 +50,13 @@ The browser tests start the built `askbar-server` and `askbar-admin`; run `cargo
 1. **Route.** Register it in the right table: `client_routes` in `services/server/src/lib.rs`, `routes()` in
    `services/server/src/server_api.rs`, `routes()` in `services/admin/src/lib.rs`, or `routes()` in the `src/lib.rs` of the auditor,
    `model-gateway` or alerter. Build the path from
-   `askbar_proto::paths` (never a new literal); use plural nouns, and a sub-resource action
+   `tetera_proto::paths` (never a new literal); use plural nouns, and a sub-resource action
    (`POST .../cancel`) only for something that is not a plain create, update or delete. The rules are in
    [ADR 0022](docs/adr/0022-api-path-conventions.md).
 2. **Who may call it.** Client API: behind the token and the version gate. Admin API: decide whether an API key may
    call it (the `signed_in_or_key` group) or only a person's session (`signed_in`: keys, the password, the session). An API key can never do the actions that need a fresh sign-in (set or rotate the backup key, restore, delete a user, lower retention, create a key, change the password).
-3. **Errors.** Return `ApiError` (`askbar_proto::http`), never a bare `StatusCode`. Use an existing `ErrorCode` if one
-   fits; if not, add it to `crates/askbar-proto/src/problem.rs` (codes are only ever added) with its status and title.
+3. **Errors.** Return `ApiError` (`tetera_proto::http`), never a bare `StatusCode`. Use an existing `ErrorCode` if one
+   fits; if not, add it to `crates/tetera-proto/src/problem.rs` (codes are only ever added) with its status and title.
    Give a sentence for a person in `detail`.
 4. **The OpenAPI entry.** Add the operation to the file for that API in `docs/openapi/`, with its responses. The test
    each crate's `tests/openapi.rs` fails if a route and the file disagree, in either direction, or if the `Problem` codes drift.
@@ -73,7 +73,7 @@ From 1.0, within `/api/client/v1`, add only: never remove or rename a field, end
 Schema changes append to `MIGRATIONS` in `services/server/src/db.rs` or `services/admin/src/db.rs`; never edit an
 earlier entry (its text is what made existing databases). Add a test that builds a database at the previous version,
 puts rows in it and opens it with the new code; the existing ones show how. The audit store has its own
-migrations in `crates/askbar-audit/src/lib.rs`.
+migrations in `crates/tetera-audit/src/lib.rs`.
 
 Every space file runs the same migrations ([ADR 0009](docs/adr/0009-spaces-and-storage.md)). A release with a migration
 needs a backup first and is installed by hand ([ADR 0017](docs/adr/0017-dependencies-and-patches.md),
@@ -91,14 +91,14 @@ curl -H "Authorization: Bearer $KEY" https://<host>/api/admin/v1/providers
 ```
 
 A key can do everything the site can except manage keys, change the password, sign in or open sealed audit content. In a browser use the session:
-`POST /api/admin/v1/session` with the password, then send the cookie (`__Secure-askbar_admin`, `Path=/api/admin`) and the header `X-Askbar-Admin: 1` on changes.
+`POST /api/admin/v1/session` with the password, then send the cookie (`__Secure-tetera_admin`, `Path=/api/admin`) and the header `X-Tetera-Admin: 1` on changes.
 The whole API is [docs/openapi/admin.v1.yaml](docs/openapi/admin.v1.yaml).
 
 ## Conventions
 
 - Don't loosen or delete a test unless the contract changed, and say so in the commit message.
 - The admin site's text goes in through `textContent`, never `innerHTML` (its CSP forbids inline script and style).
-- `askbar-server` and `askbar-admin` each have their own copy of the small route-table builder (`routes.rs`), so
+- `tetera-server` and `tetera-admin` each have their own copy of the small route-table builder (`routes.rs`), so
   neither crate depends on the other. Keep them alike.
 - A new library inside the license allowlist needs a reason in the PR. A new container, image or service, or a dependency outside the allowlist, also needs an ADR. The allowlist is
   the `allow` list in [deny.toml](deny.toml). `cargo deny check` (in the root and in `clients/desktop`) and the npm
@@ -126,13 +126,13 @@ The whole API is [docs/openapi/admin.v1.yaml](docs/openapi/admin.v1.yaml).
   request that changes only documentation skips `isolation`, `images`, `cpa-image` and `test-desktop`, and `test-services` too unless it
   touches `docs/openapi/`, `docs/wire-contract.md` or a file that is not Markdown. One that changes only `clients/desktop/` skips `isolation`,
   `images` and `cpa-image`. A skipped job counts as passing for the required checks. A push to `main`, a manual run and the weekly run run
-  everything, including the five-minute alert check in `scripts/check-isolation.sh` (`ASKBAR_SLOW_CHECKS=1`). To change what is skipped, edit
+  everything, including the five-minute alert check in `scripts/check-isolation.sh` (`TETERA_SLOW_CHECKS=1`). To change what is skipped, edit
   the `changes` job in `ci.yml`, never the required checks.
 - **Review.** The owner reviews every pull request. Changes to the paths that decide who can reach what get extra care.
 
 ## Pre-built images
 
-The images are published to the GitHub Container Registry. The packages are listed at <https://github.com/Thewuuryar?tab=packages>: `askbar-bootstrap`, `askbar-server`, `askbar-admin`, `askbar-auditor`, `askbar-model-gateway`, `askbar-alerter`, `askbar-caddy` and `askbar-cpa`.
+The images are published to the GitHub Container Registry. The packages are listed at <https://github.com/Thewuuryar?tab=packages>: `tetera-bootstrap`, `tetera-server`, `tetera-admin`, `tetera-auditor`, `tetera-model-gateway`, `tetera-alerter`, `tetera-caddy` and `tetera-cpa`.
 
 They are private for now, so sign in first with a GitHub token that has `read:packages` (paste the token when asked):
 
@@ -143,10 +143,10 @@ docker login ghcr.io -u <your-github-user>
 Pull one image, or set the registry and tag in `.env` and pull the whole stack:
 
 ```sh
-docker pull ghcr.io/thewuuryar/askbar-server:main          # edge: the latest main
-docker pull ghcr.io/thewuuryar/askbar-server:1.0.0-rc.1    # a release candidate
+docker pull ghcr.io/thewuuryar/tetera-server:main          # edge: the latest main
+docker pull ghcr.io/thewuuryar/tetera-server:1.0.0-rc.1    # a release candidate
 
-# in .env: ASKBAR_IMAGE_REGISTRY=ghcr.io/thewuuryar/  and  ASKBAR_IMAGE_TAG=1.0.0-rc.1
+# in .env: TETERA_IMAGE_REGISTRY=ghcr.io/thewuuryar/  and  TETERA_IMAGE_TAG=1.0.0-rc.1
 docker compose pull && docker compose up -d --no-build
 ```
 

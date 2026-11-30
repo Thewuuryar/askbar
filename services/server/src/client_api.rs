@@ -4,10 +4,6 @@
 
 use crate::error::{ApiError, ApiJson};
 use crate::{auth::ClientAuth, AppState};
-use askbar_proto::problem::ErrorCode;
-use askbar_proto::{
-    Conversation, ConversationDetail, DisplaySettings, Message, PendingGeneration, Policy, Prefs, SearchHit, Settings, SpaceInfo,
-};
 use axum::{
     extract::{FromRequestParts, Path, Query, RawPathParams, State},
     http::{request::Parts, StatusCode},
@@ -15,6 +11,10 @@ use axum::{
 };
 use rusqlite::{params, OptionalExtension};
 use std::sync::Arc;
+use tetera_proto::problem::ErrorCode;
+use tetera_proto::{
+    Conversation, ConversationDetail, DisplaySettings, Message, PendingGeneration, Policy, Prefs, SearchHit, Settings, SpaceInfo,
+};
 
 type St = State<Arc<AppState>>;
 type Res<T> = Result<Json<T>, ApiError>;
@@ -58,8 +58,8 @@ pub async fn spaces(State(state): St, Extension(auth): Extension<ClientAuth>) ->
 pub async fn new_pairing_key(
     State(state): St,
     Extension(auth): Extension<ClientAuth>,
-    ApiJson(req): ApiJson<askbar_proto::PairingKeyRequest>,
-) -> Result<(axum::http::StatusCode, Json<askbar_proto::PairingKeyResponse>), ApiError> {
+    ApiJson(req): ApiJson<tetera_proto::PairingKeyRequest>,
+) -> Result<(axum::http::StatusCode, Json<tetera_proto::PairingKeyResponse>), ApiError> {
     if req.name.chars().count() > 60 {
         return Err(ApiError::new(ErrorCode::BadRequest, "The client name is too long."));
     }
@@ -67,7 +67,7 @@ pub async fn new_pairing_key(
     match crate::auth::new_client_pair_code(&db, &auth, &req.name).map_err(internal)? {
         Some(code) => Ok((
             axum::http::StatusCode::CREATED,
-            Json(askbar_proto::PairingKeyResponse { code, expires_in: crate::auth::CLIENT_PAIR_CODE_TTL_SECS }),
+            Json(tetera_proto::PairingKeyResponse { code, expires_in: crate::auth::CLIENT_PAIR_CODE_TTL_SECS }),
         )),
         None => Err(ApiError::new(
             ErrorCode::TooManyAttempts,
@@ -82,12 +82,12 @@ pub async fn new_pairing_key(
 
 /// `GET /models`: the approved models and the default, as the gateway serves them (ADR 0014). Nothing approved yet is an
 /// empty list; a gateway that has no settings or cannot be reached is `503`.
-pub async fn models(State(state): St) -> Res<askbar_proto::ModelList> {
+pub async fn models(State(state): St) -> Res<tetera_proto::ModelList> {
     Ok(Json(catalog(&state).await?))
 }
 
 /// The catalog from the gateway, or why it cannot be had.
-pub(crate) async fn catalog(state: &AppState) -> Result<askbar_proto::ModelList, ApiError> {
+pub(crate) async fn catalog(state: &AppState) -> Result<tetera_proto::ModelList, ApiError> {
     use crate::gateway::GatewayError as E;
     let Some(gateway) = state.gateway.clone() else {
         return Err(ApiError::new(ErrorCode::NotConfigured, "No model gateway is set up on this server."));
@@ -129,8 +129,8 @@ pub async fn conversation(MemberSpace(space): MemberSpace, Path((_, id)): Path<(
             role: m.role,
             content: m.content,
             created_at: m.created_at,
-            provider: m.by.map(|b| askbar_proto::ReplyProvider { id: b.provider_id, name: b.provider_name, model: b.model }),
-            failed: m.failed.map(|f| askbar_proto::MessageFailure { code: f.code, message: f.message }),
+            provider: m.by.map(|b| tetera_proto::ReplyProvider { id: b.provider_id, name: b.provider_name, model: b.model }),
+            failed: m.failed.map(|f| tetera_proto::MessageFailure { code: f.code, message: f.message }),
         })
         .collect();
     let pending = db.list_active_generations().map_err(internal)?.into_iter().filter(|g| g.conversation_id == id).map(pending_of).collect();

@@ -19,12 +19,12 @@ use crate::actions::ActionNotes;
 use crate::admin_api::{mutate, St};
 use crate::db::BackupKeyRow;
 use crate::web::{err, Failure};
-use askbar_proto::http::ApiJson;
-use askbar_service::backup;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
+use tetera_proto::http::ApiJson;
+use tetera_service::backup;
 
 /// What `GET /backup/key` says: whether a key is set, and its public name. Nothing secret: the public key is what every component
 /// encrypts to, and the protected private key is not returned.

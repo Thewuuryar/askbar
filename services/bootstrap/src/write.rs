@@ -204,7 +204,7 @@ mod tests {
     use std::os::unix::fs::MetadataExt;
 
     fn temp() -> PathBuf {
-        let d = std::env::temp_dir().join(format!("askbar-bootstrap-{}-{}", std::process::id(), new_token("t_").unwrap()));
+        let d = std::env::temp_dir().join(format!("tetera-bootstrap-{}-{}", std::process::id(), new_token("t_").unwrap()));
         std::fs::create_dir_all(&d).unwrap();
         d
     }

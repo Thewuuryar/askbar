@@ -8,10 +8,10 @@
 //!
 //! `detect_only` counts and changes nothing. The approval covered the original arguments and was checked before this runs.
 
-use askbar_proto::pii::{PiiConfig, PiiMode};
-use askbar_service::pii::{detect, Span, SECRETS};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use tetera_proto::pii::{PiiConfig, PiiMode};
+use tetera_service::pii::{detect, Span, SECRETS};
 
 /// What the check found, by type, and how many spans the query lost.
 #[derive(Default)]

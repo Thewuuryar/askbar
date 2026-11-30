@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# compose.staging.yaml merged over compose.yaml and over a release compose file: every container name has the askbar-staging- prefix,
+# compose.staging.yaml merged over compose.yaml and over a release compose file: every container name has the tetera-staging- prefix,
 # Caddy publishes only 8443 and 8080, and the server keeps the same mounts as in compose.yaml except that its data directory is
 # ./data-staging (the override repeats the list, so this catches a mount added to compose.yaml and not here). Skipped, and said so,
 # without `docker compose` (it needs no daemon). `!override` needs Docker Compose 2.24 or later.
@@ -22,7 +22,7 @@ named = {n: s["container_name"] for n, s in st.items() if "container_name" in s}
 base_named = {n for n, s in base.items() if "container_name" in s}
 if set(named) != base_named: problems.append(f"container_name differs: {sorted(set(named) ^ base_named)}")
 for n, c in named.items():
-    if c != f"askbar-staging-{n}": problems.append(f"{n} is named {c}")
+    if c != f"tetera-staging-{n}": problems.append(f"{n} is named {c}")
 if len(named) != 11: problems.append(f"{len(named)} fixed container names, not 11")
 ports = sorted((p["published"], p["target"]) for p in st["caddy"].get("ports", []))
 if ports != [("8080", 80), ("8443", 443)]: problems.append(f"caddy ports are {ports}")
@@ -47,5 +47,5 @@ import json, sys
 json.dump({n: {"containerimage.digest": "sha256:" + format(i + 1, "x") * 64} for i, n in enumerate("bootstrap server admin auditor model-gateway alerter mcp-gateway searxng egress-proxy caddy cpa".split())}, open(sys.argv[1], "w"))
 PY
 scripts/release-compose.sh "$T/meta.json" "$T/compose.release.yaml" > /dev/null 2>&1
-expect "the release file and the staging override merge" docker compose -p askbar-staging --project-directory . -f "$T/compose.release.yaml" -f compose.staging.yaml --profile dev config -q
+expect "the release file and the staging override merge" docker compose -p tetera-staging --project-directory . -f "$T/compose.release.yaml" -f compose.staging.yaml --profile dev config -q
 if [ "$FAILS" = 0 ]; then echo "all staging override checks passed"; else echo "$FAILS check(s) FAILED"; exit 1; fi

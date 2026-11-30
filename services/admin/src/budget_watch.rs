@@ -6,11 +6,11 @@
 
 use crate::auditor_link::AuditorLink;
 use crate::AdminState;
-use askbar_proto::alerter::{Fields, Kind, Period, Severity};
-use askbar_service::periods::{day_start, month_start};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tetera_proto::alerter::{Fields, Kind, Period, Severity};
+use tetera_service::periods::{day_start, month_start};
 
 /// How often the counts are read.
 pub const EVERY: Duration = Duration::from_secs(60);

@@ -197,7 +197,7 @@ mod tests {
         let d = db();
         let (row, key) = create(d.conn(), "ci", 1000).unwrap();
         assert_eq!(authenticate(d.conn(), &key, 1000).unwrap(), Some(Scope::Admin));
-        assert_eq!(authenticate(d.conn(), "askbar-admin-nope", 1000).unwrap(), None);
+        assert_eq!(authenticate(d.conn(), "tetera-admin-nope", 1000).unwrap(), None);
         assert_eq!(authenticate(d.conn(), &hash(&key), 1000).unwrap(), None, "the hash is not a credential");
         assert_eq!(authenticate(d.conn(), "something else", 1000).unwrap(), None);
         let used = |d: &AdminDb| d.conn().query_row("SELECT last_used_at FROM admin_api_keys", [], |r| r.get::<_, Option<i64>>(0)).unwrap();

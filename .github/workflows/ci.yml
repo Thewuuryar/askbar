@@ -204,7 +204,7 @@ jobs:
           sudo apt-get $APT_OPTS update
           sudo apt-get $APT_OPTS install -y --no-install-recommends age
       - name: Build the binaries the test starts
-        run: cargo build -p askbar-server -p askbar-admin -p askbar-bootstrap -p askbar-model-gateway -p askbar-alerter -p askbar-egress-proxy -p askbar-auditor -p askbar-cpa-supervisor -p askbar-mcp-gateway
+        run: cargo build -p tetera-server -p tetera-admin -p tetera-bootstrap -p tetera-model-gateway -p tetera-alerter -p tetera-egress-proxy -p tetera-auditor -p tetera-cpa-supervisor -p tetera-mcp-gateway
       - name: npm run test:admin (${{ matrix.width }} px)
         env:
           E2E_VIEWPORT: ${{ matrix.width }}
@@ -291,10 +291,10 @@ jobs:
           # One cache scope per exporter: targets writing to a shared scope overwrite each other's
           # index. server exports the Rust build stage, which admin and cpa reuse; Caddy has its own.
           set: |
-            *.cache-from=type=gha,scope=askbar-build
-            server.cache-to=type=gha,mode=max,scope=askbar-build
-            caddy.cache-from=type=gha,scope=askbar-caddy
-            caddy.cache-to=type=gha,mode=max,scope=askbar-caddy
+            *.cache-from=type=gha,scope=tetera-build
+            server.cache-to=type=gha,mode=max,scope=tetera-build
+            caddy.cache-from=type=gha,scope=tetera-caddy
+            caddy.cache-to=type=gha,mode=max,scope=tetera-caddy
       - name: Start a throwaway stack
         run: |
           cp .env.example .env
@@ -305,7 +305,7 @@ jobs:
       # run, not on a pull request (it is about half of this job; its header says why that is safe).
       - name: Isolation checks
         env:
-          ASKBAR_SLOW_CHECKS: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+          TETERA_SLOW_CHECKS: ${{ github.event_name == 'pull_request' && '0' || '1' }}
         run: scripts/check-isolation.sh
       - name: Container logs
         if: failure()
@@ -376,8 +376,8 @@ jobs:
           files: compose.yaml
           load: true
           set: |
-            *.cache-from=type=gha,scope=askbar-build
-            caddy.cache-from=type=gha,scope=askbar-caddy
+            *.cache-from=type=gha,scope=tetera-build
+            caddy.cache-from=type=gha,scope=tetera-caddy
       - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
         with:
           version: v0.70.0
@@ -386,9 +386,9 @@ jobs:
         run: |
           failed=0
           for image in bootstrap server admin auditor model-gateway alerter egress-proxy caddy cpa mcp-gateway searxng; do
-            echo "== askbar-$image"
+            echo "== tetera-$image"
             trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore.yaml \
-              --exit-code 1 --no-progress "askbar-$image:latest" || failed=1
+              --exit-code 1 --no-progress "tetera-$image:latest" || failed=1
           done
           exit $failed
 

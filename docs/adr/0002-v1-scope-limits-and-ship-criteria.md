@@ -20,7 +20,7 @@ V1 must be useful to a small family and fit the owner's available time, budget, 
 | --- | --- |
 | Owner time | 6 hours per week, about 100 hours to March 1, 2027 |
 | Monthly cost | $20 per month on models or an OAuth subscription, with self-hosted models preferred where possible |
-| Askbar host | Dedicated headless desktop with 32 to 64 GB of RAM |
+| Tetera host | Dedicated headless desktop with 32 to 64 GB of RAM |
 | Self-hosted models | A separate desktop with a GPU |
 | Backup storage | Most likely an SMB or NFS share from a TrueNAS server |
 | Target date | Family using it by March 2027 |
@@ -38,7 +38,7 @@ When work doesn't fit, cut scope instead of exceeding a limit. Estimate each v1 
 | Service restart | Documented behavior | Under 1 minute from the admin | Scripted restart test |
 | Added latency | No guarantee | Under 200 ms at the 95th percentile before the first token, excluding the provider | CI check with the mock model |
 
-The README states that Askbar is an open-source project for personal hardware, with no support or uptime guarantee.
+The README states that Tetera is an open-source project for personal hardware, with no support or uptime guarantee.
 
 **Ship checklist**
 

@@ -5,10 +5,10 @@
 //! ([`Rules::seen`]), and every 30 seconds ([`Rules::tick`], for what is about time and disk). Every method takes the time as a
 //! number, so a test drives a day in a moment with a fake clock; nothing here reads a clock or a disk.
 
-use askbar_proto::alerter::{Fields, Kind, Severity};
-use askbar_service::alert_client::AlertClient;
-use askbar_service::restart_loop::RestartLoop;
 use std::sync::{Arc, Mutex};
+use tetera_proto::alerter::{Fields, Kind, Severity};
+use tetera_service::alert_client::AlertClient;
+use tetera_service::restart_loop::RestartLoop;
 
 /// Where events go. The alerter's link in the service, a collector in a test.
 pub trait Alerts: Send + Sync {
@@ -102,8 +102,8 @@ impl State {
     fn new(now: i64) -> State {
         State {
             unseal: UnsealLimits {
-                idle: askbar_proto::audit::DEFAULT_UNSEAL_IDLE_MINUTES,
-                total: askbar_proto::audit::DEFAULT_UNSEAL_TOTAL_MINUTES,
+                idle: tetera_proto::audit::DEFAULT_UNSEAL_IDLE_MINUTES,
+                total: tetera_proto::audit::DEFAULT_UNSEAL_TOTAL_MINUTES,
             },
             disk: DiskState::default(),
             started_at: now,
@@ -185,7 +185,7 @@ impl Rules {
                         Fields {
                             service: Some("admin".into()),
                             count: Some(count),
-                            minutes: Some((askbar_service::restart_loop::WINDOW_SECS / 60) as u32),
+                            minutes: Some((tetera_service::restart_loop::WINDOW_SECS / 60) as u32),
                             ..Fields::default()
                         },
                     );
@@ -286,8 +286,8 @@ impl Rules {
 }
 
 /// What an append tells the rules, if anything.
-pub fn fed_of(record: &askbar_audit::Record) -> Option<Fed> {
-    use askbar_audit::Record;
+pub fn fed_of(record: &tetera_audit::Record) -> Option<Fed> {
+    use tetera_audit::Record;
     match record {
         Record::AdminAction(a) if a.outcome == "done" => Some(Fed::AdminDone {
             category: a.category.clone(),
@@ -341,7 +341,7 @@ pub(crate) mod tests {
 
     #[test]
     fn only_an_admin_action_that_is_done_and_a_hello_tell_the_rules_anything() {
-        use askbar_audit::{AdminActionWrite, Record};
+        use tetera_audit::{AdminActionWrite, Record};
         let action = |outcome: &str| {
             Record::AdminAction(AdminActionWrite {
                 id: "a".into(),
@@ -372,7 +372,7 @@ pub(crate) mod tests {
 
     #[test]
     fn only_a_truncated_context_or_a_lost_canary_is_an_alert() {
-        use askbar_audit::{Record, SpanFinish};
+        use tetera_audit::{Record, SpanFinish};
         let finish =
             |attrs: Option<&str>| Record::Finish(SpanFinish { id: "s".into(), attrs_json: attrs.map(String::from), ..Default::default() });
         for no in [
@@ -619,6 +619,6 @@ pub(crate) mod tests {
             assert!(crate::LINKS.iter().any(|(name, c, _)| *name == link && *c == caller), "{caller} / {link}");
         }
         // And each is a name the alerter takes in a field.
-        assert!(WATCHED_LINKS.iter().all(|(_, link)| askbar_proto::alerter::is_plain_name(link)));
+        assert!(WATCHED_LINKS.iter().all(|(_, link)| tetera_proto::alerter::is_plain_name(link)));
     }
 }

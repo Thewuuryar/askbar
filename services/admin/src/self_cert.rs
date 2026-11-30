@@ -16,7 +16,7 @@ pub const CERT_FILE: &str = "self.crt";
 pub const KEY_FILE: &str = "self.key";
 /// The name in the certificate. Caddy hands the certificate out for this name when a client sends
 /// no name (an address) or one it has no certificate for (`default_sni`, `fallback_sni`).
-pub const NAME: &str = "askbar.internal";
+pub const NAME: &str = "tetera.internal";
 /// The key's mode: owner and the admin's group (Caddy's), nobody else.
 const KEY_MODE: u32 = 0o640;
 
@@ -72,7 +72,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     fn dir() -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("askbar-self-cert-{}", ulid::Ulid::new()))
+        std::env::temp_dir().join(format!("tetera-self-cert-{}", ulid::Ulid::new()))
     }
 
     #[test]

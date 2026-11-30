@@ -66,7 +66,7 @@ pub fn hex(s: &str) -> String {
 /// A client that sends the client version header.
 pub fn client_builder() -> reqwest::ClientBuilder {
     let mut h = reqwest::header::HeaderMap::new();
-    h.insert(askbar_proto::CLIENT_VERSION_HEADER, "0.6.0".parse().unwrap());
+    h.insert(tetera_proto::CLIENT_VERSION_HEADER, "0.6.0".parse().unwrap());
     reqwest::Client::builder().default_headers(h)
 }
 

@@ -6,7 +6,7 @@ Plan decisions: 21
 
 ## Context
 
-Askbar needs one place to record decisions that a later contributor, person or AI agent, could otherwise reopen. The owner approves decisions. The ADRs must stay short, current and easy to find. A reader should learn a rule from one ADR, not from a chain of records that change each other.
+Tetera needs one place to record decisions that a later contributor, person or AI agent, could otherwise reopen. The owner approves decisions. The ADRs must stay short, current and easy to find. A reader should learn a rule from one ADR, not from a chain of records that change each other.
 
 ## Decision
 

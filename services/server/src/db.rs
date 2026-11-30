@@ -12,7 +12,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use std::path::Path;
 
 /// Stamped into `PRAGMA application_id` by the first migration ("ASKB"), so a
-/// database from an older Askbar version is never mistaken for this schema.
+/// database from an older Tetera version is never mistaken for this schema.
 const APPLICATION_ID: i64 = 0x4153_4B42;
 
 const MIGRATIONS: &[&str] = &[
@@ -245,7 +245,7 @@ pub enum DbError {
     Io { path: String, source: std::io::Error },
     #[error(
         "unexpected database version: {found}, but this server writes versions up to {expected}. \
-         It was made by a different Askbar version; refusing to touch it."
+         It was made by a different Tetera version; refusing to touch it."
     )]
     UnexpectedVersion { found: i64, expected: usize },
     #[error("not found")]
@@ -447,7 +447,7 @@ mod tests {
 
     #[test]
     fn persists_and_migrates_once_on_disk() {
-        let dir = std::env::temp_dir().join(format!("askbar-db-test-{}", new_id()));
+        let dir = std::env::temp_dir().join(format!("tetera-db-test-{}", new_id()));
         let path = dir.join("sub").join("control.db");
         let (user, space) = {
             let db = Db::open(&path).unwrap();
@@ -690,7 +690,7 @@ mod tests {
 
     #[test]
     fn an_unexpected_user_version_is_refused() {
-        let dir = std::env::temp_dir().join(format!("askbar-ver-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tetera-ver-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let refused = |path: &Path| matches!(Db::open(path), Err(DbError::UnexpectedVersion { .. }));
@@ -701,7 +701,7 @@ mod tests {
         Connection::open(&newer).unwrap().execute_batch("PRAGMA user_version = 99").unwrap();
         assert!(refused(&newer));
 
-        // A v0.2.0 database has user_version 2 and no Askbar application id.
+        // A v0.2.0 database has user_version 2 and no Tetera application id.
         let old = dir.join("old.db");
         Connection::open(&old).unwrap().execute_batch("CREATE TABLE client_tokens (id TEXT); PRAGMA user_version = 1;").unwrap();
         assert!(refused(&old));

@@ -3,11 +3,11 @@
 Status: Accepted
 Date: 2026-11-08
 Kind: component
-Source: plan step 1.14 ([plan-v1.md](https://github.com/Thewuuryar/askbar/blob/504481bc62e9290bb20be6401dfcf379a3bdedb6/docs/plan-v1.md)); owner rule that every component has an ADR of its own (2026-11-07)
+Source: plan step 1.14 ([plan-v1.md](https://github.com/Thewuuryar/tetera/blob/504481bc62e9290bb20be6401dfcf379a3bdedb6/docs/plan-v1.md)); owner rule that every component has an ADR of its own (2026-11-07)
 
 ## Context
 
-Askbar's tests and the Mac check need a model provider that answers fast, costs nothing, needs no key and can be made to fail on purpose. The mock existed before the rule that each component has its own ADR. This record describes it as it is on `main` after plan step 1.11. It follows [0018](0018-releases-and-migrations.md) (staging uses the existing mock model) and [0032](0032-container-hardening.md).
+Tetera's tests and the Mac check need a model provider that answers fast, costs nothing, needs no key and can be made to fail on purpose. The mock existed before the rule that each component has its own ADR. This record describes it as it is on `main` after plan step 1.11. It follows [0018](0018-releases-and-migrations.md) (staging uses the existing mock model) and [0032](0032-container-hardening.md).
 
 ## Decision
 
@@ -32,5 +32,5 @@ Tests and the Mac check run without a provider account or network access. A prov
 
 ## Amendments
 
-- 2026-11-08: the dev image `python:3.12-slim` is pinned by digest, so the 0017 mismatch is gone (Thewuuryar/askbar#26).
-- 2026-11-10: `brisk` sends the slow reply's text in about 4 seconds, for tests that need the whole long reply (Thewuuryar/askbar#41).
+- 2026-11-08: the dev image `python:3.12-slim` is pinned by digest, so the 0017 mismatch is gone (Thewuuryar/tetera#26).
+- 2026-11-10: `brisk` sends the slow reply's text in about 4 seconds, for tests that need the whole long reply (Thewuuryar/tetera#41).

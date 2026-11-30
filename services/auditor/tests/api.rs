@@ -3,15 +3,15 @@
 
 mod common;
 
-use askbar_audit::AuditDb;
-use askbar_auditor::Limits;
-use askbar_proto::audit as wire;
 use common::hex;
 use common::{token, T};
 use reqwest::Method as M;
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
+use tetera_audit::AuditDb;
+use tetera_auditor::Limits;
+use tetera_proto::audit as wire;
 
 const SERVER: &str = "server-auditor";
 const GATEWAY: &str = "model-gateway-auditor";
@@ -28,7 +28,7 @@ async fn start() -> T {
 
 /// No alert rules: the API rig has never run them.
 async fn start_with(limits: Limits) -> T {
-    let dir = std::env::temp_dir().join(format!("askbar-auditor-{}", ulid::Ulid::new()));
+    let dir = std::env::temp_dir().join(format!("tetera-auditor-{}", ulid::Ulid::new()));
     let links = [SERVER, GATEWAY, ADMIN_APPEND, ADMIN_READ, GATEWAY_READ, ALERTER, RESTORE, MCP_GATEWAY];
     common::start_on(dir, limits, &links, false).await
 }
@@ -73,7 +73,7 @@ impl T {
 
 /// `rusqlite` is the audit crate's; the tests only need `FromSql` for `query_row`.
 mod rusqlite_free {
-    pub use askbar_audit::rusqlite::types::FromSql;
+    pub use tetera_audit::rusqlite::types::FromSql;
 }
 
 fn now() -> i64 {
@@ -533,9 +533,9 @@ async fn the_reads_are_the_wire_types_hold_no_prices_and_return_payloads_only_as
 #[tokio::test]
 async fn every_route_in_the_table_is_one_the_router_answers() {
     let t = start().await;
-    let default_not_found = askbar_proto::http::default_detail(askbar_proto::ErrorCode::NotFound);
-    for route in askbar_auditor::routes() {
-        let link = askbar_auditor::LINKS
+    let default_not_found = tetera_proto::http::default_detail(tetera_proto::ErrorCode::NotFound);
+    for route in tetera_auditor::routes() {
+        let link = tetera_auditor::LINKS
             .iter()
             .find(|(_, _, rs)| rs.iter().any(|(m, p)| *m == route.method && route.path.ends_with(p)))
             .map(|(name, _, _)| *name);
@@ -571,7 +571,7 @@ async fn the_chain_head_moves_with_every_record_and_a_full_check_finds_an_edit()
     );
 
     // Someone edits a row in the file behind the auditor's back (the store's own triggers are the first thing to go).
-    let conn = askbar_audit::rusqlite::Connection::open(t.dir.join("data/audit.db")).unwrap();
+    let conn = tetera_audit::rusqlite::Connection::open(t.dir.join("data/audit.db")).unwrap();
     conn.execute_batch("DROP TRIGGER admin_actions_are_never_changed; UPDATE admin_actions SET outcome = 'refused' WHERE id = 'ca';")
         .unwrap();
     let report = t.as_(ADMIN_READ, M::GET, "/chain/verify", None).await.body;
@@ -622,7 +622,7 @@ async fn an_admin_action_has_a_request_and_then_how_it_ended() {
 async fn caddys_access_lines_are_read_newest_first_by_the_admin_read_link_only() {
     let t = start().await;
     for (i, path) in ["/one", "/two", "/three"].iter().enumerate() {
-        assert!(t.auditor.recorder.access_log(askbar_audit::AccessLogWrite {
+        assert!(t.auditor.recorder.access_log(tetera_audit::AccessLogWrite {
             at: now(),
             method: "GET".into(),
             host: "h".into(),
@@ -813,7 +813,7 @@ impl T {
 #[tokio::test]
 async fn the_backup_key_is_taken_once_and_only_a_public_key_and_only_on_the_read_link() {
     let t = start().await;
-    let key = askbar_service::backup::generate_with(BACKUP_PASS, 10).unwrap();
+    let key = tetera_service::backup::generate_with(BACKUP_PASS, 10).unwrap();
     for bad in ["", "not-a-key", "AGE-SECRET-KEY-1QQQ", "age1short"] {
         let r = t.as_(ADMIN_READ, M::PUT, "/backup-key", Some(json!({ "public_key": bad }))).await;
         assert_eq!((r.status, r.code()), (400, "bad_request".into()), "{bad:?}");
@@ -839,7 +839,7 @@ async fn the_export_is_the_store_encrypted_to_the_key_complete_and_leaves_no_wor
     let (status, body) = t.export_as(ADMIN_READ).await;
     assert_eq!(status, 503);
     assert!(String::from_utf8_lossy(&body).contains("backup_key_missing"));
-    let key = askbar_service::backup::generate_with(BACKUP_PASS, 10).unwrap();
+    let key = tetera_service::backup::generate_with(BACKUP_PASS, 10).unwrap();
     assert_eq!(t.as_(ADMIN_READ, M::PUT, "/backup-key", Some(json!({ "public_key": key.recipient }))).await.status, 200);
     // Some records, so the copy has something to hold.
     let action = json!({ "id": "a1", "at": now(), "category": "settings", "action": "x", "outcome": "done" });
@@ -851,22 +851,22 @@ async fn the_export_is_the_store_encrypted_to_the_key_complete_and_leaves_no_wor
     assert!(bytes.starts_with(b"age-encryption.org/v1\n"), "an age file");
     assert!(!bytes.windows(13).any(|w| w == b"SQLite format"), "nothing readable");
     // The right key opens it, to one file that is the store: the same chain head, and a chain that checks.
-    let identity = askbar_service::backup::unlock(&key.protected, BACKUP_PASS).unwrap();
-    let files = askbar_service::tar::read(&askbar_service::backup::decrypt(&identity, &bytes).unwrap()).unwrap();
+    let identity = tetera_service::backup::unlock(&key.protected, BACKUP_PASS).unwrap();
+    let files = tetera_service::tar::read(&tetera_service::backup::decrypt(&identity, &bytes).unwrap()).unwrap();
     assert_eq!(files.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), ["audit.db"]);
     let copy = t.dir.join("restored-copy.db");
     std::fs::write(&copy, &files[0].1).unwrap();
     let db = AuditDb::open(&copy).unwrap();
     let live = t.auditor.recorder.reader().unwrap();
-    let head = askbar_audit::chain::head(&live).unwrap();
+    let head = tetera_audit::chain::head(&live).unwrap();
     assert_eq!(db.chain_head().unwrap(), head, "the copy holds every record up to the moment it was made");
     assert!(head.seq > 0);
-    assert!(askbar_audit::chain::verify(db.conn()).unwrap().problems.is_empty(), "and its chain checks");
-    assert_eq!(askbar_audit::get_setting(db.conn(), "backup_public_key").unwrap().as_deref(), Some(key.recipient.as_str()));
+    assert!(tetera_audit::chain::verify(db.conn()).unwrap().problems.is_empty(), "and its chain checks");
+    assert_eq!(tetera_audit::get_setting(db.conn(), "backup_public_key").unwrap().as_deref(), Some(key.recipient.as_str()));
     // Another key does not open it.
-    let other = askbar_service::backup::generate_with(BACKUP_PASS, 10).unwrap();
-    let wrong = askbar_service::backup::unlock(&other.protected, BACKUP_PASS).unwrap();
-    assert!(askbar_service::backup::decrypt(&wrong, &bytes).is_err());
+    let other = tetera_service::backup::generate_with(BACKUP_PASS, 10).unwrap();
+    let wrong = tetera_service::backup::unlock(&other.protected, BACKUP_PASS).unwrap();
+    assert!(tetera_service::backup::decrypt(&wrong, &bytes).is_err());
     // The work directory is gone (the task may need a moment after the last byte).
     for _ in 0..60 {
         if t.leftovers() == 0 {
@@ -880,7 +880,7 @@ async fn the_export_is_the_store_encrypted_to_the_key_complete_and_leaves_no_wor
 #[tokio::test]
 async fn an_export_with_too_little_room_or_while_another_runs_is_refused_and_makes_nothing() {
     let t = start().await;
-    let key = askbar_service::backup::generate_with(BACKUP_PASS, 10).unwrap();
+    let key = tetera_service::backup::generate_with(BACKUP_PASS, 10).unwrap();
     assert_eq!(t.as_(ADMIN_READ, M::PUT, "/backup-key", Some(json!({ "public_key": key.recipient }))).await.status, 200);
     t.free.store(1024, Ordering::Relaxed);
     let (status, body) = t.export_as(ADMIN_READ).await;
@@ -912,12 +912,12 @@ impl T {
 
     /// The store, as an export made it and the admin opened it: the plain tar of `audit.db`.
     async fn plain_export(&self) -> Vec<u8> {
-        let key = askbar_service::backup::generate_with(BACKUP_PASS, 10).unwrap();
+        let key = tetera_service::backup::generate_with(BACKUP_PASS, 10).unwrap();
         assert_eq!(self.as_(ADMIN_READ, M::PUT, "/backup-key", Some(json!({ "public_key": key.recipient }))).await.status, 200);
         let (status, sealed) = self.export_as(ADMIN_READ).await;
         assert_eq!(status, 200);
-        let identity = askbar_service::backup::unlock(&key.protected, BACKUP_PASS).unwrap();
-        askbar_service::backup::decrypt(&identity, &sealed).unwrap()
+        let identity = tetera_service::backup::unlock(&key.protected, BACKUP_PASS).unwrap();
+        tetera_service::backup::decrypt(&identity, &sealed).unwrap()
     }
 
     async fn head(&self) -> Value {
@@ -1022,26 +1022,26 @@ async fn a_backup_that_is_damaged_newer_or_not_a_store_is_refused_and_changes_no
     }
     assert_eq!(target.restore_as(RESTORE, b"not a tar".to_vec()).await.0, 400);
     let mut stranger = Vec::new();
-    askbar_service::tar::append(&mut stranger, "admin.db", b"x", 0);
-    askbar_service::tar::finish(&mut stranger);
+    tetera_service::tar::append(&mut stranger, "admin.db", b"x", 0);
+    tetera_service::tar::finish(&mut stranger);
     assert_eq!(target.restore_as(RESTORE, stranger).await.0, 400);
-    let files = askbar_service::tar::read(&tar).unwrap();
+    let files = tetera_service::tar::read(&tar).unwrap();
     let rebuild = |db: &[u8]| {
         let mut t = Vec::new();
-        askbar_service::tar::append(&mut t, "audit.db", db, 0);
-        askbar_service::tar::finish(&mut t);
+        tetera_service::tar::append(&mut t, "audit.db", db, 0);
+        tetera_service::tar::finish(&mut t);
         t
     };
     assert_eq!(target.restore_as(RESTORE, rebuild(b"this is not sqlite")).await.0, 400);
     // A store from a newer release.
     let scratch = target.dir.join("edit.db");
     std::fs::write(&scratch, &files[0].1).unwrap();
-    askbar_audit::rusqlite::Connection::open(&scratch).unwrap().execute_batch("PRAGMA user_version = 999").unwrap();
+    tetera_audit::rusqlite::Connection::open(&scratch).unwrap().execute_batch("PRAGMA user_version = 999").unwrap();
     let (status, body) = target.restore_as(RESTORE, rebuild(&std::fs::read(&scratch).unwrap())).await;
     assert_eq!((status, body["error"].as_str()), (409, Some("backup_newer_release")), "{body}");
     // A chain that does not check: a record edited behind its entry (the triggers that forbid it are dropped in the copy).
     std::fs::write(&scratch, &files[0].1).unwrap();
-    askbar_audit::rusqlite::Connection::open(&scratch)
+    tetera_audit::rusqlite::Connection::open(&scratch)
         .unwrap()
         .execute_batch("DROP TRIGGER admin_actions_are_never_changed; UPDATE admin_actions SET action = 'edited'")
         .unwrap();

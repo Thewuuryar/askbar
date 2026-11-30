@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Askbar egress proxy API
+  title: Tetera egress proxy API
   version: 1.0.0
   summary: What the admin calls on the `egress-proxy`. Internal.
   description: |
@@ -16,7 +16,7 @@ info:
     memory; the admin pushes again when `GET /status` shows no version or another one.
 
     This API is not the proxy. The proxy's own listeners (one per source, on that source's network) take `CONNECT host:port`
-    and absolute-form `http://` requests, and answer a refusal with `403` and the header `X-Askbar-Egress-Reason`
+    and absolute-form `http://` requests, and answer a refusal with `403` and the header `X-Tetera-Egress-Reason`
     (`not_listed`, `bad_host`, `ip_literal`, `port`, `private_address` or `plain_http`), no body.
 
     Every error is a problem (`application/problem+json`), and none echoes what it was sent.
@@ -142,7 +142,7 @@ components:
       properties:
         type:
           type: string
-          description: A URN, `urn:askbar:problem:<error>`; nothing is hosted at it.
+          description: A URN, `urn:tetera:problem:<error>`; nothing is hosted at it.
         title:
           type: string
         status:

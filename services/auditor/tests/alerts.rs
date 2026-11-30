@@ -3,13 +3,13 @@
 
 mod common;
 
-use askbar_auditor::Limits;
-use askbar_proto::alerter::{Event, Fields, Kind, Sender, Severity};
 use common::{token, T};
 use reqwest::Method as M;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
+use tetera_auditor::Limits;
+use tetera_proto::alerter::{Event, Fields, Kind, Sender, Severity};
 
 const ADMIN_APPEND: &str = "admin-auditor-append";
 const ADMIN_READ: &str = "admin-auditor-read";
@@ -23,7 +23,7 @@ async fn start_on(dir: PathBuf) -> T {
 }
 
 async fn start() -> T {
-    start_on(std::env::temp_dir().join(format!("askbar-auditor-alerts-{}", ulid::Ulid::new()))).await
+    start_on(std::env::temp_dir().join(format!("tetera-auditor-alerts-{}", ulid::Ulid::new()))).await
 }
 
 impl T {
@@ -210,7 +210,7 @@ async fn a_reply_with_no_access_line_for_fifteen_minutes_is_caddy_silent_and_a_l
     assert_taken(&[e]);
     // Caddy's line arrives (the way Caddy sends it: a line on the ingest stream), and the next reply is judged afresh.
     let line = r#"{"ts":1.0,"request":{"method":"POST","host":"h","uri":"/api/client/v1/x"},"status":200}"#;
-    askbar_auditor::ingest::read_lines(std::io::Cursor::new(format!("{line}\n").into_bytes()), &t.auditor).await;
+    tetera_auditor::ingest::read_lines(std::io::Cursor::new(format!("{line}\n").into_bytes()), &t.auditor).await;
     t.auditor.tick_rules(start_at + 20 * 60);
     assert_eq!(caddy(&t), 1, "it spoke; nothing new");
 }

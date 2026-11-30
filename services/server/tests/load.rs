@@ -5,10 +5,10 @@
 //! span with a real auditor and waits for the acknowledgment before it calls the provider, and the mock model
 //! (`tests/e2e/mock_llm.py`). Each round starts 3 replies at once and times each from the send to its first text. The mock's own
 //! time to its first text, measured the same way (3 at once, just before) and as the median of the 3, is subtracted from each,
-//! so what is left is what Askbar added. The first rounds are not counted (connections and caches warm up).
+//! so what is left is what Tetera added. The first rounds are not counted (connections and caches warm up).
 //!
 //! It fails only if the 95th percentile of the added time is over 200 ms in two runs in a row: one slow run on a busy machine is
-//! noise, two are not. Run it with `cargo test -p askbar-server --test load -- --nocapture` to see the figures.
+//! noise, two are not. Run it with `cargo test -p tetera-server --test load -- --nocapture` to see the figures.
 
 mod common;
 use common::MockLlm;
@@ -42,12 +42,12 @@ async fn mock_time_to_first_text(http: &reqwest::Client, port: u16) -> Duration 
 }
 
 /// One reply through the stack, to its end; the time from the send to its first text.
-async fn reply_time_to_first_text(state: Arc<askbar_server::AppState>, user: String, client: String, prompt: String) -> Duration {
+async fn reply_time_to_first_text(state: Arc<tetera_server::AppState>, user: String, client: String, prompt: String) -> Duration {
     let started = Instant::now();
-    let sub = askbar_server::generation::submit(
+    let sub = tetera_server::generation::submit(
         &state,
-        askbar_server::generation::Submit {
-            space: askbar_server::testing::personal_space(&state, &user),
+        tetera_server::generation::Submit {
+            space: tetera_server::testing::personal_space(&state, &user),
             user_id: user,
             client_id: client,
             conversation_id: None,
@@ -63,9 +63,9 @@ async fn reply_time_to_first_text(state: Arc<askbar_server::AppState>, user: Str
     let mut events = Box::pin(sub.live.subscribe(0));
     while let Some(ev) = events.next().await {
         match ev {
-            askbar_server::generation::GenEvent::Delta { .. } if first.is_none() => first = Some(started.elapsed()),
-            askbar_server::generation::GenEvent::Done => ended_well = true,
-            askbar_server::generation::GenEvent::Error { message, .. } => panic!("a reply failed: {message}"),
+            tetera_server::generation::GenEvent::Delta { .. } if first.is_none() => first = Some(started.elapsed()),
+            tetera_server::generation::GenEvent::Done => ended_well = true,
+            tetera_server::generation::GenEvent::Error { message, .. } => panic!("a reply failed: {message}"),
             _ => {}
         }
     }
@@ -83,7 +83,7 @@ struct Run {
     mock: Vec<Duration>,
 }
 
-async fn one_run(state: &Arc<askbar_server::AppState>, user: &str, client: &str, port: u16, rounds: usize, counted_from: usize) -> Run {
+async fn one_run(state: &Arc<tetera_server::AppState>, user: &str, client: &str, port: u16, rounds: usize, counted_from: usize) -> Run {
     let http = reqwest::Client::new();
     let mut added = Vec::new();
     let mut mock_times = Vec::new();
@@ -115,12 +115,12 @@ async fn one_run(state: &Arc<askbar_server::AppState>, user: &str, client: &str,
 async fn three_replies_at_once_add_under_200_ms_at_the_95th_percentile_before_the_first_token() {
     let mock = MockLlm::start();
     let port = mock.port;
-    let (state, _dir, _rig) = askbar_server::testing::state_with_audit(&format!("http://127.0.0.1:{port}/v1")).await;
+    let (state, _dir, _rig) = tetera_server::testing::state_with_audit(&format!("http://127.0.0.1:{port}/v1")).await;
     let (user, client) = {
         let db = state.db.lock().unwrap();
         let user = db.seed_server().unwrap();
-        let code = askbar_server::testing::add_pair_code(&db, &user, "laptop");
-        askbar_server::auth::redeem_pair_code(&db, &code).unwrap().unwrap();
+        let code = tetera_server::testing::add_pair_code(&db, &user, "laptop");
+        tetera_server::auth::redeem_pair_code(&db, &code).unwrap().unwrap();
         let client: String = db.conn().query_row("SELECT id FROM clients ORDER BY created_at DESC LIMIT 1", [], |r| r.get(0)).unwrap();
         (user, client)
     };

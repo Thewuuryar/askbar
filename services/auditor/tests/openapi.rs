@@ -2,9 +2,9 @@
 //! are exactly the routes in its table, every `$ref` resolves, and the Problem schema lists exactly the error
 //! codes the code has. The same checks as the server's and the admin's files.
 
-use askbar_proto::ErrorCode;
 use serde_json::Value;
 use std::collections::BTreeSet;
+use tetera_proto::ErrorCode;
 
 fn load() -> Value {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/openapi/audit.v1.yaml");
@@ -47,7 +47,7 @@ fn the_audit_api_file_describes_exactly_the_auditors_routes() {
     assert!(spec["openapi"].as_str().is_some_and(|v| v.starts_with("3.1.")), "audit.v1.yaml must declare OpenAPI 3.1");
     // The router's table names a path parameter `*`; the file names it `{id}`.
     let routes: BTreeSet<(String, String)> =
-        askbar_auditor::routes().into_iter().map(|r| (r.method.to_string(), r.path.replace('*', "{id}"))).collect();
+        tetera_auditor::routes().into_iter().map(|r| (r.method.to_string(), r.path.replace('*', "{id}"))).collect();
     let ops = operations(&spec);
     let missing_from_spec: Vec<_> = routes.difference(&ops).collect();
     let missing_from_auditor: Vec<_> = ops.difference(&routes).collect();
@@ -78,7 +78,7 @@ fn the_audit_api_file_describes_exactly_the_auditors_routes() {
         .map(|c| c.as_str().unwrap().to_string())
         .collect();
     let real: BTreeSet<String> = ErrorCode::ALL.iter().map(|c| c.as_str().to_string()).collect();
-    assert_eq!(listed, real, "the Problem codes are not the codes in askbar-proto");
+    assert_eq!(listed, real, "the Problem codes are not the codes in tetera-proto");
 }
 
 #[test]

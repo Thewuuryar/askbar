@@ -1,14 +1,14 @@
 [package]
-name = "askbar-client"
+name = "tetera-client"
 license = "AGPL-3.0-or-later"
 publish = false
 version = "1.0.0"
 edition = "2021"
 description = "A Spotlight-style, conversation-only AI popup"
 
-# The package is askbar-client; the program, installers and product stay "askbar".
+# The package is tetera-client; the program, installers and product stay "tetera".
 [[bin]]
-name = "askbar"
+name = "tetera"
 path = "src/main.rs"
 
 [build-dependencies]
@@ -28,14 +28,14 @@ serde-saphyr = { version = "2.1", default-features = false, features = ["seriali
 dirs = "6"
 url = "2"
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
-askbar-proto = { path = "../../../crates/askbar-proto" }
+tetera-proto = { path = "../../../crates/tetera-proto" }
 opener = { version = "0.8", features = ["reveal"] }
 uuid = { version = "1", features = ["v4"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 sha2 = "0.10"
 
 [dev-dependencies]
-askbar-server = { path = "../../../services/server", features = ["test-rig"] }
+tetera-server = { path = "../../../services/server", features = ["test-rig"] }
 axum = "0.8"
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 tokio = { version = "1", features = ["sync", "time", "macros", "rt-multi-thread", "net", "io-util"] }

@@ -5,14 +5,14 @@
 
 mod common;
 
-use askbar_mcp_gateway::registry::Registry;
-use askbar_mcp_gateway::{fetch, search};
-use askbar_proto::approval::{Provenance, ToolAction};
-use askbar_service::approval::sign;
 use common::*;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use tetera_mcp_gateway::registry::Registry;
+use tetera_mcp_gateway::{fetch, search};
+use tetera_proto::approval::{Provenance, ToolAction};
+use tetera_service::approval::sign;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 enum Page {

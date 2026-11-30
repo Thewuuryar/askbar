@@ -8,11 +8,11 @@ Routed calls, Auto in chat, the client controls. Auto stays hidden until G7.
 
 - [ ] **P3.1** `feat(model-gateway): skip a failing model for five minutes` · sonnet · after Phase 2
   Files: `services/model-gateway/src/routing.rs`.
-  Do: shared health map keyed by model, `skip_failing_s` (300 s default and range in `constants.rs`, bounds in `askbar-proto`), thread-safe, cleared on config push.
+  Do: shared health map keyed by model, `skip_failing_s` (300 s default and range in `constants.rs`, bounds in `tetera-proto`), thread-safe, cleared on config push.
   Accept: concurrency test; skip expires.
 - [ ] **P3.2** `feat(model-gateway): fall back within the tier before the first token` · sonnet · after P3.1
   Files: `services/model-gateway/src/llm.rs`, `tests/streaming.rs`, `tests/e2e/mock_llm.py` keywords.
-  Do: for routed calls (A8) try the next-weighted model, up to `max_tries` (3 by default, range in `constants.rs`, bounds in `askbar-proto`); each try is an Attempt span and checks the cost cap; never local to cloud unless `local_to_cloud`; a failure after the first token ends the call; `fallback` goes in `reasons`.
+  Do: for routed calls (A8) try the next-weighted model, up to `max_tries` (3 by default, range in `constants.rs`, bounds in `tetera-proto`); each try is an Attempt span and checks the cost cap; never local to cloud unless `local_to_cloud`; a failure after the first token ends the call; `fallback` goes in `reasons`.
   Accept: tests with 429, 500, reset, hang; a named model's behaviour unchanged.
 - [ ] **P3.3** `feat(model-gateway): map effort to each provider's field` · haiku · after P1.2
   Files: `services/model-gateway/src/llm.rs` (`build_body`), tests.
@@ -24,7 +24,7 @@ Routed calls, Auto in chat, the client controls. Auto stays hidden until G7.
   Accept: tests for sticky, ceiling, user-set tier, decider timeout to `default_tier`.
 - [ ] **P3.5** `feat(model-gateway): step Auto down at the chat budget point` · sonnet · after P3.4, P1.13
   Files: `services/model-gateway/src/{routing,usage}.rs`.
-  Do: one tier down at the step-down point (90% by default; value in `constants.rs`, bounds in `askbar-proto`) of the monthly budget in the active unit; never for a user-set tier.
+  Do: one tier down at the step-down point (90% by default; value in `constants.rs`, bounds in `tetera-proto`) of the monthly budget in the active unit; never for a user-set tier.
   Accept: `budget_stepdown` recorded; 100% still stops.
 - [ ] **P3.6** `feat(model-gateway): run the decider beside the gates` · sonnet · after P3.4, P2.5
   Files: `services/model-gateway/src/{lib,decider}.rs`.
@@ -32,7 +32,7 @@ Routed calls, Auto in chat, the client controls. Auto stays hidden until G7.
   Accept: first token delayed by at most the timeout against a slow mock; failure takes `default_tier` with `decider_error`.
 - [ ] **P3.7** `feat(model-gateway): queue shared questions in memory` · sonnet · after P3.4
   Files: `services/model-gateway/src/{lib,share}.rs` (new), OpenAPI.
-  Do: bounded in-memory queue (size is a value in `constants.rs`, bounds in `askbar-proto`) fed by `share: true`; admin-listener drain route; an audit record per share (user, time, decision id, no text).
+  Do: bounded in-memory queue (size is a value in `constants.rs`, bounds in `tetera-proto`) fed by `share: true`; admin-listener drain route; an audit record per share (user, time, decision id, no text).
   Accept: a test puts a marker prompt in the queue and greps every log and audit attribute for it; a full queue drops oldest and counts.
 - [ ] **P3.8** `feat(server): store a conversation's tier and effort` · sonnet · after P1.1
   Files: `services/server/src/{store,space}.rs`, new migration, OpenAPI.

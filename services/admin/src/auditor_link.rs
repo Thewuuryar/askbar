@@ -6,21 +6,21 @@
 //! at once after a change, so an auditor that was away gets it back.
 
 use crate::AdminState;
-use askbar_proto::http::ApiError;
-use askbar_proto::ErrorCode;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tetera_proto::http::ApiError;
+use tetera_proto::ErrorCode;
 use tokio::sync::Notify;
 
 /// The link's name, as `bootstrap` names it.
 pub const READ_LINK: &str = "admin-auditor-read";
 const CHECK_EVERY: Duration = Duration::from_secs(30);
 
-/// The auditor's address: `ASKBAR_AUDIT_API_URL`, default `http://auditor:8083`.
+/// The auditor's address: `TETERA_AUDIT_API_URL`, default `http://auditor:8083`.
 pub fn auditor_url() -> String {
-    crate::env_or("ASKBAR_AUDIT_API_URL", "http://auditor:8083")
+    crate::env_or("TETERA_AUDIT_API_URL", "http://auditor:8083")
 }
 
 /// The restore link's name (plan step 6.3): `POST /restore` and nothing else.
@@ -87,7 +87,7 @@ impl AuditorLink {
         let Some(token) = token else {
             return Err(ApiError::new(ErrorCode::ServerUnavailable, "This admin holds no token for the auditor's restore link."));
         };
-        let url = format!("{}{}/restore", self.base, askbar_proto::paths::AUDIT_V1);
+        let url = format!("{}{}/restore", self.base, tetera_proto::paths::AUDIT_V1);
         let sent = self.http.post(url).bearer_auth(token).body(body).timeout(Duration::from_secs(60 * 60)).send().await;
         let unavailable = || ApiError::new(ErrorCode::ServerUnavailable, "The auditor did not take its part of the backup.");
         let resp = sent.map_err(|_| unavailable())?;
@@ -136,7 +136,7 @@ impl AuditorLink {
 
     /// `GET /api/audit/v1{path_and_query}`: the status and the JSON body, or `None` if nothing answered.
     pub async fn get(&self, path_and_query: &str) -> Option<(u16, serde_json::Value)> {
-        let url = format!("{}{}{path_and_query}", self.base, askbar_proto::paths::AUDIT_V1);
+        let url = format!("{}{}{path_and_query}", self.base, tetera_proto::paths::AUDIT_V1);
         let resp = self.http.get(url).bearer_auth(&self.token).send().await;
         let Ok(resp) = resp else {
             self.note(false, None);
@@ -150,7 +150,7 @@ impl AuditorLink {
     /// `PUT /backup-key`: give the auditor the backup public key its export is encrypted to (ADR 0013). The admin gives it with each
     /// export, so a rotation or an auditor that lost its volume leaves no old key behind. Nothing is read back but the status.
     pub async fn put_backup_key(&self, recipient: &str) -> Result<(), u16> {
-        let url = format!("{}{}/backup-key", self.base, askbar_proto::paths::AUDIT_V1);
+        let url = format!("{}{}/backup-key", self.base, tetera_proto::paths::AUDIT_V1);
         match self.http.put(url).bearer_auth(&self.token).json(&serde_json::json!({ "public_key": recipient })).send().await {
             Ok(r) if r.status().is_success() => {
                 self.note(true, Some(r.status().as_u16()));
@@ -170,7 +170,7 @@ impl AuditorLink {
     /// `GET /export`, answered as it arrives (the store can be large): the auditor's store, encrypted to the backup public key. The
     /// status is checked by the caller.
     pub async fn export_stream(&self) -> Result<reqwest::Response, ()> {
-        let url = format!("{}{}/export", self.base, askbar_proto::paths::AUDIT_V1);
+        let url = format!("{}{}/export", self.base, tetera_proto::paths::AUDIT_V1);
         // The client's own limit is 15 seconds for the whole call, which a large store outlasts: this call may take an hour.
         match self.http.get(url).bearer_auth(&self.token).timeout(Duration::from_secs(60 * 60)).send().await {
             Ok(r) => {
@@ -186,7 +186,7 @@ impl AuditorLink {
 
     /// Set the auditor's retention to `days`. `Ok(())` once it has taken it.
     pub async fn set_retention(&self, days: u32) -> Result<(), u16> {
-        let url = format!("{}{}/retention", self.base, askbar_proto::paths::AUDIT_V1);
+        let url = format!("{}{}/retention", self.base, tetera_proto::paths::AUDIT_V1);
         let sent = self.http.put(url).bearer_auth(&self.token).json(&serde_json::json!({ "days": days })).send().await;
         match sent {
             Ok(r) if r.status().is_success() => {

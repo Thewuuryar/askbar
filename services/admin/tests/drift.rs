@@ -1,13 +1,13 @@
 //! Drift checks for the admin site's scripts and templates (plan step 8.3). They read the source files, so
-//! `cargo test -p askbar-admin` runs them. Each one fails on a new violation and on an exemption that no longer
+//! `cargo test -p tetera-admin` runs them. Each one fails on a new violation and on an exemption that no longer
 //! matches anything (a stale exemption is a drift too).
 //!
 //! - Components: a page template does not hand-write markup that a component in `components.html` already covers.
 //! - Literals: no script or template types in a number that `constants.json` defines as a limit, interval or size.
 //! - Addresses: every `/admin/<slug>/` in the scripts and templates names a page in `PAGE_SLUGS`.
-use askbar_admin::constants::{json, PAGE_SLUGS};
 use serde_json::Value;
 use std::path::PathBuf;
+use tetera_admin::constants::{json, PAGE_SLUGS};
 
 /// The scripts and templates the checks read: the four scripts, then every template. `icons.html` is left out of
 /// every check: it is SVG geometry, the one place an icon is drawn, so its numbers are coordinates.

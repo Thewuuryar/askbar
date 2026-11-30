@@ -3,7 +3,7 @@
 Status: Accepted
 Date: 2026-11-08
 Kind: component
-Source: plan step 2.1 ([plan-v1.md](https://github.com/Thewuuryar/askbar/blob/504481bc62e9290bb20be6401dfcf379a3bdedb6/docs/plan-v1.md)); owner rule that every component has an ADR of its own (2026-11-07); owner review of the open questions (2026-11-08)
+Source: plan step 2.1 ([plan-v1.md](https://github.com/Thewuuryar/tetera/blob/504481bc62e9290bb20be6401dfcf379a3bdedb6/docs/plan-v1.md)); owner rule that every component has an ADR of its own (2026-11-07); owner review of the open questions (2026-11-08)
 
 ## Context
 
@@ -11,7 +11,7 @@ Source: plan step 2.1 ([plan-v1.md](https://github.com/Thewuuryar/askbar/blob/50
 
 ## Decision
 
-- **What it is:** `services/bootstrap`, image `askbar-bootstrap`. It creates the per-link tokens and exits.
+- **What it is:** `services/bootstrap`, image `tetera-bootstrap`. It creates the per-link tokens and exits.
 - **What it holds:** nothing. It mounts credential volumes only, and keeps no state between runs.
 - **Who it runs as:** root with `CHOWN` as its only capability ([0032](0032-container-hardening.md) rule 6). It takes over a directory it must write, writes the files, then gives each file and directory to its reader; that also covers the upgrade, where `server-token` belongs to the admin.
 - **Files and modes:**
@@ -50,7 +50,7 @@ The admin no longer mounts any of the server's volumes. A missing or wrongly own
 ## Amendments
 
 - 2026-11-10: trimmed: the alternatives and consequences that 0004 and 0032 already record are linked, not restated, and links to the merged 0050 point to 0032. No decision changed.
-- 2026-11-10: built in plan step 2.1 (#53). Built so: with every capability dropped, root cannot read or stat another uid's directory, so `bootstrap` takes each credential volume over (owner itself, mode 0700), writes, then gives every file and directory to its reader. A link is complete only when its token and its hash both exist; otherwise both are made again. `ASKBAR_BOOTSTRAP_ROOT` (development runs only) puts the volumes under a directory owned by the current user.
+- 2026-11-10: built in plan step 2.1 (#53). Built so: with every capability dropped, root cannot read or stat another uid's directory, so `bootstrap` takes each credential volume over (owner itself, mode 0700), writes, then gives every file and directory to its reader. A link is complete only when its token and its hash both exist; otherwise both are made again. `TETERA_BOOTSTRAP_ROOT` (development runs only) puts the volumes under a directory owned by the current user.
 - 2026-11-10: the links `server-model-gateway` (`srvgw_`), `admin-model-gateway` (`admgw_`) and `model-gateway-auditor` (`gwaud_`) are made, with the volume `model-gateway-token` and the uid 10004 for `model-gateway` (plan step 3.1, [0054](0054-model-gateway.md)). `server-auditor` comes with the server's switch to the auditor.
 - 2026-11-11: the links `server-auditor` (`srvaud_`, the server's appends) and `server-auditor-read` (`srvrd_`, temporary: the reads the Audit pages need, removed with the pages' move to the admin in plan step 2.5) are made (plan step 3.1, [0054](0054-model-gateway.md), [0051](0051-auditor.md)).
 - 2026-11-11: the link `server-auditor-read` is removed (plan step 2.5): the admin reads the audit store with `admin-auditor-read`. A stack from before keeps the old files in its volumes, which nothing reads; `bootstrap` leaves them.

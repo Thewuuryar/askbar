@@ -12,15 +12,15 @@
 use crate::link_client::LinkClient;
 use crate::secrets::AdminSecrets;
 use crate::AdminState;
-use askbar_proto::alerter::{AlerterConfig, AlerterStatus, NtfyConfig, ReleaseStatus, SmtpConfig, SmtpTls, TestResult};
-use askbar_proto::http::ApiError;
-use askbar_proto::ErrorCode;
 use rusqlite::{params, Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tetera_proto::alerter::{AlerterConfig, AlerterStatus, NtfyConfig, ReleaseStatus, SmtpConfig, SmtpTls, TestResult};
+use tetera_proto::http::ApiError;
+use tetera_proto::ErrorCode;
 
 /// The link's name, as `bootstrap` names it.
 pub const LINK: &str = "admin-alerter";
@@ -31,10 +31,10 @@ pub const FAILING_FOR_SECS: i64 = 30 * 60;
 /// An alerter that has not answered for this long is a banner too: nothing is delivering alerts.
 pub const UNREACHABLE_FOR_SECS: i64 = 60;
 
-/// The alerter's address: `ASKBAR_ALERTER_URL`, default `http://alerter-admin-host:8085` (the alias exists on the
+/// The alerter's address: `TETERA_ALERTER_URL`, default `http://alerter-admin-host:8085` (the alias exists on the
 /// `alerter-admin` network only).
 pub fn alerter_url() -> String {
-    crate::env_or("ASKBAR_ALERTER_URL", "http://alerter-admin-host:8085")
+    crate::env_or("TETERA_ALERTER_URL", "http://alerter-admin-host:8085")
 }
 
 /// The token this admin sends the alerter, made by `bootstrap` (ADR 0049).
@@ -234,7 +234,7 @@ pub struct AlerterLink {
 impl AlerterLink {
     pub fn new(base: &str, token: String) -> Arc<AlerterLink> {
         Arc::new(AlerterLink {
-            link: LinkClient::new(base, token, LINK, "alerter", askbar_proto::paths::ALERTER_V1, Duration::from_secs(15)),
+            link: LinkClient::new(base, token, LINK, "alerter", tetera_proto::paths::ALERTER_V1, Duration::from_secs(15)),
             watch: Mutex::new(Watch::default()),
         })
     }
@@ -265,7 +265,7 @@ impl AlerterLink {
 
     /// `GET /status`: what the alerter reports. `None` if it did not answer or did not take the token.
     pub async fn status_now(&self) -> Option<AlerterStatus> {
-        let result = self.request(reqwest::Method::GET, askbar_service::routes::STATUS, None).await;
+        let result = self.request(reqwest::Method::GET, tetera_service::routes::STATUS, None).await;
         let ok = match &result {
             Ok((200, body)) => serde_json::from_slice::<AlerterStatus>(body).ok(),
             _ => None,
@@ -333,7 +333,7 @@ impl AlerterLink {
 
     /// Ask the alerter to restart. Returns the boot ID of the process that is about to stop, or why not.
     pub async fn restart(&self) -> Result<String, ApiError> {
-        match self.request(reqwest::Method::POST, askbar_service::routes::RESTART, None).await {
+        match self.request(reqwest::Method::POST, tetera_service::routes::RESTART, None).await {
             Ok((202, body)) => Ok(serde_json::from_slice::<serde_json::Value>(&body)
                 .ok()
                 .and_then(|v| v["boot_id"].as_str().map(String::from))
@@ -342,7 +342,7 @@ impl AlerterLink {
                 ErrorCode::TooManyAttempts,
                 "The alerter started less than 30 seconds ago. Restart it again in a moment.",
             )
-            .retry_after(askbar_service::restart::COOLDOWN.as_secs())),
+            .retry_after(tetera_service::restart::COOLDOWN.as_secs())),
             Ok(_) | Err(()) => Err(ApiError::new(ErrorCode::ServerUnavailable, "The alerter did not take the restart request.")),
         }
     }
@@ -369,7 +369,7 @@ impl AlerterLink {
     /// `POST /imports`: give the alerter what its export held, opened (a restore, ADR 0013). `409 not_empty` is its answer to one
     /// that has kept something already.
     pub async fn import(&self, tar: Vec<u8>) -> Result<(), ApiError> {
-        let url = format!("{}{}/imports", self.link.base, askbar_proto::paths::ALERTER_V1);
+        let url = format!("{}{}/imports", self.link.base, tetera_proto::paths::ALERTER_V1);
         let sent = self.link.http.post(url).bearer_auth(&self.link.token).body(tar).send().await;
         match sent {
             Ok(r) if r.status().is_success() => Ok(()),
@@ -383,7 +383,7 @@ impl AlerterLink {
     /// `PUT /config`, as an action of its own: recorded before it is made, and not made when it cannot be (ADR 0010).
     pub async fn put_config(&self, state: &AdminState, config: &AlerterConfig) -> Result<(), PushError> {
         let body = serde_json::to_value(config).unwrap_or_default();
-        let send = || self.request(reqwest::Method::PUT, askbar_service::routes::CONFIG, Some(&body));
+        let send = || self.request(reqwest::Method::PUT, tetera_service::routes::CONFIG, Some(&body));
         let sent = match state.actions.get() {
             None => Ok(send().await),
             Some(log) => {

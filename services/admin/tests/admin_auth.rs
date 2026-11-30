@@ -1,7 +1,7 @@
 #![cfg(unix)]
-use askbar_admin::{web, AdminDb, AdminState};
 use std::net::SocketAddr;
 use std::sync::Arc;
+use tetera_admin::{web, AdminDb, AdminState};
 
 const PASSWORD: &str = "correct horse battery";
 
@@ -22,14 +22,14 @@ async fn start(password: &str) -> T {
     let db = AdminDb::open_in_memory().unwrap();
     web::init_password(&db, password).unwrap();
     let state = AdminState::new(db);
-    T { admin: spawn(askbar_admin::router(state.clone())).await, state, http: reqwest::Client::new() }
+    T { admin: spawn(tetera_admin::router(state.clone())).await, state, http: reqwest::Client::new() }
 }
 
 impl T {
     async fn login(&self, password: &str) -> reqwest::Response {
         self.http
             .post(format!("http://{}/api/admin/v1/session", self.admin))
-            .header("x-askbar-admin", "1")
+            .header("x-tetera-admin", "1")
             .json(&serde_json::json!({ "password": password }))
             .send()
             .await
@@ -72,7 +72,7 @@ async fn login_sets_a_locked_down_cookie_and_opens_the_session() {
     assert_eq!(r.status(), 204);
     let c = r.headers()[reqwest::header::SET_COOKIE].to_str().unwrap().to_string();
     let parts: Vec<&str> = c.split(';').map(str::trim).collect();
-    assert!(parts[0].starts_with("__Secure-askbar_admin="), "{c}");
+    assert!(parts[0].starts_with("__Secure-tetera_admin="), "{c}");
     for want in ["Secure", "HttpOnly", "SameSite=Strict", "Path=/api/admin"] {
         assert!(parts.contains(&want), "missing {want}: {c}");
     }
@@ -80,7 +80,7 @@ async fn login_sets_a_locked_down_cookie_and_opens_the_session() {
     let cookie = parts[0];
     assert_eq!(t.admin_get("/api/admin/v1/session", Some(cookie), None).await, 204);
     // The cookie name from before the move is not a session.
-    let old = cookie.replacen("__Secure-askbar_admin", "askbar_admin", 1);
+    let old = cookie.replacen("__Secure-tetera_admin", "tetera_admin", 1);
     assert_eq!(t.admin_get("/api/admin/v1/session", Some(&old), None).await, 401);
 }
 
@@ -91,7 +91,7 @@ async fn a_change_from_another_site_is_refused_even_with_the_header_and_a_sessio
     let cookie = t.session().await;
     let change = |site: Option<&str>| {
         let mut r =
-            t.http.delete(format!("http://{}/api/admin/v1/session", t.admin)).header("x-askbar-admin", "1").header("cookie", &cookie);
+            t.http.delete(format!("http://{}/api/admin/v1/session", t.admin)).header("x-tetera-admin", "1").header("cookie", &cookie);
         if let Some(s) = site {
             r = r.header("sec-fetch-site", s);
         }
@@ -100,7 +100,7 @@ async fn a_change_from_another_site_is_refused_even_with_the_header_and_a_sessio
     for site in ["cross-site", "same-site", "bogus"] {
         let r = change(Some(site)).send().await.unwrap();
         assert_eq!(r.status(), 403, "{site}");
-        let p: askbar_proto::Problem = r.json().await.unwrap();
+        let p: tetera_proto::Problem = r.json().await.unwrap();
         assert_eq!(p.error, "forbidden", "{site}");
         assert_eq!(t.admin_get("/api/admin/v1/session", Some(&cookie), None).await, 204, "nothing changed: still signed in after {site}");
     }
@@ -108,7 +108,7 @@ async fn a_change_from_another_site_is_refused_even_with_the_header_and_a_sessio
     let r = t
         .http
         .post(format!("http://{}/api/admin/v1/session", t.admin))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .header("sec-fetch-site", "cross-site")
         .json(&serde_json::json!({ "password": PASSWORD }))
         .send()
@@ -132,7 +132,7 @@ async fn a_change_from_another_site_is_refused_even_with_the_header_and_a_sessio
     let r = t
         .http
         .delete(format!("http://{}/api/admin/v1/session", t.admin))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .header("cookie", &cookie2)
         .header("sec-fetch-site", "same-origin")
         .send()
@@ -177,7 +177,7 @@ async fn no_configured_password_means_no_login() {
 async fn missing_or_bogus_session_is_401() {
     let t = start(PASSWORD).await;
     assert_eq!(t.admin_get("/api/admin/v1/session", None, None).await, 401);
-    assert_eq!(t.admin_get("/api/admin/v1/session", Some("__Secure-askbar_admin=bogus"), None).await, 401);
+    assert_eq!(t.admin_get("/api/admin/v1/session", Some("__Secure-tetera_admin=bogus"), None).await, 401);
     assert_eq!(t.admin_get("/api/admin/v1/health", None, None).await, 200, "health stays public");
     assert_eq!(t.admin_get("/health", None, None).await, 404, "the old health path is gone");
     assert_eq!(t.admin_get("/", None, None).await, 404, "nothing answers at / any more");
@@ -189,7 +189,7 @@ async fn bearer_tokens_never_open_the_admin() {
     // The server token and a client token look alike to this site: neither is a session.
     for token in ["mgt_the-server-token", "abt_a-client-token", PASSWORD] {
         assert_eq!(t.admin_get("/api/admin/v1/session", None, Some(token)).await, 401);
-        assert_eq!(t.admin_get("/api/admin/v1/session", Some("__Secure-askbar_admin=bogus"), Some(token)).await, 401);
+        assert_eq!(t.admin_get("/api/admin/v1/session", Some("__Secure-tetera_admin=bogus"), Some(token)).await, 401);
     }
 }
 
@@ -200,7 +200,7 @@ async fn state_changing_requests_need_the_admin_header() {
     let post = |path: &str, header: bool, cookie: Option<&str>| {
         let mut r = t.http.post(format!("http://{}{path}", t.admin)).json(&serde_json::json!({ "password": PASSWORD }));
         if header {
-            r = r.header("x-askbar-admin", "1");
+            r = r.header("x-tetera-admin", "1");
         }
         if let Some(c) = cookie {
             r = r.header("cookie", c);
@@ -219,7 +219,7 @@ async fn logout_ends_the_session() {
     let r = t
         .http
         .delete(format!("http://{}/api/admin/v1/session", t.admin))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .header("cookie", &cookie)
         .send()
         .await
@@ -275,11 +275,11 @@ async fn every_response_carries_the_locked_down_headers() {
 #[tokio::test]
 async fn every_admin_refusal_is_a_problem_with_a_code_a_sentence_and_no_bearer_challenge() {
     let t = start(PASSWORD).await;
-    async fn expect(r: reqwest::Response, status: u16, code: &str) -> askbar_proto::Problem {
+    async fn expect(r: reqwest::Response, status: u16, code: &str) -> tetera_proto::Problem {
         assert_eq!(r.status().as_u16(), status, "{code}");
         assert_eq!(r.headers()["content-type"], "application/problem+json", "{code}");
         assert!(!r.headers().contains_key("www-authenticate"), "{code}: the admin signs in with a cookie");
-        let p: askbar_proto::Problem = r.json().await.unwrap();
+        let p: tetera_proto::Problem = r.json().await.unwrap();
         assert_eq!((p.error.as_str(), p.status), (code, status));
         assert!(!p.detail.is_empty(), "{code}: a sentence for a person");
         p
@@ -291,11 +291,11 @@ async fn every_admin_refusal_is_a_problem_with_a_code_a_sentence_and_no_bearer_c
         .await;
     // Unknown path, wrong method, a body that is not JSON.
     expect(t.http.get(url("/admin/nope")).send().await.unwrap(), 404, "not_found").await;
-    expect(t.http.patch(url("/api/admin/v1/session")).header("x-askbar-admin", "1").send().await.unwrap(), 405, "method_not_allowed").await;
+    expect(t.http.patch(url("/api/admin/v1/session")).header("x-tetera-admin", "1").send().await.unwrap(), 405, "method_not_allowed").await;
     let bad = t
         .http
         .post(url("/api/admin/v1/session"))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .header("content-type", "application/json")
         .body("nope")
         .send()
@@ -319,23 +319,23 @@ async fn every_admin_refusal_is_a_problem_with_a_code_a_sentence_and_no_bearer_c
 async fn signing_in_before_a_password_exists_says_setup_is_required() {
     let db = AdminDb::open_in_memory().unwrap();
     let state = AdminState::new(db);
-    let admin = spawn(askbar_admin::router(state)).await;
+    let admin = spawn(tetera_admin::router(state)).await;
     let r = reqwest::Client::new()
         .post(format!("http://{admin}/api/admin/v1/session"))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .json(&serde_json::json!({ "password": "whatever it is" }))
         .send()
         .await
         .unwrap();
     assert_eq!(r.status(), 503);
-    assert_eq!(r.json::<askbar_proto::Problem>().await.unwrap().error, "setup_required");
+    assert_eq!(r.json::<tetera_proto::Problem>().await.unwrap().error, "setup_required");
 }
 
 // ------------------------------------------------------------------ the admin API key
 
 async fn make_key(t: &T) -> (String, String) {
     let db = t.state.db.lock().await;
-    let (row, key) = askbar_admin::api_key::create(db.conn(), "ci", askbar_admin::auth::now()).unwrap();
+    let (row, key) = tetera_admin::api_key::create(db.conn(), "ci", tetera_admin::auth::now()).unwrap();
     (row.id, key)
 }
 
@@ -346,7 +346,7 @@ async fn a_key_opens_the_api_without_a_cookie_or_the_browser_header() {
     let url = |p: &str| format!("http://{}{p}", t.admin);
     // A read.
     assert_eq!(t.http.get(url("/api/admin/v1/providers")).bearer_auth(&key).send().await.unwrap().status(), 200);
-    // A change, with no X-Askbar-Admin header: it gets past the checks and fails on its own body (400), not on auth (401/403).
+    // A change, with no X-Tetera-Admin header: it gets past the checks and fails on its own body (400), not on auth (401/403).
     let r = t.http.put(url("/api/admin/v1/network")).bearer_auth(&key).json(&serde_json::json!({})).send().await.unwrap();
     assert_eq!(r.status(), 400, "past auth and the browser header");
     // The key's use is noted.
@@ -364,15 +364,15 @@ async fn a_key_cannot_open_a_session_change_the_password_or_stand_in_for_one() {
         (reqwest::Method::DELETE, "/api/admin/v1/session"),
         (reqwest::Method::PUT, "/api/admin/v1/password"),
     ] {
-        let r = t.http.request(method.clone(), url(path)).bearer_auth(&key).header("x-askbar-admin", "1").send().await.unwrap();
+        let r = t.http.request(method.clone(), url(path)).bearer_auth(&key).header("x-tetera-admin", "1").send().await.unwrap();
         assert_eq!(r.status(), 401, "{method} {path} needs the person's own session");
-        assert_eq!(r.json::<askbar_proto::Problem>().await.unwrap().error, "unauthorized");
+        assert_eq!(r.json::<tetera_proto::Problem>().await.unwrap().error, "unauthorized");
     }
     // And the key is not a way to sign in.
     let r = t
         .http
         .post(url("/api/admin/v1/session"))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .bearer_auth(&key)
         .json(&serde_json::json!({ "password": "wrong password here" }))
         .send()
@@ -397,16 +397,16 @@ async fn a_wrong_or_revoked_key_is_401_and_is_not_rescued_by_a_cookie() {
         }
         r.send()
     };
-    assert_eq!(get(Some("askbar-admin-not-a-key"), None).await.unwrap().status(), 401);
+    assert_eq!(get(Some("tetera-admin-not-a-key"), None).await.unwrap().status(), 401);
     assert_eq!(get(Some("abt_a-client-token"), None).await.unwrap().status(), 401);
     assert_eq!(
-        get(Some("askbar-admin-not-a-key"), Some(&cookie)).await.unwrap().status(),
+        get(Some("tetera-admin-not-a-key"), Some(&cookie)).await.unwrap().status(),
         401,
         "a valid cookie does not rescue a wrong key"
     );
     assert_eq!(get(None, Some(&cookie)).await.unwrap().status(), 200, "the cookie alone still works");
     assert_eq!(get(Some(&key), None).await.unwrap().status(), 200);
-    askbar_admin::api_key::revoke(t.state.db.lock().await.conn(), &id, askbar_admin::auth::now()).unwrap();
+    tetera_admin::api_key::revoke(t.state.db.lock().await.conn(), &id, tetera_admin::auth::now()).unwrap();
     assert_eq!(get(Some(&key), None).await.unwrap().status(), 401, "revoked");
 }
 
@@ -415,13 +415,13 @@ async fn wrong_keys_count_toward_the_same_lockout_as_wrong_passwords() {
     let t = start(PASSWORD).await;
     let (_, key) = make_key(&t).await;
     let get = |k: &str| t.http.get(format!("http://{}/api/admin/v1/providers", t.admin)).bearer_auth(k).send();
-    for _ in 0..askbar_admin::auth::MAX_FAILURES {
-        assert_eq!(get("askbar-admin-wrong").await.unwrap().status(), 401);
+    for _ in 0..tetera_admin::auth::MAX_FAILURES {
+        assert_eq!(get("tetera-admin-wrong").await.unwrap().status(), 401);
     }
     let r = get(&key).await.unwrap();
     assert_eq!(r.status(), 429, "locked out, even for the right key");
     assert!(r.headers().contains_key(reqwest::header::RETRY_AFTER));
-    assert_eq!(r.json::<askbar_proto::Problem>().await.unwrap().error, "too_many_attempts");
+    assert_eq!(r.json::<tetera_proto::Problem>().await.unwrap().error, "too_many_attempts");
     // The same lock stops a wrong password, which is the point of one lock.
     assert_eq!(t.login(PASSWORD).await.status(), 429);
 }
@@ -434,7 +434,7 @@ impl T {
             .http
             .request(method, format!("http://{}{path}", self.admin))
             .header("cookie", cookie)
-            .header("x-askbar-admin", "1")
+            .header("x-tetera-admin", "1")
             .json(&body)
             .send()
             .await
@@ -447,7 +447,7 @@ impl T {
 }
 
 fn settings(days: u32) -> serde_json::Value {
-    serde_json::json!({ "system_prompt": "p", "display": askbar_proto::DisplaySettings::default(), "audit_retention_days": days })
+    serde_json::json!({ "system_prompt": "p", "display": tetera_proto::DisplaySettings::default(), "audit_retention_days": days })
 }
 
 #[tokio::test]
@@ -468,7 +468,7 @@ async fn an_old_sign_in_cannot_change_the_password_make_a_key_or_lower_retention
     // Nothing changed: the old password still works, there is no key, and the retention is what it was.
     assert_eq!(t.login(PASSWORD).await.status(), 204);
     let keys: i64 = t.state.db.lock().await.conn().query_row("SELECT COUNT(*) FROM admin_api_keys", [], |r| r.get(0)).unwrap();
-    assert_eq!((keys, askbar_admin::admin_api::audit_retention_days(t.state.db.lock().await.conn())), (0, 30));
+    assert_eq!((keys, tetera_admin::admin_api::audit_retention_days(t.state.db.lock().await.conn())), (0, 30));
 }
 
 #[tokio::test]
@@ -494,7 +494,7 @@ async fn an_api_key_cannot_lower_retention_even_beside_a_fresh_cookie() {
     let put = |days: u32, cookie: Option<&str>| {
         let mut r = t.http.put(format!("http://{}/api/admin/v1/settings", t.admin)).bearer_auth(&key).json(&settings(days));
         if let Some(c) = cookie {
-            r = r.header("cookie", c).header("x-askbar-admin", "1");
+            r = r.header("cookie", c).header("x-tetera-admin", "1");
         }
         async move { r.send().await.unwrap().status().as_u16() }
     };

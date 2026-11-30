@@ -7,18 +7,18 @@ use crate::permissions;
 use crate::pii;
 use crate::registry::ToolCall;
 use crate::Gateway;
-use askbar_proto::approval::{Approval, Provenance, ToolAction};
-use askbar_proto::audit::{SpanFinish, SpanKind, SpanStart};
-use askbar_proto::http::ApiError;
-use askbar_proto::ErrorCode;
-use askbar_service::approval::{verify, ApprovalError};
-use askbar_service::audit_client::now_parts;
-use askbar_service::ids::new_id;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::Json;
 use serde::Deserialize;
 use std::sync::Arc;
+use tetera_proto::approval::{Approval, Provenance, ToolAction};
+use tetera_proto::audit::{SpanFinish, SpanKind, SpanStart};
+use tetera_proto::http::ApiError;
+use tetera_proto::ErrorCode;
+use tetera_service::approval::{verify, ApprovalError};
+use tetera_service::audit_client::now_parts;
+use tetera_service::ids::new_id;
 
 /// The action's fields but the tool (that is the path), and the approval for it.
 #[derive(Deserialize)]

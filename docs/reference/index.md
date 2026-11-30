@@ -12,7 +12,7 @@ This is the reference for the admin site: one page for each page of the admin (H
 
 ## Overview
 
-- [Home](home.md): how Askbar is doing and what needs you.
+- [Home](home.md): how Tetera is doing and what needs you.
 - [Alerts](alerts.md): everything that needs your attention, by severity.
 
 ## Admin settings
@@ -45,7 +45,7 @@ This is the reference for the admin site: one page for each page of the admin (H
 
 ## Where the rest is
 
-- [The guide](../guide.md) covers installing, running and backing up Askbar.
+- [The guide](../guide.md) covers installing, running and backing up Tetera.
 - [Architecture](../architecture.md) covers how the parts fit, with the [glossary](../architecture.md#glossary) of names.
 - [Decisions](../adr/README.md) (ADRs) record why things are the way they are.
 

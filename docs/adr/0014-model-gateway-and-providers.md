@@ -6,7 +6,7 @@ Plan decisions: 4, 20
 
 ## Context
 
-The server shouldn't hold provider keys, and Askbar should work with most cloud and self-hosted models.
+The server shouldn't hold provider keys, and Tetera should work with most cloud and self-hosted models.
 
 ## Decision
 

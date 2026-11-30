@@ -12,7 +12,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "askbar-deny-fixture"
+name = "tetera-deny-fixture"
 version = "0.0.0"
 dependencies = [
  "regex",

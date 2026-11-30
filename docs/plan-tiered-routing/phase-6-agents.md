@@ -4,14 +4,14 @@ Previous: [Phase 5B](phase-5b-research-judge.md) · Next: [Phase 8](phase-8-admi
 
 Part of [the tiered routing plan](../plan-tiered-routing.md). Its How to run, Owner gates and Assumptions sections apply to every step here.
 
-Agents use MCP tools only; there is no executor and no G10 (the executor is Phase 9). Needs Phase 5A, Phase 5B and G0. It reuses Phase 5B's task tables (P5.9), tool-call limit and cost cap (P5.10), `/decide` (P5.6, P5.8) and role table (P5.14); do not rebuild them. Every tool call goes `server` to `/decide` (use `judge`) to a signed approval to the MCP gateway front; tool output is untrusted data and never reaches the judge. New behaviour values (maximum steps per plan, the fixer round limit) go in `constants.rs` with bounds in `askbar-proto`.
+Agents use MCP tools only; there is no executor and no G10 (the executor is Phase 9). Needs Phase 5A, Phase 5B and G0. It reuses Phase 5B's task tables (P5.9), tool-call limit and cost cap (P5.10), `/decide` (P5.6, P5.8) and role table (P5.14); do not rebuild them. Every tool call goes `server` to `/decide` (use `judge`) to a signed approval to the MCP gateway front; tool output is untrusted data and never reaches the judge. New behaviour values (maximum steps per plan, the fixer round limit) go in `constants.rs` with bounds in `tetera-proto`.
 
 - [ ] **P6.1** `feat(proto): add plan and step types` · haiku · after P5.2
-  Files: `crates/askbar-proto/src/task.rs`, tests.
+  Files: `crates/tetera-proto/src/task.rs`, tests.
   Do: `Plan {steps}`, `PlanStep {id, instructions, inputs, tool: Option<String>, check}` with at most one allowed MCP tool or none, and `Check` as `schema {json_schema}`, `decider` or `planner`; the planner's output JSON schema; additive, `#[serde(default)]`.
   Accept: round-trip tests; a step with two tools does not parse; old task payloads still parse.
 - [ ] **P6.2** `feat(admin): add agent values to constants.rs and push them to the server` · sonnet · after P6.1, P5.15, G0
-  Files: `crates/askbar-proto/src/task.rs`, `services/admin/src/{constants,server_link}.rs`, `services/server/src/snapshot.rs`, tests.
+  Files: `crates/tetera-proto/src/task.rs`, `services/admin/src/{constants,server_link}.rs`, `services/server/src/snapshot.rs`, tests.
   Do: `MIN_`/`MAX_`/`DEFAULT_` for the maximum steps per plan, the fixer round limit (1: a second fixer round ends the task), the largest tool output kept in a worker's context; the tool-call and cost-cap values from P5.10 are reused. Pushed in the server snapshot, additive and defaulted, rejected outside the bounds.
   Accept: a changed value changes the snapshot version; an out-of-bounds value is rejected and the old one stays; an old snapshot parses.
 - [ ] **P6.3** `feat(server): read the user's permitted MCP tools through the front` · sonnet · after P5A.11, P5A.17, P6.1

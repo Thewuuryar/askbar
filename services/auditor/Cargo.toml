@@ -1,5 +1,5 @@
 [package]
-name = "askbar-auditor"
+name = "tetera-auditor"
 license = "AGPL-3.0-or-later"
 publish = false
 version = "1.0.0"
@@ -7,10 +7,10 @@ edition = "2021"
 description = "The audit store as its own container: /api/audit/v1 (ADR 0051)"
 
 [dependencies]
-askbar-audit = { path = "../../crates/askbar-audit" }
-askbar-proto = { path = "../../crates/askbar-proto", features = ["axum"] }
+tetera-audit = { path = "../../crates/tetera-audit" }
+tetera-proto = { path = "../../crates/tetera-proto", features = ["axum"] }
 # The `backup` feature: the age encryption the export is made with (ADR 0013).
-askbar-service = { path = "../../crates/askbar-service", features = ["backup"] }
+tetera-service = { path = "../../crates/tetera-service", features = ["backup"] }
 axum = "0.8"
 base64 = "0.22"
 # The restore reads an upload as a stream (already in the lock file).

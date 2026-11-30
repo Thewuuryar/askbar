@@ -12,9 +12,9 @@ Each stage lands before the first track 1 stage that edits the same code:
 
 | Stage | Before | Why |
 | --- | --- | --- |
-| R1 | W1 (AV2.1–AV2.3) | AV2.1 adds a span kind and a migration in `crates/askbar-audit/src/lib.rs`, and AV2.2 and W5.3 edit `generation.rs` |
+| R1 | W1 (AV2.1–AV2.3) | AV2.1 adds a span kind and a migration in `crates/tetera-audit/src/lib.rs`, and AV2.2 and W5.3 edit `generation.rs` |
 | R2 | W2 (P4.2) | P4.2 is the first new container, and four later steps edit `scripts/check-isolation.sh` |
-| R3 | W3 (P5A.6) | `services/mcp-gateway` is "built on `askbar-service`" and would be the fourth copy of the boot code |
+| R3 | W3 (P5A.6) | `services/mcp-gateway` is "built on `tetera-service`" and would be the fourth copy of the boot code |
 | R4 | W4.2 | W4.2 and W5.1 edit the admin links, and P4.1c (the proxy link, in the shared link tables) and P5A.18/19 add new ones. Run R4 before W2 if P4.1c lands first |
 | R5 | W5 | W5.3, W5.4 and W5.5 add server tests, the client toggle and e2e fixtures |
 | RL | Track 3 C1.1 and C2.2 | Both edit code that is duplicated today |
@@ -26,7 +26,7 @@ Each stage lands before the first track 1 stage that edits the same code:
   - API responses, audit records and the chain hash stay identical.
   - `check-isolation.sh` reports the same checks.
 - **Moved code keeps its error handling and validation.**
-- **One concern per commit**, with the exact subject below. Scope names follow `AGENTS.md`. `askbar-audit` and `askbar-service` use the scope of the service the step is about.
+- **One concern per commit**, with the exact subject below. Scope names follow `AGENTS.md`. `tetera-audit` and `tetera-service` use the scope of the service the step is about.
 - **Isolation checks.** If a step changes `check-isolation.sh`, save its `PASS`, `FAIL` and `SKIP` lines before and after (`grep -E '^(PASS|FAIL|SKIP)'`). After the change there must be no `FAIL`. Name every removed or merged check in the commit body.
 - **Small fixes on the way.** The [fold-in list](#fold-in-list) holds small fixes. The orchestrator may add one as its own commit in a stage that already edits that file. Otherwise leave it.
 
@@ -35,7 +35,7 @@ Each stage lands before the first track 1 stage that edits the same code:
 | Gate | Needed before | What |
 | --- | --- | --- |
 | G-R0 | R1.1 | 1.0 released, unless the owner starts track 0 earlier |
-| G-R1 | R3.1 | Approve adding the tokio features `net` and `signal` to `askbar-service`. They are features of an existing dependency, so no new crate. |
+| G-R1 | R3.1 | Approve adding the tokio features `net` and `signal` to `tetera-service`. They are features of an existing dependency, so no new crate. |
 | G-R2 | R3.6 | Decide on [plan-single-image.md](plan-single-image.md). If it is accepted, skip R3.6, because its Phase 1.2 replaces the per-service stages. |
 | G-R3 | none | The duplicated Trivy step in `ci.yml` and `images.yml` (one composite action) is the owner's, since agents don't edit `.github/` |
 
@@ -43,8 +43,8 @@ Each stage lands before the first track 1 stage that edits the same code:
 
 Branch `refactor/audit-and-generation`. PR title `refactor(auditor): simplify the audit crate and generation code`.
 
-- [x] **R1.1** `refactor(auditor): remove the unused span recorder from askbar-audit` · sonnet
-  Files: `crates/askbar-audit/{src/lib.rs,Cargo.toml,tests/chain.rs,tests/access_logs.rs}`, `services/model-gateway/tests/api.rs`.
+- [x] **R1.1** `refactor(auditor): remove the unused span recorder from tetera-audit` · sonnet
+  Files: `crates/tetera-audit/{src/lib.rs,Cargo.toml,tests/chain.rs,tests/access_logs.rs}`, `services/model-gateway/tests/api.rs`.
   Do: delete the unused code:
   - `Recorder::start_span`, `finish_span`, `payload`, `dropped`, `noop` and `send`
   - `Event::Start`, `Finish` and `Payload`, and the `dropped` counter
@@ -52,28 +52,28 @@ Branch `refactor/audit-and-generation`. PR title `refactor(auditor): simplify th
   - `Sealed`
   - the in-crate tests for these
 
-  Tests that used the builders build struct literals instead. Drop the `askbar-service` dependency, which only `ids::new_id` used. Keep the writer thread, `append`, batching, `prune`, `restore` and `access_log`.
-  Accept: no caller outside the crate's own tests used the removed items (check with `graphify_callers` or grep); `cargo test -p askbar-audit -p askbar-auditor -p askbar-model-gateway` passes.
+  Tests that used the builders build struct literals instead. Drop the `tetera-service` dependency, which only `ids::new_id` used. Keep the writer thread, `append`, batching, `prune`, `restore` and `access_log`.
+  Accept: no caller outside the crate's own tests used the removed items (check with `graphify_callers` or grep); `cargo test -p tetera-audit -p tetera-auditor -p tetera-model-gateway` passes.
 - [x] **R1.2** `test(auditor): pin the audit chain hash` · haiku
-  Files: `crates/askbar-audit/tests/chain.rs`.
+  Files: `crates/tetera-audit/tests/chain.rs`.
   Do: build a fixed set of records with fixed ids and times, and assert their entry hashes equal hex literals taken from the current code.
   Accept: the test passes on the current code. It guards AV2.1's "old records verify unchanged".
 - [x] **R1.3** `refactor(auditor): drop the cost hook from audit stats` · sonnet
-  Files: `crates/askbar-audit/src/lib.rs` (`stats`, `CostFn`, `CostSum`), `services/auditor/src/lib.rs` (the `stats` handler), `services/admin/src/audit_read.rs` (read only).
+  Files: `crates/tetera-audit/src/lib.rs` (`stats`, `CostFn`, `CostSum`), `services/auditor/src/lib.rs` (the `stats` handler), `services/admin/src/audit_read.rs` (read only).
   Do: remove the cost argument and `CostSum`. The auditor always passes `|_,_,_,_| None`, and the admin sets `cost` and `cost_unknown_requests` itself (`audit_read.rs:17-47`). First add a test that pins the admin's stats JSON for a fixed store, in this same commit.
   Accept: the admin's stats JSON is unchanged; `docs/openapi/audit.v1.yaml` still matches the auditor's response.
 - [x] **R1.4** `refactor(auditor): group audit stats in SQL` · sonnet · after R1.3
-  Files: `crates/askbar-audit/src/lib.rs` (`stats`, `utc_day`).
+  Files: `crates/tetera-audit/src/lib.rs` (`stats`, `utc_day`).
   Do: replace the three per-group accumulators (by provider, by day, by day and provider) with `GROUP BY` queries. Replace `utc_day` with `strftime('%Y-%m-%d', started_at, 'unixepoch')`.
   Accept: R1.3's test and the existing stats tests pass unchanged.
-- [x] **R1.5** `refactor(auditor): move askbar-audit unit tests to their own file` · haiku
-  Files: `crates/askbar-audit/src/lib.rs`, new `crates/askbar-audit/src/tests.rs`.
+- [x] **R1.5** `refactor(auditor): move tetera-audit unit tests to their own file` · haiku
+  Files: `crates/tetera-audit/src/lib.rs`, new `crates/tetera-audit/src/tests.rs`.
   Do: move the `mod tests` block as it is to `src/tests.rs` and declare it with `#[cfg(test)] mod tests;`.
   Accept: the same test count passes.
 - [x] **R1.6** `refactor(server): one sqlite open and migrate helper` · sonnet
   Files: `services/server/src/{db,space}.rs`.
   Do: one `open_migrated(conn, migrations, app_id, upto)` replaces the copied `open`, `open_in_memory`, `init` (the pragmas) and `migrate` (the `user_version` and `application_id` checks and the migration loop). `upto` keeps the test hook `Db::migrate(upto)` needs. Use `auth::now` for the copied `now()`.
-  Leave the admin and `askbar-audit` copies alone: sharing them would need `rusqlite` in `askbar-service`.
+  Leave the admin and `tetera-audit` copies alone: sharing them would need `rusqlite` in `tetera-service`.
   Accept: the migration tests pass; no migration SQL changes.
 - [x] **R1.7** `refactor(server): one function interrupts a generation` · sonnet
   Files: `services/server/src/generation.rs` (`sweep_on_start`, `shutdown`), `services/server/src/space.rs` (`get_generation`, read only).
@@ -90,14 +90,14 @@ Branch `refactor/audit-and-generation`. PR title `refactor(auditor): simplify th
   - Delete `Gateway::forget_catalog`.
   - Put `Live::delta_count` and `Generations::len`/`is_empty` behind `#[cfg(test)]`.
 
-  Accept: no callers remain (grep); `cargo test -p askbar-server` passes.
+  Accept: no callers remain (grep); `cargo test -p tetera-server` passes.
 - [x] **R1.10** `refactor(model-gateway): remove stream_chat` · haiku
   Files: `services/model-gateway/src/llm.rs`, `services/model-gateway/tests/streaming.rs`, `docs/plan-canaries.md` (C1.2: `sent_chars` is in `stream_chat_report`).
   Do: the two test calls use `stream_chat_report(...).map(|r| r.outcome).map_err(|e| e.error)`.
-  Accept: `cargo test -p askbar-model-gateway` passes; `scripts/check-docs.sh` passes.
+  Accept: `cargo test -p tetera-model-gateway` passes; `scripts/check-docs.sh` passes.
 - [x] **R1.11** `refactor(proto): remove unused split_model_id` · haiku
-  Files: `crates/askbar-proto/src/lib.rs` (the function and its test assertions).
-  Accept: no callers remain (grep across `crates`, `services` and `clients`); `cargo test -p askbar-proto` passes.
+  Files: `crates/tetera-proto/src/lib.rs` (the function and its test assertions).
+  Accept: no callers remain (grep across `crates`, `services` and `clients`); `cargo test -p tetera-proto` passes.
 
 ## R2: isolation checks
 
@@ -137,20 +137,20 @@ Branch `refactor/check-isolation`. PR title `refactor(compose): shorten the isol
 
 Branch `refactor/service-boot`. PR title `refactor(model-gateway): share service boot and link code`.
 
-- [x] **R3.1** `refactor(model-gateway): move service boot helpers into askbar-service` · sonnet · gate G-R1
-  Files: `crates/askbar-service/{Cargo.toml,src/lib.rs}`, new `crates/askbar-service/src/boot.rs`, `services/{model-gateway,alerter,auditor}/src/main.rs`.
+- [x] **R3.1** `refactor(model-gateway): move service boot helpers into tetera-service` · sonnet · gate G-R1
+  Files: `crates/tetera-service/{Cargo.toml,src/lib.rs}`, new `crates/tetera-service/src/boot.rs`, `services/{model-gateway,alerter,auditor}/src/main.rs`.
   Do: one copy each of `die`, `listen_addr`, `healthy` (taking the health path) and `stop_signal`, used by all three services. Leave the admin and server alone unless they use the same code without changes.
   Accept: each service starts and stops as before (its tests and `scripts/smoke.sh` pass).
 - [x] **R3.2** `refactor(model-gateway): share link routing with the alerter` · sonnet · after R3.1
-  Files: `crates/askbar-service/src/links.rs`, `services/model-gateway/src/lib.rs`, `services/alerter/src/lib.rs`.
-  Do: move `full`, `links_for`, `token_dir`, `shell` and `routes` into `askbar-service::links`. Use `Links::named()` for single-link tables. `server_links`, `admin_links` and `auditor_links` stay as one-line wrappers.
+  Files: `crates/tetera-service/src/links.rs`, `services/model-gateway/src/lib.rs`, `services/alerter/src/lib.rs`.
+  Do: move `full`, `links_for`, `token_dir`, `shell` and `routes` into `tetera-service::links`. Use `Links::named()` for single-link tables. `server_links`, `admin_links` and `auditor_links` stay as one-line wrappers.
   Accept: the hash file paths and link names are unchanged; the link tests of both services pass.
 - [x] **R3.3** `refactor(proto): one table of link names` · haiku · after R3.2
-  Files: `crates/askbar-proto/src/lib.rs` (or a new `links.rs`), `services/bootstrap/src/links.rs`, `services/{model-gateway,alerter,auditor}/src/lib.rs`.
-  Do: the link names as constants in `askbar-proto`. Bootstrap and the services use them, so P5A.9a adds a new link name in one place.
+  Files: `crates/tetera-proto/src/lib.rs` (or a new `links.rs`), `services/bootstrap/src/links.rs`, `services/{model-gateway,alerter,auditor}/src/lib.rs`.
+  Do: the link names as constants in `tetera-proto`. Bootstrap and the services use them, so P5A.9a adds a new link name in one place.
   Accept: bootstrap's test that every link is a row of the `architecture.md` table still passes.
 - [x] **R3.4** `refactor(auditor): share the append step of the append handlers` · sonnet
-  Files: `services/auditor/src/lib.rs`, `crates/askbar-audit/src/lib.rs` (`is_empty_of_content`).
+  Files: `services/auditor/src/lib.rs`, `crates/tetera-audit/src/lib.rs` (`is_empty_of_content`).
   Do:
   - One `append_created(&a, id, record)` for the six handlers that gate, append and reply `201` (`start_span` to `add_alert_delivery`).
   - One `is_empty_of_content` on a `Connection` replaces the auditor's inline copy. Restore still checks it.
@@ -166,7 +166,7 @@ Branch `refactor/service-boot`. PR title `refactor(model-gateway): share service
 
 ## R4: admin
 
-Branch `refactor/admin-links-and-ui`. PR title `refactor(admin): share link code and settings markup`. UI steps run `cargo test -p askbar-admin` and `npm test`. Keep the exports `tests/e2e/admin.test.js` calls (`window.ui.rowConfirm`, `menu`, `lengthHint`, `confirm`, `window.askbarAudit.*`). Update the macro lists in `services/admin/src/pages.rs` and `docs/reference/admin-ui/components.md` when macros change.
+Branch `refactor/admin-links-and-ui`. PR title `refactor(admin): share link code and settings markup`. UI steps run `cargo test -p tetera-admin` and `npm test`. Keep the exports `tests/e2e/admin.test.js` calls (`window.ui.rowConfirm`, `menu`, `lengthHint`, `confirm`, `window.teteraAudit.*`). Update the macro lists in `services/admin/src/pages.rs` and `docs/reference/admin-ui/components.md` when macros change.
 
 - [x] **R4.1** `refactor(admin): one token reader and env default for the links` · haiku
   Files: `services/admin/src/{server_link,alerter_link,gateway_link,auditor_link,actions,lib}.rs`, plus the other files that repeat the env-default chain (`cpa.rs`, `backup_schedule.rs`, `admin_api.rs`, `caddy.rs`).
@@ -247,8 +247,8 @@ Branch `refactor/tests-and-client`. PR title `refactor(client): share test setup
 Branch `refactor/before-canaries`. PR title `refactor(proto): share message trimming and event decoding`.
 
 - [x] **RL.1** `refactor(proto): share normalize and last_turns` · haiku
-  Files: `crates/askbar-proto/src/lib.rs`, `services/server/src/llm.rs`, `services/model-gateway/src/llm.rs`.
-  Do: move the two functions and one copy of their tests to `askbar-proto`. Both services call it.
+  Files: `crates/tetera-proto/src/lib.rs`, `services/server/src/llm.rs`, `services/model-gateway/src/llm.rs`.
+  Do: move the two functions and one copy of their tests to `tetera-proto`. Both services call it.
 - [x] **RL.2** `refactor(model-gateway): decode stream events in one place` · sonnet
   Files: `services/model-gateway/src/llm.rs` (`run_request`).
   Do: the two `match decode_event(...)` blocks become one helper, so C1.1 sets `finish_reason` once.
@@ -266,4 +266,4 @@ Small fixes, done only by a stage that already edits the file, each as its own c
   - `ui.confirm` versus `dialog_box`, and the key-revoke confirm
   - the hard-coded 1/7/30 range options
 - Desktop: `problem_of` with a `#[serde(default)]` struct; the `String()` wrappers and `node._msg`; fewer `layout()` calls; `<dialog>` for the panels.
-- Optional and not planned: table-drive `chain.rs` (after R1.2's golden test), and fold `askbar-audit` into the auditor.
+- Optional and not planned: table-drive `chain.rs` (after R1.2's golden test), and fold `tetera-audit` into the auditor.

@@ -12,25 +12,25 @@ use crate::link_client::LinkClient;
 use crate::secrets::AdminSecrets;
 use crate::server_link::build_snapshot;
 use crate::AdminState;
-use askbar_proto::gateway::{GatewayConfig, GatewayProvider};
-use askbar_proto::http::ApiError;
-use askbar_proto::ErrorCode;
 use rusqlite::{params, Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
+use tetera_proto::gateway::{GatewayConfig, GatewayProvider};
+use tetera_proto::http::ApiError;
+use tetera_proto::ErrorCode;
 
 /// The link's name, as `bootstrap` names it.
 pub const LINK: &str = "admin-model-gateway";
 /// How often the admin reads the gateway's status (ADR 0028: every 10 to 15 seconds).
 const CHECK_EVERY: Duration = Duration::from_secs(12);
 
-/// The gateway's address: `ASKBAR_GATEWAY_URL`, default `http://gateway-admin-host:8084` (the alias exists on the
+/// The gateway's address: `TETERA_GATEWAY_URL`, default `http://gateway-admin-host:8084` (the alias exists on the
 /// `gateway-admin` network only).
 pub fn gateway_url() -> String {
-    crate::env_or("ASKBAR_GATEWAY_URL", "http://gateway-admin-host:8084")
+    crate::env_or("TETERA_GATEWAY_URL", "http://gateway-admin-host:8084")
 }
 
 /// The token this admin sends the gateway, made by `bootstrap` (ADR 0049).
@@ -165,7 +165,7 @@ pub struct GatewayLink {
 impl GatewayLink {
     pub fn new(base: &str, token: String) -> Arc<GatewayLink> {
         Arc::new(GatewayLink {
-            link: LinkClient::new(base, token, LINK, "model-gateway", askbar_proto::paths::MODEL_GATEWAY_V1, Duration::from_secs(10)),
+            link: LinkClient::new(base, token, LINK, "model-gateway", tetera_proto::paths::MODEL_GATEWAY_V1, Duration::from_secs(10)),
             caps: crate::notify::TaskCapWatch::default(),
         })
     }
@@ -218,7 +218,7 @@ impl GatewayLink {
     /// `GET /status`: the configuration version the gateway runs (none while unconfigured) and its boot ID. `None`
     /// if it did not answer or did not take the token.
     pub async fn status_now(&self) -> Option<(Option<u64>, String)> {
-        let result = self.request(reqwest::Method::GET, askbar_service::routes::STATUS, None).await;
+        let result = self.request(reqwest::Method::GET, tetera_service::routes::STATUS, None).await;
         let ok = match &result {
             Ok((200, body)) => serde_json::from_slice::<serde_json::Value>(body).ok().map(|v| {
                 let boot = v["boot_id"].as_str().unwrap_or_default().to_string();
@@ -243,7 +243,7 @@ impl GatewayLink {
 
     /// Ask the gateway to restart. Returns the boot ID of the process that is about to stop, or why not.
     pub async fn restart(&self) -> Result<String, ApiError> {
-        match self.request(reqwest::Method::POST, askbar_service::routes::RESTART, None).await {
+        match self.request(reqwest::Method::POST, tetera_service::routes::RESTART, None).await {
             Ok((202, body)) => Ok(serde_json::from_slice::<serde_json::Value>(&body)
                 .ok()
                 .and_then(|v| v["boot_id"].as_str().map(String::from))
@@ -252,7 +252,7 @@ impl GatewayLink {
                 ErrorCode::TooManyAttempts,
                 "The gateway started less than 30 seconds ago. Restart it again in a moment.",
             )
-            .retry_after(askbar_service::restart::COOLDOWN.as_secs())),
+            .retry_after(tetera_service::restart::COOLDOWN.as_secs())),
             Ok(_) | Err(()) => Err(ApiError::new(ErrorCode::ServerUnavailable, "The gateway did not take the restart request.")),
         }
     }
@@ -285,13 +285,13 @@ impl GatewayLink {
         // next round tries again, so a record that failed is not a lost configuration.
         let sent = async {
             match state.actions.get() {
-                None => Ok(self.request(reqwest::Method::PUT, askbar_service::routes::CONFIG, Some(&body)).await),
+                None => Ok(self.request(reqwest::Method::PUT, tetera_service::routes::CONFIG, Some(&body)).await),
                 Some(log) => {
                     log.around(
                         "config_push",
                         "model-gateway",
                         serde_json::json!({ "target": "model-gateway", "version": config.version }),
-                        self.request(reqwest::Method::PUT, askbar_service::routes::CONFIG, Some(&body)),
+                        self.request(reqwest::Method::PUT, tetera_service::routes::CONFIG, Some(&body)),
                         |r| serde_json::json!({ "status": r.as_ref().ok().map(|(s, _)| *s) }),
                     )
                     .await

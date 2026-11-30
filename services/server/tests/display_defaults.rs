@@ -1,8 +1,8 @@
 //! Per-user display defaults: they arrive in the snapshot and clients read their own.
 
-use askbar_proto::DisplaySettings;
-use askbar_server::{auth, testing, AppState};
 use std::sync::Arc;
+use tetera_proto::DisplaySettings;
+use tetera_server::{auth, testing, AppState};
 
 struct T {
     api: String,
@@ -14,18 +14,18 @@ struct T {
 }
 
 async fn start() -> T {
-    let db = askbar_server::Db::open_in_memory().unwrap();
+    let db = tetera_server::Db::open_in_memory().unwrap();
     let user_a = db.seed_server().unwrap();
     db.conn().execute("INSERT INTO users (id, name, created_at) VALUES ('B','other',0)", []).unwrap();
     let (ca, cb) = (testing::add_pair_code(&db, &user_a, "a"), testing::add_pair_code(&db, "B", "b"));
-    let state = AppState::new(db, askbar_server::MIN_CLIENT);
+    let state = AppState::new(db, tetera_server::MIN_CLIENT);
     let (token_a, token_b) = {
         let db = state.db.lock().unwrap();
         (auth::redeem_pair_code(&db, &ca).unwrap().unwrap(), auth::redeem_pair_code(&db, &cb).unwrap().unwrap())
     };
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let api = format!("http://{}", l.local_addr().unwrap());
-    let app = askbar_server::client_router(state.clone());
+    let app = tetera_server::client_router(state.clone());
     tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
     T { api, http: reqwest::Client::new(), state, user_a, token_a, token_b }
 }
@@ -36,13 +36,13 @@ impl T {
             .http
             .get(format!("{}/api/client/v1/me/display-defaults", self.api))
             .bearer_auth(token)
-            .header("x-askbar-client-version", "0.6.0")
+            .header("x-tetera-client-version", "0.6.0")
             .send()
             .await
             .unwrap();
         (r.status().as_u16(), r.json().await.unwrap_or_default())
     }
-    fn push(&self, f: impl FnOnce(&mut askbar_proto::Snapshot)) {
+    fn push(&self, f: impl FnOnce(&mut tetera_proto::Snapshot)) {
         testing::update_snapshot(&self.state.db.lock().unwrap(), f);
     }
 }

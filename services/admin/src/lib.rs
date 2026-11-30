@@ -1,4 +1,4 @@
-//! The Askbar admin service. Unix only: it listens on a unix socket, and on other platforms this crate is empty.
+//! The Tetera admin service. Unix only: it listens on a unix socket, and on other platforms this crate is empty.
 //! It owns `admin.db` and the admin site, and talks to the server
 //! only through the server's server API. It listens on a unix socket, never on a TCP port.
 #![cfg(unix)]
@@ -84,7 +84,7 @@ pub struct AdminState {
     /// How the last attempt to configure Caddy went.
     pub proxy: std::sync::Mutex<caddy::ProxyStatus>,
     /// What `POST /api/admin/v1/services/admin/restart` does; set once by `main` (tests set their own).
-    pub restarter: std::sync::OnceLock<askbar_service::restart::Restarter>,
+    pub restarter: std::sync::OnceLock<tetera_service::restart::Restarter>,
     /// The link to `model-gateway` (ADR 0054); set once by `main`. Tests that have none leave it unset.
     pub gateway: std::sync::OnceLock<Arc<gateway_link::GatewayLink>>,
     /// The link to the alerter (ADR 0055); set once by `main`. Tests that have none leave it unset.
@@ -197,14 +197,14 @@ pub fn read_link_token(token_dir: &Path, link: &str) -> std::io::Result<String> 
     }
 }
 
-/// Where the admin socket is: `ASKBAR_ADMIN_SOCKET`, default `/run/admin/admin.sock`.
+/// Where the admin socket is: `TETERA_ADMIN_SOCKET`, default `/run/admin/admin.sock`.
 pub fn socket_path() -> PathBuf {
-    PathBuf::from(env_or("ASKBAR_ADMIN_SOCKET", "/run/admin/admin.sock"))
+    PathBuf::from(env_or("TETERA_ADMIN_SOCKET", "/run/admin/admin.sock"))
 }
 
-/// Where `admin.db` is: `ASKBAR_ADMIN_DATA_DIR/admin.db`, default `/admin-data`.
+/// Where `admin.db` is: `TETERA_ADMIN_DATA_DIR/admin.db`, default `/admin-data`.
 pub fn db_path() -> PathBuf {
-    PathBuf::from(env_or("ASKBAR_ADMIN_DATA_DIR", "/admin-data")).join("admin.db")
+    PathBuf::from(env_or("TETERA_ADMIN_DATA_DIR", "/admin-data")).join("admin.db")
 }
 
 const JS: &str = "text/javascript; charset=utf-8";
@@ -213,8 +213,8 @@ const CSS: &str = "text/css; charset=utf-8";
 
 /// All of the admin's routes, with the list of what was registered (see `routes`).
 pub fn routes(state: &Arc<AdminState>) -> Routes {
-    // Every API route is under `/api/admin/v1` (askbar_proto::paths::ADMIN_V1).
-    let v1 = |rest: &str| askbar_proto::paths::join(askbar_proto::paths::ADMIN_V1, rest);
+    // Every API route is under `/api/admin/v1` (tetera_proto::paths::ADMIN_V1).
+    let v1 = |rest: &str| tetera_proto::paths::join(tetera_proto::paths::ADMIN_V1, rest);
     // What a script with an admin API key may also call.
     let api = Routes::new()
         .get(&v1("/status"), admin_api::status)
@@ -359,8 +359,8 @@ fn moved_to(to: &str, query: Option<String>) -> Redirect {
 pub fn router(state: Arc<AdminState>) -> Router {
     let (router, _) = routes(&state).into_parts();
     router
-        .fallback(askbar_proto::http::not_found)
-        .method_not_allowed_fallback(askbar_proto::http::method_not_allowed)
+        .fallback(tetera_proto::http::not_found)
+        .method_not_allowed_fallback(tetera_proto::http::method_not_allowed)
         .layer(middleware::from_fn(web::security_headers))
         .with_state(state)
 }
@@ -383,7 +383,7 @@ pub async fn serve_unix(path: &std::path::Path, app: Router) -> std::io::Result<
     axum::serve(listener, app).await
 }
 
-/// `askbar-admin healthcheck`: ask the admin socket for `/api/admin/v1/health`. True on a 200.
+/// `tetera-admin healthcheck`: ask the admin socket for `/api/admin/v1/health`. True on a 200.
 pub fn healthcheck(path: &std::path::Path) -> bool {
     use std::io::{Read, Write};
     let attempt = || -> std::io::Result<bool> {

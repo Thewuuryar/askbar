@@ -12,7 +12,7 @@ pub struct Settings {
     pub model: String,
     /// The privacy notice and the AI warning the server told this app to show (ADR 0012). `None` when the server could not be
     /// asked (offline, or an older server without it): the window then keeps what it last showed.
-    pub policy: Option<askbar_proto::Policy>,
+    pub policy: Option<tetera_proto::Policy>,
     /// The user holds the web search permission, so the window offers its toggle. `false` when the server could not be asked.
     pub web_search: bool,
     /// The user may research, so the window offers its toggle. `false` when the server could not be asked.
@@ -57,7 +57,7 @@ pub enum StreamEvent {
     /// Quick search: the queries used and the pages cited, once before the first delta.
     Search {
         queries: Vec<String>,
-        sources: Vec<askbar_proto::SearchSource>,
+        sources: Vec<tetera_proto::SearchSource>,
     },
     /// Research: where the report is. Shown as a status line until the first text arrives.
     Progress {
@@ -99,8 +99,8 @@ pub struct PendingReply {
     pub prompt: String,
 }
 
-impl From<askbar_proto::PendingGeneration> for PendingReply {
-    fn from(g: askbar_proto::PendingGeneration) -> PendingReply {
+impl From<tetera_proto::PendingGeneration> for PendingReply {
+    fn from(g: tetera_proto::PendingGeneration) -> PendingReply {
         PendingReply { generation_id: g.generation_id, status: g.status, text: g.text, prompt: g.prompt }
     }
 }

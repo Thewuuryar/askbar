@@ -18,24 +18,24 @@ Detection is a filter, not a guarantee. On hard real-world text the best small m
 
 | Area | Decision |
 | --- | --- |
-| Where | The detector is `crates/askbar-service/src/pii.rs` (feature `pii`, shared with the MCP gateway front since [PII-P2.6](#phase-2-pseudonymize-and-restore)); placeholders and the reply filter are `services/model-gateway/src/pii.rs`. No new crate |
+| Where | The detector is `crates/tetera-service/src/pii.rs` (feature `pii`, shared with the MCP gateway front since [PII-P2.6](#phase-2-pseudonymize-and-restore)); placeholders and the reply filter are `services/model-gateway/src/pii.rs`. No new crate |
 | Injection point | In `run_attempts` (`services/model-gateway/src/lib.rs`), once before the retry loop, on `messages` and `req.system`. Retries reuse the result |
 | Order | Detection runs before `gates()`, so a blocked type can be refused |
 | Placeholder | `⟦TYPE_n⟧`, numbered per request by first occurrence of each normalised value within a type: `⟦PERSON_1⟧`, `⟦PERSON_2⟧`, `⟦EMAIL_1⟧` |
-| Stability | `ChatRequest` carries the whole history on every call (`crates/askbar-proto/src/gateway.rs`), so numbering is the same on each turn while the history is unchanged. `conversation_id` is optional, so nothing is keyed on it. No secret, no cache |
+| Stability | `ChatRequest` carries the whole history on every call (`crates/tetera-proto/src/gateway.rs`), so numbering is the same on each turn while the history is unchanged. `conversation_id` is optional, so nothing is keyed on it. No secret, no cache |
 | Reverse map | Built for each request from what that request contained. Nothing is stored |
 | Restore | A plain filter struct in the delta closure of `run_attempts`: `delta_tx.send(filter.push(d))`, and `finish()` after `stream_chat_report` returns. It holds back text from `⟦` until `⟧` or 24 characters, then substitutes or passes it through. It also accepts the placeholder without brackets. On cancel or error it flushes the held-back text and never drops it. [Canaries](plan-canaries.md) extend the struct later |
 | Actions | `pseudonymize` (restored in the reply), `block` (turn refused at a gate), `allow` |
 | Default actions | `block`: secrets, private keys, card numbers. `pseudonymize`: email, phone, IBAN, national ID. `allow`: everything else |
 | Mode | `detect_only` (default: count, change nothing) or `enforce` |
 | Code blocks | Inside fenced code, secrets only. Hard-coded: identifiers, hashes and UUIDs are the main false positives |
-| Block | Needs a new `ErrorCode` in `askbar-proto`, an entry in `docs/openapi/model-gateway.v1.yaml`, and a refusal in `gates()`. The refusal names the type only |
+| Block | Needs a new `ErrorCode` in `tetera-proto`, an entry in `docs/openapi/model-gateway.v1.yaml`, and a refusal in `gates()`. The refusal names the type only |
 | Audit | The server still seals the request as typed. [Audit viewer](plan-audit-viewer.md) AV2.3 (track 1) seals `provider_request`, what the provider actually received, on the attempt span. This plan adds a `redact` step span (kind `step`, written by model-gateway under the attempt) with unsealed `attrs.pii`: counts by type and action, and the `restored` count. Never values |
 | Terms lists | Always-redact and never-redact terms are themselves personal data: stored in `admin.db`, never in alerts or audit attributes |
 
 ## Config
 
-Added to `GatewayConfig` in `crates/askbar-proto/src/gateway.rs` as `#[serde(default)]`, pushed through `PUT /config`.
+Added to `GatewayConfig` in `crates/tetera-proto/src/gateway.rs` as `#[serde(default)]`, pushed through `PUT /config`.
 
 ```rust
 pub struct PiiConfig {
@@ -83,7 +83,7 @@ The admin keeps it as one JSON settings row in `admin.db` and adds it in `build_
 ### Phase 1: detect only
 
 - [x] **PII-P1.1** `feat(proto): add PII settings` · haiku
-  Files: `crates/askbar-proto/src/gateway.rs`. Accept: defaults as above; old config parses.
+  Files: `crates/tetera-proto/src/gateway.rs`. Accept: defaults as above; old config parses.
 - [x] **PII-P1.2** `feat(model-gateway): detect PII and record counts` · sonnet · after PII-P1.1, owner approval of the `regex` dependency
   Files: `services/model-gateway/src/{lib,pii}.rs`, `services/model-gateway/Cargo.toml`, tests.
   Do: `detect(text, &PiiConfig) -> Vec<Span>` with types and byte ranges; validators for Luhn and IBAN; secret rules; secrets-only inside fenced code; allow and deny terms; merge overlaps, preferring validated spans. In `run_attempts`, run it once before the retry loop on `messages` and `req.system`; open a `redact` step with `attrs.pii = {counts, actions, mode}`; send nothing different to the provider.
@@ -100,7 +100,7 @@ The admin keeps it as one JSON settings row in `admin.db` and adds it in `build_
   Do: a plain filter struct (`push(&str) -> String`, `finish() -> String`), no trait or chain. Call `delta_tx.send(filter.push(d))` in the delta closure and `finish()` after `stream_chat_report` returns. On cancel or error, flush held-back text; never drop it. Restore from the per-request reverse map.
   Accept: property tests split placeholders at every byte; unknown placeholders pass through unchanged; a cancelled stream loses no text.
 - [x] **PII-P2.3** `feat(model-gateway): refuse a turn with blocked PII` · haiku · after PII-P2.1
-  Files: `crates/askbar-proto`, `docs/openapi/model-gateway.v1.yaml`, `services/model-gateway/src/lib.rs`.
+  Files: `crates/tetera-proto`, `docs/openapi/model-gateway.v1.yaml`, `services/model-gateway/src/lib.rs`.
   Do: a new `ErrorCode`, its entry in the OpenAPI file, and a refusal in `gates()`. Detection runs before `gates()`. The server returns it as `application/problem+json` ([ADR 0023](adr/0023-api-error-format.md)). The refusal attrs carry the type only.
   Accept: a pasted `sk-ant-` key is refused, and the refusal carries no part of it.
 - [x] **PII-P2.4** `feat(model-gateway): record the redact step` · haiku · after PII-P2.1, PII-P2.2, audit viewer AV2.3

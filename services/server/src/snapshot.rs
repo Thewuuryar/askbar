@@ -5,8 +5,8 @@
 //! module); everything else gets `current`, which only reads.
 
 use crate::Db;
-use askbar_proto::{DisplaySettings, Snapshot};
 use rusqlite::{params, OptionalExtension};
+use tetera_proto::{DisplaySettings, Snapshot};
 
 /// Audit records are never kept for less than this many days.
 pub const MIN_AUDIT_RETENTION_DAYS: u32 = 7;
@@ -32,7 +32,7 @@ fn check_display(d: &DisplaySettings, whose: &str) -> Result<(), String> {
 
 /// The public key must be 32 bytes in hex, and its id must be the one derived from it, so a
 /// payload's `key_id` can always be trusted to name the key that sealed it.
-fn check_audit_key(k: &askbar_proto::AuditKey) -> Result<(), String> {
+fn check_audit_key(k: &tetera_proto::AuditKey) -> Result<(), String> {
     use sha2::{Digest, Sha256};
     let bytes = parse_hex(&k.public_key).filter(|b| b.len() == 32).ok_or("audit_public_key.public_key must be 32 bytes in hex")?;
     let id: String = Sha256::digest(&bytes)[..8].iter().map(|b| format!("{b:02x}")).collect();
@@ -86,7 +86,7 @@ pub fn validate(s: &Snapshot) -> Result<(), String> {
                 return Err(format!("provider {}: {label} must be zero or more", p.id));
             }
         }
-        if p.context_tokens.is_some_and(|n| !(askbar_proto::MIN_CONTEXT_TOKENS..=askbar_proto::MAX_CONTEXT_TOKENS).contains(&n)) {
+        if p.context_tokens.is_some_and(|n| !(tetera_proto::MIN_CONTEXT_TOKENS..=tetera_proto::MAX_CONTEXT_TOKENS).contains(&n)) {
             return Err(format!("provider {}: context_tokens is out of range", p.id));
         }
     }
@@ -192,10 +192,10 @@ mod tests {
         s.providers[0].price_in = Some(0.0);
         s.providers[0].price_out = Some(15.5);
         s.providers[0].price_cached_in = Some(0.3);
-        s.providers[0].billing = askbar_proto::Billing::Subscription;
+        s.providers[0].billing = tetera_proto::Billing::Subscription;
         assert_eq!(validate(&s), Ok(()), "zero is a price (free)");
         for set in [
-            (|p: &mut askbar_proto::SnapshotProvider| p.price_in = Some(-0.01)) as fn(&mut askbar_proto::SnapshotProvider),
+            (|p: &mut tetera_proto::SnapshotProvider| p.price_in = Some(-0.01)) as fn(&mut tetera_proto::SnapshotProvider),
             |p| p.price_out = Some(-1.0),
             |p| p.price_cached_in = Some(-5.0),
             |p| p.price_in = Some(f64::INFINITY),
@@ -213,11 +213,11 @@ mod tests {
         let mut s = crate::testing::empty_snapshot();
         s.providers.push(crate::testing::provider("p1", "one", "http://x/v1", "m"));
         for (n, ok) in [
-            (Some(askbar_proto::MIN_CONTEXT_TOKENS), true),
-            (Some(askbar_proto::MAX_CONTEXT_TOKENS), true),
+            (Some(tetera_proto::MIN_CONTEXT_TOKENS), true),
+            (Some(tetera_proto::MAX_CONTEXT_TOKENS), true),
             (None, true),
             (Some(999), false),
-            (Some(askbar_proto::MAX_CONTEXT_TOKENS + 1), false),
+            (Some(tetera_proto::MAX_CONTEXT_TOKENS + 1), false),
         ] {
             s.providers[0].context_tokens = n;
             assert_eq!(validate(&s).is_ok(), ok, "{n:?}");
@@ -228,7 +228,7 @@ mod tests {
     fn the_audit_public_key_must_be_32_hex_bytes_with_its_own_id() {
         use sha2::{Digest, Sha256};
         let public = [5u8; 32];
-        let key = |public_hex: &str, id: &str| askbar_proto::AuditKey { key_id: id.into(), public_key: public_hex.into() };
+        let key = |public_hex: &str, id: &str| tetera_proto::AuditKey { key_id: id.into(), public_key: public_hex.into() };
         let hex: String = public.iter().map(|b| format!("{b:02x}")).collect();
         let id: String = Sha256::digest(public)[..8].iter().map(|b| format!("{b:02x}")).collect();
         let mut s = crate::testing::empty_snapshot();
@@ -261,7 +261,7 @@ mod tests {
     fn task_limits_outside_their_bounds_are_refused() {
         let mut s = crate::testing::empty_snapshot();
         assert_eq!(validate(&s), Ok(()));
-        s.task_limits.tool_calls = askbar_proto::research::MAX_TOOL_CALLS + 1;
+        s.task_limits.tool_calls = tetera_proto::research::MAX_TOOL_CALLS + 1;
         assert!(validate(&s).unwrap_err().contains("task_limits"));
     }
 

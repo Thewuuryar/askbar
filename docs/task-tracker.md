@@ -28,11 +28,11 @@ A step is `[x]` only when its box is ticked on `main`. A step whose branch or pu
 
 ### Refactor (track 0)
 
-- [x] **[R1.1](plan-refactor.md)** remove the unused span recorder from askbar-audit
+- [x] **[R1.1](plan-refactor.md)** remove the unused span recorder from tetera-audit
 - [x] **[R1.2](plan-refactor.md)** pin the audit chain hash
 - [x] **[R1.3](plan-refactor.md)** drop the cost hook from audit stats
 - [x] **[R1.4](plan-refactor.md)** group audit stats in SQL
-- [x] **[R1.5](plan-refactor.md)** move askbar-audit unit tests to their own file
+- [x] **[R1.5](plan-refactor.md)** move tetera-audit unit tests to their own file
 - [x] **[R1.6](plan-refactor.md)** one sqlite open and migrate helper
 - [x] **[R1.7](plan-refactor.md)** one function interrupts a generation
 - [x] **[R1.8](plan-refactor.md)** map a generation outcome in one place
@@ -44,7 +44,7 @@ A step is `[x]` only when its box is ticked on `main`. A step whose branch or pu
 - [x] **[R2.3](plan-refactor.md)** admin setup and cleanup helpers in check-isolation
 - [x] **[R2.4](plan-refactor.md)** check each service from one profile table
 - [x] **[R2.5](plan-refactor.md)** check declared networks and mounts from compose config
-- [x] **[R3.1](plan-refactor.md)** move service boot helpers into askbar-service
+- [x] **[R3.1](plan-refactor.md)** move service boot helpers into tetera-service
 - [x] **[R3.2](plan-refactor.md)** share link routing with the alerter
 - [x] **[R3.3](plan-refactor.md)** one table of link names
 - [x] **[R3.4](plan-refactor.md)** share the append step of the append handlers

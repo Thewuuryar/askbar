@@ -4,7 +4,7 @@
 // session (app.js openSession) and shown only inside the panel.
 (() => {
   'use strict';
-  const { api, registerTab, show, $ } = window.askbarAdmin;
+  const { api, registerTab, show, $ } = window.teteraAdmin;
   const { ui } = window;
 
   const PANEL = 'trace-panel';
@@ -520,6 +520,6 @@
     await live.start();
   }
 
-  window.askbarAudit = { layout, openTrace, sessionFromStatus, loadSession, loadAccess() {}, session, state, renderKpis };
+  window.teteraAudit = { layout, openTrace, sessionFromStatus, loadSession, loadAccess() {}, session, state, renderKpis };
   registerTab({ id: 'audit/calls', load });
 })();

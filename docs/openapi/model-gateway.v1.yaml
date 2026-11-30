@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Askbar model-gateway API
+  title: Tetera model-gateway API
   version: 1.0.0
   summary: What the server and the admin call on `model-gateway`. Internal.
   description: |
@@ -580,7 +580,7 @@ components:
       properties:
         type:
           type: string
-          description: A URN, `urn:askbar:problem:<error>`; nothing is hosted at it.
+          description: A URN, `urn:tetera:problem:<error>`; nothing is hosted at it.
         title:
           type: string
         status:
@@ -806,7 +806,7 @@ components:
         task_limits:
           type: object
           description: >-
-            The research task limits, each within its bounds (askbar-proto, `research`). The defaults when left out. A value outside
+            The research task limits, each within its bounds (tetera-proto, `research`). The defaults when left out. A value outside
             its bounds is refused (400).
           properties:
             tool_calls: {type: integer, minimum: 1, maximum: 32, description: Tool calls one task may make in all. Default 8.}
@@ -821,7 +821,7 @@ components:
         pii:
           type: object
           description: >-
-            The PII settings (plan PII-P1.1, askbar-proto `pii`). Detection is off when absent, in `detect_only` mode, with the
+            The PII settings (plan PII-P1.1, tetera-proto `pii`). Detection is off when absent, in `detect_only` mode, with the
             default action for each type. Left out of the configuration while it is the default. A value outside its bounds is refused (400).
           properties:
             enabled: {type: boolean, description: Whether detection runs. Default false.}

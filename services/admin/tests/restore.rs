@@ -4,12 +4,12 @@
 //! changed, and what is restored reaches each component and, last, the admin's own pending set.
 
 mod common;
-use askbar_service::backup;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use reqwest::Method as M;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
+use tetera_service::backup;
 
 const PASS: &str = "a backup passphrase of its own 1";
 const WRONG: &str = "not the backup passphrase at all";
@@ -49,7 +49,7 @@ impl common::T {
         let r = self
             .http
             .post(format!("{}/api/admin/v1/restore/inspect", self.adm))
-            .header("x-askbar-admin", "1")
+            .header("x-tetera-admin", "1")
             .header("cookie", &self.cookie)
             .body(bundle)
             .send()
@@ -81,7 +81,7 @@ async fn fake_alerter(t: &common::T) -> Arc<Mutex<Vec<Vec<u8>>>> {
     };
     let url =
         common::serve(axum::Router::new().route("/api/alerter/v1/imports", axum::routing::post(handler)).with_state(got.clone())).await;
-    t.admin.alerter.set(askbar_admin::alerter_link::AlerterLink::new(&url, ALERTER_TOKEN.into())).ok().unwrap();
+    t.admin.alerter.set(tetera_admin::alerter_link::AlerterLink::new(&url, ALERTER_TOKEN.into())).ok().unwrap();
     got
 }
 
@@ -89,22 +89,22 @@ async fn fake_alerter(t: &common::T) -> Arc<Mutex<Vec<Vec<u8>>>> {
 async fn with_alerter_and_cpa(t: &common::T) {
     let recipient = {
         let db = t.admin.db.lock().await;
-        askbar_admin::db::active_backup_key(db.conn()).unwrap().unwrap().recipient
+        tetera_admin::db::active_backup_key(db.conn()).unwrap().unwrap().recipient
     };
     let handler = move |State(recipient): State<String>| async move {
         let mut tar = Vec::new();
-        askbar_service::tar::append(&mut tar, "ledger.json", ALERTER_STATE.as_bytes(), 0);
-        askbar_service::tar::finish(&mut tar);
+        tetera_service::tar::append(&mut tar, "ledger.json", ALERTER_STATE.as_bytes(), 0);
+        tetera_service::tar::finish(&mut tar);
         (StatusCode::OK, backup::encrypt(&recipient, &tar).unwrap())
     };
     let url = common::serve(axum::Router::new().route("/api/alerter/v1/exports", axum::routing::post(handler)).with_state(recipient)).await;
-    t.admin.alerter.set(askbar_admin::alerter_link::AlerterLink::new(&url, ALERTER_TOKEN.into())).ok().unwrap();
+    t.admin.alerter.set(tetera_admin::alerter_link::AlerterLink::new(&url, ALERTER_TOKEN.into())).ok().unwrap();
     // `cpa`: a thread answers each request file, as the supervisor does.
     let dir = t.dir.join("cpa-config");
     std::fs::create_dir_all(&dir).unwrap();
-    t.admin.set_cpa(askbar_admin::cpa::CpaLink::in_dir(
+    t.admin.set_cpa(tetera_admin::cpa::CpaLink::in_dir(
         "http://127.0.0.1:1",
-        askbar_admin::cpa::Keys { api_key: "k".into(), control_secret: "s".into() },
+        tetera_admin::cpa::Keys { api_key: "k".into(), control_secret: "s".into() },
         dir.clone(),
     ));
     std::thread::spawn(move || {
@@ -116,8 +116,8 @@ async fn with_alerter_and_cpa(t: &common::T) {
                 if req["id"].as_str().unwrap() != seen.0 {
                     seen.0 = req["id"].as_str().unwrap().to_string();
                     let mut tar = Vec::new();
-                    askbar_service::tar::append(&mut tar, "claude-a.json", LOGIN.as_bytes(), 0);
-                    askbar_service::tar::finish(&mut tar);
+                    tetera_service::tar::append(&mut tar, "claude-a.json", LOGIN.as_bytes(), 0);
+                    tetera_service::tar::finish(&mut tar);
                     std::fs::write(dir.join("export.age"), backup::encrypt(req["recipient"].as_str().unwrap(), &tar).unwrap()).unwrap();
                     std::fs::write(dir.join("export-done"), json!({ "id": seen.0, "ok": true }).to_string()).unwrap();
                 }
@@ -182,9 +182,9 @@ async fn a_backup_restores_part_by_part_and_the_admins_own_export_waits_for_the_
         .query_row("SELECT id FROM users ORDER BY created_at, id LIMIT 1", [], |r| r.get(0))
         .unwrap();
     assert_eq!(owner, source_owner);
-    let alerter = askbar_service::tar::read(&got.lock().unwrap()[0]).unwrap();
+    let alerter = tetera_service::tar::read(&got.lock().unwrap()[0]).unwrap();
     assert_eq!(alerter, vec![("ledger.json".to_string(), ALERTER_STATE.as_bytes().to_vec())]);
-    let cpa = askbar_service::tar::read(&std::fs::read(target.dir.join("cpa-config/imported-copy")).unwrap()).unwrap();
+    let cpa = tetera_service::tar::read(&std::fs::read(target.dir.join("cpa-config/imported-copy")).unwrap()).unwrap();
     assert_eq!(cpa, vec![("claude-a.json".to_string(), LOGIN.as_bytes().to_vec())]);
     assert_eq!(std::fs::read(target.dir.join("cpa-config/import.tar")).unwrap().len(), 0, "the opened logins do not stay on the volume");
     // The auditor's store is the backup's: the source's own record of its download is in it.
@@ -192,7 +192,7 @@ async fn a_backup_restores_part_by_part_and_the_admins_own_export_waits_for_the_
         target.rig.rows("SELECT COUNT(*) FROM admin_actions WHERE category = 'backup' AND action = 'download'").len() as i64;
     assert!(downloads >= 1, "the source's records came over");
     // The admin's own set is pending, whole, next to where its database is, and nothing else of the upload is kept.
-    let pending = target.dir.join("work").join(askbar_admin::restore::PENDING_DIR);
+    let pending = target.dir.join("work").join(tetera_admin::restore::PENDING_DIR);
     assert!(pending.join("admin.db").is_file() && pending.join("READY").is_file());
     assert_eq!(std::fs::read_to_string(pending.join("admin-secrets/admin.key")).unwrap(), ADMIN_KEY);
     assert!(target.leftovers().iter().all(|n| !n.starts_with(".restore-upload-")), "{:?}", target.leftovers());
@@ -201,15 +201,15 @@ async fn a_backup_restores_part_by_part_and_the_admins_own_export_waits_for_the_
     std::fs::create_dir_all(&secrets).unwrap();
     std::fs::write(&db, b"the install's own database").unwrap();
     std::fs::write(secrets.join("admin.key"), "the install's own key").unwrap();
-    assert!(askbar_admin::restore::apply_pending(&db, &secrets, None).unwrap());
+    assert!(tetera_admin::restore::apply_pending(&db, &secrets, None).unwrap());
     assert_eq!(std::fs::read(target.dir.join("work/admin.db.before-restore")).unwrap(), b"the install's own database");
     assert_eq!(std::fs::read_to_string(secrets.join("admin.key.before-restore")).unwrap(), "the install's own key");
     assert_eq!(std::fs::read_to_string(secrets.join("admin.key")).unwrap(), ADMIN_KEY);
-    let restored = askbar_admin::AdminDb::open(&db).unwrap();
+    let restored = tetera_admin::AdminDb::open(&db).unwrap();
     let people: i64 = restored.conn().query_row("SELECT COUNT(*) FROM users WHERE name = ?1", [USER], |r| r.get(0)).unwrap();
     assert_eq!(people, 1, "the admin's database is the backup's");
     assert!(!pending.exists());
-    assert!(askbar_admin::restore::take_done_marker(&db) && !askbar_admin::restore::take_done_marker(&db), "reported once");
+    assert!(tetera_admin::restore::take_done_marker(&db) && !tetera_admin::restore::take_done_marker(&db), "reported once");
     // Nothing the passphrase or the key could be is in the answers or the records.
     assert!(!done.to_string().contains(PASS));
     let rows = target.rig.rows("SELECT outcome, detail_json FROM admin_actions WHERE category = 'backup' ORDER BY at, rowid");
@@ -221,9 +221,9 @@ async fn a_backup_restores_part_by_part_and_the_admins_own_export_waits_for_the_
 fn with_cpa_target(t: &common::T) {
     let dir = t.dir.join("cpa-config");
     std::fs::create_dir_all(&dir).unwrap();
-    t.admin.set_cpa(askbar_admin::cpa::CpaLink::in_dir(
+    t.admin.set_cpa(tetera_admin::cpa::CpaLink::in_dir(
         "http://127.0.0.1:1",
-        askbar_admin::cpa::Keys { api_key: "k".into(), control_secret: "s".into() },
+        tetera_admin::cpa::Keys { api_key: "k".into(), control_secret: "s".into() },
         dir.clone(),
     ));
     std::thread::spawn(move || {
@@ -246,15 +246,15 @@ fn with_cpa_target(t: &common::T) {
 #[tokio::test]
 async fn a_backup_from_a_newer_release_is_refused_naming_the_release_before_the_passphrase_is_asked_for() {
     let (_source, bundle) = source_bundle().await;
-    let mut entries = askbar_service::tar::read(&bundle).unwrap();
+    let mut entries = tetera_service::tar::read(&bundle).unwrap();
     let mut manifest: backup::Manifest = serde_json::from_slice(&entries[0].1).unwrap();
     manifest.release = "99.1.0".into();
     entries[0].1 = serde_json::to_vec(&manifest).unwrap();
     let mut newer = Vec::new();
     for (n, d) in &entries {
-        askbar_service::tar::append(&mut newer, n, d, 0);
+        tetera_service::tar::append(&mut newer, n, d, 0);
     }
-    askbar_service::tar::finish(&mut newer);
+    tetera_service::tar::finish(&mut newer);
     let target = empty_target().await;
     let (status, body) = target.upload(newer).await;
     assert_eq!((status, body["error"].as_str(), body["release"].as_str()), (409, Some("backup_newer_release"), Some("99.1.0")), "{body}");
@@ -267,9 +267,9 @@ async fn a_backup_from_a_newer_release_is_refused_naming_the_release_before_the_
     entries[0].1 = serde_json::to_vec(&manifest).unwrap();
     let mut older = Vec::new();
     for (n, d) in &entries {
-        askbar_service::tar::append(&mut older, n, d, 0);
+        tetera_service::tar::append(&mut older, n, d, 0);
     }
-    askbar_service::tar::finish(&mut older);
+    tetera_service::tar::finish(&mut older);
     assert_eq!(target.upload(older).await.0, 200);
 }
 
@@ -288,7 +288,7 @@ async fn a_wrong_passphrase_is_refused_five_lock_it_and_nothing_is_changed() {
     // Locked now, even for the right one.
     let (status, body) = target.restore(&id, PASS).await;
     assert_eq!((status, body["error"].as_str()), (429, Some("too_many_attempts")), "{body}");
-    assert!(!target.dir.join("work").join(askbar_admin::restore::PENDING_DIR).exists());
+    assert!(!target.dir.join("work").join(tetera_admin::restore::PENDING_DIR).exists());
     let after: i64 = target.server.db.lock().unwrap().conn().query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0)).unwrap();
     assert_eq!(before, after);
 }
@@ -304,14 +304,14 @@ async fn a_used_install_a_damaged_bundle_and_a_stale_sign_in_are_each_refused() 
     let target = empty_target().await;
     {
         let owner: String = target.server.db.lock().unwrap().conn().query_row("SELECT id FROM users LIMIT 1", [], |r| r.get(0)).unwrap();
-        let space = askbar_server::testing::personal_space(&target.server, &owner);
+        let space = tetera_server::testing::personal_space(&target.server, &owner);
         let c = space.lock().create_conversation(&owner, "mine").unwrap();
         space.lock().add_message(&owner, &c, "user", "keep me").unwrap();
     }
     let (_, view) = target.upload(bundle.clone()).await;
     let (status, body) = target.restore(view["restore_id"].as_str().unwrap(), PASS).await;
     assert_eq!((status, body["error"].as_str()), (409, Some("not_empty")), "{body}");
-    assert!(!target.dir.join("work").join(askbar_admin::restore::PENDING_DIR).exists(), "the admin's own set waits for the rest to work");
+    assert!(!target.dir.join("work").join(tetera_admin::restore::PENDING_DIR).exists(), "the admin's own set waits for the rest to work");
     // Damaged: a byte flipped in a part, or the upload cut short.
     let target = empty_target().await;
     let mut flipped = bundle.clone();
@@ -329,14 +329,14 @@ async fn a_used_install_a_damaged_bundle_and_a_stale_sign_in_are_each_refused() 
     assert_eq!(status, 403, "{body}");
     let key = {
         let db = target.admin.db.lock().await;
-        askbar_admin::api_key::create(db.conn(), "ci", askbar_admin::auth::now()).unwrap().1
+        tetera_admin::api_key::create(db.conn(), "ci", tetera_admin::auth::now()).unwrap().1
     };
     for path in ["/api/admin/v1/restore/inspect", "/api/admin/v1/restore"] {
         let r = target
             .http
             .post(format!("{}{path}", target.adm))
             .bearer_auth(&key)
-            .header("x-askbar-admin", "1")
+            .header("x-tetera-admin", "1")
             .body(bundle.clone())
             .send()
             .await
@@ -348,15 +348,15 @@ async fn a_used_install_a_damaged_bundle_and_a_stale_sign_in_are_each_refused() 
 #[test]
 fn an_incomplete_pending_set_is_removed_and_nothing_is_swapped() {
     let dir = std::env::temp_dir().join(format!("restore-pending-{}", ulid::Ulid::new()));
-    let pending = dir.join(askbar_admin::restore::PENDING_DIR);
+    let pending = dir.join(tetera_admin::restore::PENDING_DIR);
     std::fs::create_dir_all(&pending).unwrap();
     std::fs::write(pending.join("admin.db"), b"half").unwrap();
     let db = dir.join("admin.db");
     std::fs::write(&db, b"live").unwrap();
-    assert!(!askbar_admin::restore::apply_pending(&db, &dir.join("secrets"), None).unwrap(), "no READY: not applied");
+    assert!(!tetera_admin::restore::apply_pending(&db, &dir.join("secrets"), None).unwrap(), "no READY: not applied");
     assert_eq!(std::fs::read(&db).unwrap(), b"live");
     assert!(!pending.exists());
-    assert!(!askbar_admin::restore::apply_pending(&db, &dir.join("secrets"), None).unwrap(), "nothing pending is fine");
+    assert!(!tetera_admin::restore::apply_pending(&db, &dir.join("secrets"), None).unwrap(), "nothing pending is fine");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -376,8 +376,8 @@ async fn the_admin_expects_the_restored_chain_so_a_restore_raises_no_rollback_or
     assert_eq!(target.admin.chain.status()["state"], "ok", "{}", target.admin.chain.status());
     assert!(target.admin.notifier.notes().iter().all(|n| n.kind != "chain_mismatch"), "{:?}", target.admin.notifier.notes());
     // The set the admin swaps in at its restart expects it too.
-    let pending = target.dir.join("work").join(askbar_admin::restore::PENDING_DIR).join("admin.db");
-    let db = askbar_admin::AdminDb::open(&pending).unwrap();
+    let pending = target.dir.join("work").join(tetera_admin::restore::PENDING_DIR).join("admin.db");
+    let db = tetera_admin::AdminDb::open(&pending).unwrap();
     let (seq, hash): (i64, String) =
         db.conn().query_row("SELECT seq, hash FROM audit_chain_head WHERE id = 1", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
     // It is an entry of the auditor's chain as it stands (the chain has grown since: the restore's own record).

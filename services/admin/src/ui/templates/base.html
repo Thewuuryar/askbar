@@ -5,7 +5,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1"> <!-- names-ok -->
-  <title>{{ label }} · Askbar admin</title>
+  <title>{{ label }} · Tetera admin</title>
   <link rel="stylesheet" href="/admin/tokens.css">
   <link rel="stylesheet" href="/admin/style.css">
   <script src="/admin/components.js" defer></script>
@@ -15,7 +15,7 @@
 <body data-page="{{ current }}">
   {% call c::skip_link() %}{% endcall %}
   <main id="setup" class="narrow" hidden>
-    <div class="signin-brand"><span class="signin-logo" aria-hidden="true">{% call c::icon("logo") %}{% endcall %}</span><h1>Set up Askbar</h1></div>
+    <div class="signin-brand"><span class="signin-logo" aria-hidden="true">{% call c::icon("logo") %}{% endcall %}</span><h1>Set up Tetera</h1></div>
     <div class="signin-card setup-card">
       <ol id="setup-steps" class="setup-steps" aria-label="Setup progress">
         <li class="setup-step"><span class="setup-step-state"><span class="setup-step-sym" aria-hidden="true"></span> <span class="setup-step-word">Next</span></span><span class="setup-step-name">1. Change the password</span></li>
@@ -66,7 +66,7 @@
         <ol id="setup-next" class="hint">
           <li><a href="/admin/network/" data-tab="network">Network</a> (optional): a host name and a real certificate.</li>
           <li><a href="/admin/providers/" data-tab="providers">Providers</a>: add at least one model provider.</li>
-          <li><a href="/admin/people/" data-tab="people">People &amp; clients</a>: create a user, then a pairing key for them, and pair the Askbar app.</li>
+          <li><a href="/admin/people/" data-tab="people">People &amp; clients</a>: create a user, then a pairing key for them, and pair the Tetera app.</li>
         </ol>
         <div class="signin-actions"><button id="setup-backup-continue" type="button" class="btn btn-primary btn-l">Continue</button></div>
       </div>
@@ -74,7 +74,7 @@
   </main>
 
   <main id="login" hidden>
-    <div class="signin-brand"><span class="signin-logo" aria-hidden="true">{% call c::icon("logo") %}{% endcall %}</span><h1>Sign in to Askbar</h1></div>
+    <div class="signin-brand"><span class="signin-logo" aria-hidden="true">{% call c::icon("logo") %}{% endcall %}</span><h1>Sign in to Tetera</h1></div>
     <form id="login-form" class="signin-card">
       {% call c::field("Username", "username", "", "slot", false) %}<input id="username" name="username" type="text" autocomplete="username" value="admin" required>{% endcall %}
       {% call c::field("Password", "password", "", "slot", false) %}<input id="password" name="password" type="password" autocomplete="current-password" required aria-describedby="login-hint password-error">{% endcall %}
@@ -89,12 +89,12 @@
 
   <div id="app" class="app" hidden>
     <div class="phone-bar">
-      <a class="sm-brand" href="/admin/{{ crate::constants::LANDING_PAGE }}/"><span class="sm-logo">{% call c::icon("logo") %}{% endcall %}</span><span>Askbar</span></a>
+      <a class="sm-brand" href="/admin/{{ crate::constants::LANDING_PAGE }}/"><span class="sm-logo">{% call c::icon("logo") %}{% endcall %}</span><span>Tetera</span></a>
       <button type="button" id="menu-open" class="btn btn-secondary phone-menu-button" aria-controls="side-menu" aria-expanded="false"><span class="phone-menu-open">{% call c::icon("menu") %}{% endcall %}Menu</span><span class="phone-menu-close">{% call c::icon("close") %}{% endcall %}Close</span></button>
     </div>
     <aside id="side-menu" class="side-menu" aria-label="Admin menu">
       <div class="sm-top">
-        <a class="sm-brand" href="/admin/{{ crate::constants::LANDING_PAGE }}/" data-tip="Askbar"><span class="sm-logo">{% call c::icon("logo") %}{% endcall %}</span><span class="sm-text">Askbar</span></a>
+        <a class="sm-brand" href="/admin/{{ crate::constants::LANDING_PAGE }}/" data-tip="Tetera"><span class="sm-logo">{% call c::icon("logo") %}{% endcall %}</span><span class="sm-text">Tetera</span></a>
         <button type="button" id="menu-collapse" class="btn btn-quiet btn-icon sm-toggle" aria-controls="side-menu" aria-expanded="true" aria-label="Collapse menu" data-tip="Collapse menu">{% call c::icon("collapse") %}{% endcall %}</button>
       </div>
       <a class="sm-health" id="menu-health" href="/admin/services/" data-tip="Checking services"><span class="status status-pending" id="menu-health-status"><span class="status-sym" aria-hidden="true"></span><span class="status-word sm-text">Checking services</span></span></a>
@@ -186,7 +186,7 @@
   {% call c::toast_region() %}{% endcall %}
   {% call c::announcer() %}{% endcall %}
 
-  <footer class="footer">Askbar is free software under the {{ crate::constants::LICENSE }}. <a href="{{ crate::constants::SOURCE_URL }}" target="_blank" rel="noopener noreferrer">Source code<span class="visually-hidden"> (opens in a new tab)</span></a></footer>
+  <footer class="footer">Tetera is free software under the {{ crate::constants::LICENSE }}. <a href="{{ crate::constants::SOURCE_URL }}" target="_blank" rel="noopener noreferrer">Source code<span class="visually-hidden"> (opens in a new tab)</span></a></footer>
 
 </body>
 </html>

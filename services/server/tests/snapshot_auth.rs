@@ -2,11 +2,11 @@
 //! redeemed; clients the snapshot lists as revoked are refused.
 
 mod common;
-use askbar_proto::{Budget, DisplaySettings, Snapshot, SnapshotPairCode};
-use askbar_server::{server_api, AppState};
 use common::{hex, serve};
 use serde_json::json;
 use std::sync::Arc;
+use tetera_proto::{Budget, DisplaySettings, Snapshot, SnapshotPairCode};
+use tetera_server::{server_api, AppState};
 
 const SERVER_TOKEN: &str = "mgt_test-token";
 const CODE: &str = "pairing-code-one";
@@ -27,14 +27,14 @@ impl Drop for T {
 }
 
 async fn start() -> T {
-    let dir = std::env::temp_dir().join(format!("askbar-snapauth-{}", ulid::Ulid::new()));
+    let dir = std::env::temp_dir().join(format!("tetera-snapauth-{}", ulid::Ulid::new()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("token.sha256"), hex(SERVER_TOKEN)).unwrap();
-    let db = askbar_server::Db::open_in_memory().unwrap();
+    let db = tetera_server::Db::open_in_memory().unwrap();
     let user = db.seed_server().unwrap();
-    let state = AppState::new(db, askbar_server::MIN_CLIENT);
+    let state = AppState::new(db, tetera_server::MIN_CLIENT);
     T {
-        api: format!("http://{}", serve(askbar_server::client_router(state.clone())).await),
+        api: format!("http://{}", serve(tetera_server::client_router(state.clone())).await),
         server_api: format!("http://{}", serve(server_api::router(state.clone(), dir.join("token.sha256"))).await),
         user,
         state,
@@ -87,7 +87,7 @@ impl T {
         let r = self
             .http
             .post(format!("{}/api/client/v1/pairings", self.api))
-            .header("x-askbar-client-version", "0.6.0")
+            .header("x-tetera-client-version", "0.6.0")
             .json(&json!({ "code": code }))
             .send()
             .await
@@ -102,7 +102,7 @@ impl T {
         self.http
             .get(format!("{}/api/client/v1/me", self.api))
             .bearer_auth(token)
-            .header("x-askbar-client-version", "0.6.0")
+            .header("x-tetera-client-version", "0.6.0")
             .send()
             .await
             .unwrap()
@@ -117,7 +117,7 @@ impl T {
 #[tokio::test]
 async fn a_code_in_the_snapshot_pairs_once_and_a_reused_code_fails() {
     let t = start().await;
-    let soon = askbar_server::auth::now() + 600;
+    let soon = tetera_server::auth::now() + 600;
     t.push(&t.snapshot(&[(CODE, soon)], &[])).await;
 
     let token = t.pair(CODE).await.expect("the first redemption works");
@@ -141,14 +141,14 @@ async fn unknown_expired_and_racing_codes() {
     let r = t
         .http
         .post(format!("{}/api/client/v1/pairings", t.api))
-        .header("x-askbar-client-version", "0.6.0")
+        .header("x-tetera-client-version", "0.6.0")
         .json(&json!({ "code": CODE }))
         .send()
         .await
         .unwrap();
     assert_eq!(r.status(), 503);
-    assert_eq!(r.json::<askbar_proto::Problem>().await.unwrap().error, "not_configured");
-    let now = askbar_server::auth::now();
+    assert_eq!(r.json::<tetera_proto::Problem>().await.unwrap().error, "not_configured");
+    let now = tetera_server::auth::now();
     t.push(&t.snapshot(&[(CODE, now + 600), ("expired-code", now - 1)], &[])).await;
     assert!(t.pair("not-in-the-snapshot").await.is_none());
     assert!(t.pair("expired-code").await.is_none());
@@ -160,7 +160,7 @@ async fn unknown_expired_and_racing_codes() {
 #[tokio::test]
 async fn a_client_the_snapshot_lists_as_revoked_is_refused() {
     let t = start().await;
-    let soon = askbar_server::auth::now() + 600;
+    let soon = tetera_server::auth::now() + 600;
     t.push(&t.snapshot(&[(CODE, soon)], &[])).await;
     let token = t.pair(CODE).await.unwrap();
     assert_eq!(t.whoami(&token).await, 204);
@@ -182,7 +182,7 @@ impl T {
         self.http
             .post(format!("{}/api/client/v1/me/pairing-keys", self.api))
             .bearer_auth(token)
-            .header("x-askbar-client-version", "0.6.0")
+            .header("x-tetera-client-version", "0.6.0")
             .json(&json!({ "name": name }))
             .send()
             .await
@@ -194,7 +194,7 @@ impl T {
 async fn users_arrive_with_the_config_and_are_renamed_by_it() {
     let t = start().await;
     let mut s = t.snapshot(&[], &[]);
-    s.users = vec![askbar_proto::SnapshotUser { id: "U-ALICE".into(), name: "Alice".into() }];
+    s.users = vec![tetera_proto::SnapshotUser { id: "U-ALICE".into(), name: "Alice".into() }];
     t.push(&s).await;
     s.users[0].name = "Alice B.".into();
     t.push(&s).await;
@@ -204,10 +204,10 @@ async fn users_arrive_with_the_config_and_are_renamed_by_it() {
     // A user listed twice, or without a name, is refused and nothing is stored.
     for bad in [
         vec![
-            askbar_proto::SnapshotUser { id: "x".into(), name: "a".into() },
-            askbar_proto::SnapshotUser { id: "x".into(), name: "b".into() },
+            tetera_proto::SnapshotUser { id: "x".into(), name: "a".into() },
+            tetera_proto::SnapshotUser { id: "x".into(), name: "b".into() },
         ],
-        vec![askbar_proto::SnapshotUser { id: "y".into(), name: " ".into() }],
+        vec![tetera_proto::SnapshotUser { id: "y".into(), name: " ".into() }],
     ] {
         let mut b = t.snapshot(&[], &[]);
         b.users = bad;
@@ -224,7 +224,7 @@ async fn a_code_for_a_user_the_server_does_not_know_pairs_nothing() {
         hash: hex(CODE),
         user_id: "nobody".into(),
         client_name: "x".into(),
-        expires_at: askbar_server::auth::now() + 600,
+        expires_at: tetera_server::auth::now() + 600,
     }];
     t.push(&s).await;
     assert!(t.pair(CODE).await.is_none());
@@ -233,11 +233,11 @@ async fn a_code_for_a_user_the_server_does_not_know_pairs_nothing() {
 #[tokio::test]
 async fn a_paired_client_gets_a_code_that_pairs_another_client_of_the_same_user_once() {
     let t = start().await;
-    t.push(&t.snapshot(&[(CODE, askbar_server::auth::now() + 600)], &[])).await;
+    t.push(&t.snapshot(&[(CODE, tetera_server::auth::now() + 600)], &[])).await;
     let first = t.pair(CODE).await.unwrap();
     let r = t.new_key(&first, "Work laptop").await;
     assert_eq!(r.status(), 201);
-    let body: askbar_proto::PairingKeyResponse = r.json().await.unwrap();
+    let body: tetera_proto::PairingKeyResponse = r.json().await.unwrap();
     assert_eq!(body.expires_in, 600);
     let second = t.pair(&body.code).await.expect("the client's code pairs a new client");
     assert_eq!(t.whoami(&second).await, 204);
@@ -259,7 +259,7 @@ async fn a_paired_client_gets_a_code_that_pairs_another_client_of_the_same_user_
 #[tokio::test]
 async fn at_most_five_unused_client_codes_per_user_and_a_token_is_needed() {
     let t = start().await;
-    t.push(&t.snapshot(&[(CODE, askbar_server::auth::now() + 600)], &[])).await;
+    t.push(&t.snapshot(&[(CODE, tetera_server::auth::now() + 600)], &[])).await;
     let token = t.pair(CODE).await.unwrap();
     for _ in 0..5 {
         assert_eq!(t.new_key(&token, "").await.status(), 201);
@@ -267,7 +267,7 @@ async fn at_most_five_unused_client_codes_per_user_and_a_token_is_needed() {
     let r = t.new_key(&token, "").await;
     assert_eq!(r.status(), 429);
     assert!(r.headers().contains_key("retry-after"));
-    assert_eq!(r.json::<askbar_proto::Problem>().await.unwrap().error, "too_many_attempts");
+    assert_eq!(r.json::<tetera_proto::Problem>().await.unwrap().error, "too_many_attempts");
     assert_eq!(t.new_key("abt_not-a-token", "").await.status(), 401);
     assert_eq!(t.new_key(&token, &"x".repeat(61)).await.status(), 400);
 }

@@ -2,8 +2,8 @@
 //! memory only, keyed by the task id (the generation id), and counted for the roles that `Role::is_task` names. The
 //! figures are never logged; only how many tasks crossed 75% and 90% of the cap is counted, with no task or user named.
 
-use askbar_proto::ErrorCode;
 use std::collections::{HashMap, VecDeque};
+use tetera_proto::ErrorCode;
 
 /// Tasks remembered; the oldest is forgotten first (as `QuickCounts` does).
 const MAX_TASKS: usize = 10_000;

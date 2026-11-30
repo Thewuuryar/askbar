@@ -4,9 +4,9 @@
 //! recorded by fingerprint. The passphrase is stored, logged and returned nowhere.
 
 mod common;
-use askbar_service::backup;
 use reqwest::Method as M;
 use serde_json::{json, Value};
+use tetera_service::backup;
 
 const PASS: &str = "a backup passphrase of its own 1";
 const OTHER: &str = "a second backup passphrase 2222";
@@ -19,7 +19,7 @@ fn body(p: &str) -> Value {
 /// What the server holds from the admin's last push.
 fn pushed_key(t: &common::T) -> Option<String> {
     let db = t.server.db.lock().unwrap();
-    askbar_server::snapshot::current(&db).ok().flatten().and_then(|s| s.backup_public_key)
+    tetera_server::snapshot::current(&db).ok().flatten().and_then(|s| s.backup_public_key)
 }
 
 async fn stored(t: &common::T) -> Vec<(String, String, Vec<u8>, Option<i64>)> {
@@ -67,7 +67,7 @@ async fn setup_makes_a_key_pair_keeps_the_public_key_and_the_protected_private_k
     assert_eq!(pushed_key(&t), Some(recipient.clone()));
     let config = {
         let db = t.admin.db.lock().await;
-        askbar_admin::alerter_link::build_config(db.conn(), &t.admin.secrets)
+        tetera_admin::alerter_link::build_config(db.conn(), &t.admin.secrets)
     };
     assert_eq!(config.backup_public_key, Some(recipient.clone()));
     // Anything encrypted to it opens with the key the passphrase gives.
@@ -132,7 +132,7 @@ async fn setting_or_rotating_needs_a_fresh_sign_in_from_a_browser_session_and_an
     // An API key, however fresh, is refused: these are session-only.
     let key = {
         let db = t.admin.db.lock().await;
-        askbar_admin::api_key::create(db.conn(), "ci", askbar_admin::auth::now()).unwrap().1
+        tetera_admin::api_key::create(db.conn(), "ci", tetera_admin::auth::now()).unwrap().1
     };
     for (m, path) in [(reqwest::Method::PUT, "/api/admin/v1/setup/backup-key"), (reqwest::Method::POST, "/api/admin/v1/backup/rotate-key")]
     {
@@ -166,7 +166,7 @@ async fn rotating_makes_a_new_pair_retires_the_old_and_every_older_key_opens_onl
     assert_eq!(pushed_key(&t).as_deref(), Some(rows[1].0.as_str()));
     let config = {
         let db = t.admin.db.lock().await;
-        askbar_admin::alerter_link::build_config(db.conn(), &t.admin.secrets)
+        tetera_admin::alerter_link::build_config(db.conn(), &t.admin.secrets)
     };
     assert_eq!(config.backup_public_key.as_deref(), Some(rows[1].0.as_str()));
     // The same rules apply to the new passphrase.

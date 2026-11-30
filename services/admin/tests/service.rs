@@ -1,8 +1,8 @@
 #![cfg(unix)]
-use askbar_admin::{auth, db::DbError, AdminDb, AdminState};
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
+use tetera_admin::{auth, db::DbError, AdminDb, AdminState};
 
 fn temp(tag: &str) -> PathBuf {
     // Short: a unix socket path must fit in about 100 bytes, and macOS temp dirs are long.
@@ -50,7 +50,7 @@ fn migrations_apply_and_the_defaults_are_safe() {
     // allowlist and HTTPS start switched off.
     let creds: i64 = db.conn().query_row("SELECT COUNT(*) FROM admin_credentials", [], |r| r.get(0)).unwrap();
     assert_eq!(creds, 0);
-    askbar_admin::web::ensure_default_credentials(&db).unwrap();
+    tetera_admin::web::ensure_default_credentials(&db).unwrap();
     let must_change: i64 = db.conn().query_row("SELECT must_change FROM admin_credentials", [], |r| r.get(0)).unwrap();
     assert_eq!(must_change, 1, "the published password must be changed");
     let (allow, tls, kill): (i64, i64, i64) = db
@@ -161,9 +161,9 @@ async fn the_socket_answers_health() {
     std::fs::create_dir_all(sock.parent().unwrap()).unwrap();
     std::fs::write(&sock, "stale file from a crashed run").unwrap();
     let state = AdminState::new(AdminDb::open_in_memory().unwrap());
-    let app = askbar_admin::router(state);
+    let app = tetera_admin::router(state);
     let p = sock.clone();
-    tokio::spawn(async move { askbar_admin::serve_unix(&p, app).await.unwrap() });
+    tokio::spawn(async move { tetera_admin::serve_unix(&p, app).await.unwrap() });
     wait_for(&sock).await;
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
 
@@ -171,8 +171,8 @@ async fn the_socket_answers_health() {
     assert!(reply.starts_with("HTTP/1.") && reply.contains(" 200 "), "{reply}");
     assert!(reply.ends_with("ok"));
     assert_eq!(std::fs::metadata(&sock).unwrap().permissions().mode() & 0o777, 0o660, "owner and group only");
-    assert!(askbar_admin::healthcheck(&sock));
-    assert!(!askbar_admin::healthcheck(&dir.join("nothing-here.sock")));
+    assert!(tetera_admin::healthcheck(&sock));
+    assert!(!tetera_admin::healthcheck(&dir.join("nothing-here.sock")));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -181,16 +181,16 @@ async fn the_socket_answers_health() {
 fn the_binary_serves_a_socket_and_opens_no_tcp_port() {
     let dir = temp("bin");
     let sock = dir.join("admin.sock");
-    let bin = env!("CARGO_BIN_EXE_askbar-admin");
+    let bin = env!("CARGO_BIN_EXE_tetera-admin");
     // The secrets and token directories default to absolute container paths a normal user cannot create.
     // What bootstrap made: the admin reads its token from here and never makes one.
-    askbar_bootstrap::install_for_tests(&dir);
+    tetera_bootstrap::install_for_tests(&dir);
     let (secrets, token_dir) = (dir.join("secrets"), dir.join("admin-token"));
     let envs = [
-        ("ASKBAR_ADMIN_SOCKET", sock.to_str().unwrap()),
-        ("ASKBAR_ADMIN_DATA_DIR", dir.to_str().unwrap()),
-        ("ASKBAR_ADMIN_SECRETS_DIR", secrets.to_str().unwrap()),
-        ("ASKBAR_ADMIN_TOKEN_DIR", token_dir.to_str().unwrap()),
+        ("TETERA_ADMIN_SOCKET", sock.to_str().unwrap()),
+        ("TETERA_ADMIN_DATA_DIR", dir.to_str().unwrap()),
+        ("TETERA_ADMIN_SECRETS_DIR", secrets.to_str().unwrap()),
+        ("TETERA_ADMIN_TOKEN_DIR", token_dir.to_str().unwrap()),
     ];
     let mut child =
         std::process::Command::new(bin).envs(envs).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();

@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes how Askbar v1 is built. Each [ADR](adr/README.md) states its status (Proposed, Accepted, Superseded, Merged and so on). Where code and this document disagree on behavior the target has already reached, one of them is a bug ([AGENTS.md](../AGENTS.md)).
+This document describes how Tetera v1 is built. Each [ADR](adr/README.md) states its status (Proposed, Accepted, Superseded, Merged and so on). Where code and this document disagree on behavior the target has already reached, one of them is a bug ([AGENTS.md](../AGENTS.md)).
 
 ## Glossary
 
@@ -10,13 +10,13 @@ Every API, module, environment variable, UI label and document uses these names 
 
 | Name | Means | API | Served by | Called by |
 | --- | --- | --- | --- | --- |
-| **client** | one paired app instance and its token; belongs to exactly one user | `/api/client/v1` | `askbar-server` | the app |
-| **server** | the Askbar server: chats, spaces, and its control and inspection interface | `/api/server/v1` | `askbar-server`, internal listener only | `askbar-admin` |
-| **admin** | the admin site and its control interface | `/api/admin/v1` | `askbar-admin` | the admin site (session cookie) or a script (admin API key) |
-| **auditor** | the container that keeps the audit store: services, the alerter and the admin append to it, the admin reads it, and the admin restores an empty store through a link of its own | `/api/audit/v1` | `askbar-auditor`, internal only | services, `askbar-alerter` and `askbar-admin` (append), `askbar-admin` (read and restore) |
-| **model-gateway** | the container that holds provider keys in memory, enforces budgets, the kill switch and the approved model list, opens each model call's audit span, and calls providers | `/api/model-gateway/v1` | `askbar-model-gateway`, internal only | `askbar-server`, `askbar-admin` |
-| **alerter** | the small container that delivers alerts and checks for new releases | `/api/alerter/v1` | `askbar-alerter`, internal only | `askbar-auditor`, `askbar-admin` |
-| **egress-proxy** | the way out for `model-gateway`, `cpa` and the alerter: one allowlist per source, pushed by the admin and denied until it arrives. Caddy is the only other service with a route out | `/api/egress-proxy/v1` | `askbar-egress-proxy`, internal listeners and its route out | `askbar-admin` |
+| **client** | one paired app instance and its token; belongs to exactly one user | `/api/client/v1` | `tetera-server` | the app |
+| **server** | the Tetera server: chats, spaces, and its control and inspection interface | `/api/server/v1` | `tetera-server`, internal listener only | `tetera-admin` |
+| **admin** | the admin site and its control interface | `/api/admin/v1` | `tetera-admin` | the admin site (session cookie) or a script (admin API key) |
+| **auditor** | the container that keeps the audit store: services, the alerter and the admin append to it, the admin reads it, and the admin restores an empty store through a link of its own | `/api/audit/v1` | `tetera-auditor`, internal only | services, `tetera-alerter` and `tetera-admin` (append), `tetera-admin` (read and restore) |
+| **model-gateway** | the container that holds provider keys in memory, enforces budgets, the kill switch and the approved model list, opens each model call's audit span, and calls providers | `/api/model-gateway/v1` | `tetera-model-gateway`, internal only | `tetera-server`, `tetera-admin` |
+| **alerter** | the small container that delivers alerts and checks for new releases | `/api/alerter/v1` | `tetera-alerter`, internal only | `tetera-auditor`, `tetera-admin` |
+| **egress-proxy** | the way out for `model-gateway`, `cpa` and the alerter: one allowlist per source, pushed by the admin and denied until it arrives. Caddy is the only other service with a route out | `/api/egress-proxy/v1` | `tetera-egress-proxy`, internal listeners and its route out | `tetera-admin` |
 | **bootstrap** | the container that creates per-link tokens on first start and rotates them when run from the host | none | none | none |
 
 Third-party components keep their product name (`caddy`, `cpa`). These names are reserved for work after 1.0, and nothing in the code uses them yet: **MCP gateway**, **judge**, **executor**, **`executor-link`** and `searxng` ([ADR 0019](adr/0019-post-v1-order-and-tools.md), [ADR 0020](adr/0020-remote-executor-and-ca-triggers.md)).
@@ -30,11 +30,11 @@ Third-party components keep their product name (`caddy`, `cpa`). These names are
 | **pairing key** | a one-time key that registers one client for a user |
 | **provider** | an upstream source of model output (`cpa`, a paid API, a self-hosted model) |
 | **account** | a login held inside a provider, such as a login in `cpa`; never called a provider |
-| **token** / **key** | token: a bearer secret Askbar issues. Key: a cryptographic key, or a third party's API key |
+| **token** / **key** | token: a bearer secret Tetera issues. Key: a cryptographic key, or a third party's API key |
 | **settings** / **snapshot** | settings: what the owner edits in the admin. Snapshot: the object pushed to a service |
 | **audit** / **trace** / **span** | audit: the feature. Trace: the record of one reply. Span: one step in it |
 
-Retired names for Askbar's own roles: "management" and "mgmt" (now **server**), "device" (now **client**). Reviewers check that changes use the glossary names; no script enforces it ([ADR 0038](adr/0038-names-and-new-components-without-a-name-check.md)). The words are fine in their ordinary meaning.
+Retired names for Tetera's own roles: "management" and "mgmt" (now **server**), "device" (now **client**). Reviewers check that changes use the glossary names; no script enforces it ([ADR 0038](adr/0038-names-and-new-components-without-a-name-check.md)). The words are fine in their ordinary meaning.
 
 ## Picture
 
@@ -46,7 +46,7 @@ flowchart TB
     clients["Clients"]
     adminUser["Admin user or script"]
 
-    subgraph host["Askbar host"]
+    subgraph host["Tetera host"]
         caddy["<b>caddy</b><br/>Only published ports, with direct certificate access<br/>Admin limited to private addresses"]
         server["<b>server</b><br/>Chats and space files<br/>No provider keys, no outbound route"]
         auditor["<b>auditor</b><br/>Append-only log, hash chain<br/>No outbound route"]
@@ -110,7 +110,7 @@ What each container holds, what it can reach, and what taking it over would give
 
 ## When a service is down
 
-Docker restarts a service that exits (`restart: unless-stopped`). This is what is seen until it is back. Alert kinds are the ones in `crates/askbar-proto/src/alerter.rs`. `scripts/check-isolation.sh` section 8 runs the drills marked *drilled*.
+Docker restarts a service that exits (`restart: unless-stopped`). This is what is seen until it is back. Alert kinds are the ones in `crates/tetera-proto/src/alerter.rs`. `scripts/check-isolation.sh` section 8 runs the drills marked *drilled*.
 
 | Service down | What happens | Alert | Recovery |
 | --- | --- | --- | --- |
@@ -118,7 +118,7 @@ Docker restarts a service that exits (`restart: unless-stopped`). This is what i
 | **admin** | Replies still finish (*drilled*). The admin site is gone, and no setting, user or key can change. After a gateway restart, model work waits until the admin pushes the keys again ([ADR 0054](adr/0054-model-gateway.md)) | `restart_loop` if it keeps restarting (from its hellos). None for a plain stop | Docker restarts it |
 | **auditor** | A new reply is refused: `503 audit_backlog`, or a `provider_error` event once the stream is open (*drilled*). Nothing is made unrecorded ([ADR 0010](adr/0010-auditor.md)) | none: the auditor is what raises alerts | Docker restarts it; replies work again at once (*drilled*) |
 | **auditor, disk full** | Below 256 MiB free a new span is refused (`503 audit_backlog`); spans already open still finish; the hello and status still answer (*drilled* on a 2 MB disk) | `audit_disk_low` below 1 GiB, `audit_disk_critical` below 256 MiB | free space on the host; nothing is lost |
-| **model-gateway** | A new reply fails with `gateway_unavailable`. After it restarts it answers `gateway_not_configured` until the admin pushes the keys | `component_silent` for its link after five minutes (*checked* in section 3d7, which is slow: `ASKBAR_SLOW_CHECKS=1`) | Docker restarts it; the admin pushes the keys |
+| **model-gateway** | A new reply fails with `gateway_unavailable`. After it restarts it answers `gateway_not_configured` until the admin pushes the keys | `component_silent` for its link after five minutes (*checked* in section 3d7, which is slow: `TETERA_SLOW_CHECKS=1`) | Docker restarts it; the admin pushes the keys |
 | **alerter** | No alert is delivered. The admin shows an "unreachable" banner on every page (*drilled*) | none outside the host: the dead-man monitor is out of v1 ([ADR 0055](adr/0055-alerter.md), [ADR 0016](adr/0016-risk-register.md)) | Docker restarts it; the banner clears (*drilled*) |
 | **cpa** | Replies through the CPA provider fail; other providers are untouched | none | Docker restarts it; accounts stay in `cpa-auth` |
 | **caddy** | Nothing can be reached from outside: no client, no admin site. The services keep running | none that reaches you: `caddy_silent` fires when replies run and Caddy logs no access lines, which needs Caddy up | Docker restarts it; it starts once the server, admin and auditor are healthy |
@@ -173,11 +173,11 @@ From 1.0, within `/api/client/v1`, add only: never remove or rename a field, end
 
 ## Errors
 
-Every failure is `application/problem+json` (RFC 9457) with `type` (`urn:askbar:problem:<code>`), `title`, `status`, `detail` (a sentence for a person), `error` (the stable code clients branch on) and extension members such as `period`. Status codes and `Retry-After` are part of the contract. Clients map by `error`, never by prose. The registry of codes lives in `crates/askbar-proto/src/problem.rs`.
+Every failure is `application/problem+json` (RFC 9457) with `type` (`urn:tetera:problem:<code>`), `title`, `status`, `detail` (a sentence for a person), `error` (the stable code clients branch on) and extension members such as `period`. Status codes and `Retry-After` are part of the contract. Clients map by `error`, never by prose. The registry of codes lives in `crates/tetera-proto/src/problem.rs`.
 
 ## Versions
 
-The version in the URL is the API version. `X-Askbar-Client-Version` and the 426 `client_too_old` response remain for one case only: the client is too old for this server. The header is required on the client API (and only there): a missing or unreadable one is answered `400 client_version_missing`.
+The version in the URL is the API version. `X-Tetera-Client-Version` and the 426 `client_too_old` response remain for one case only: the client is too old for this server. The header is required on the client API (and only there): a missing or unreadable one is answered `400 client_version_missing`.
 
 ## Links
 
@@ -256,4 +256,4 @@ Each service has its own data and credential volumes and user ID, with no shared
 
 ## Considered and not changed
 
-`askbar-proto` (shared types), the `askbar-pair:` prefix, `src-tauri/` and `ui/` directory names (Tauri convention), now under `clients/desktop/` ([ADR 0033](adr/0033-repository-layout.md)).
+`tetera-proto` (shared types), the `tetera-pair:` prefix, `src-tauri/` and `ui/` directory names (Tauri convention), now under `clients/desktop/` ([ADR 0033](adr/0033-repository-layout.md)).

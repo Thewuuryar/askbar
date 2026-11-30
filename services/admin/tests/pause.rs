@@ -13,7 +13,7 @@ async fn make_user(t: &common::T, name: &str) -> String {
 }
 
 fn pushed_paused(t: &common::T) -> Vec<String> {
-    askbar_server::snapshot::current(&t.server.db.lock().unwrap()).unwrap().unwrap().paused_user_ids
+    tetera_server::snapshot::current(&t.server.db.lock().unwrap()).unwrap().unwrap().paused_user_ids
 }
 
 #[tokio::test]
@@ -66,7 +66,7 @@ async fn the_gateway_is_given_the_pause_the_budget_the_kill_switch_and_how_each_
         assert_eq!(st, 201, "{name}");
     }
     assert_eq!(t.call(M::POST, &format!("/api/admin/v1/users/{alice}/pause"), json!(null)).await.0, 204);
-    let disp = serde_json::to_value(askbar_proto::DisplaySettings::default()).unwrap();
+    let disp = serde_json::to_value(tetera_proto::DisplaySettings::default()).unwrap();
     // (The budget numbers have their own routes today: set them in the table the snapshot reads.)
     t.admin.db.lock().await.conn().execute("UPDATE budgets SET daily_tokens = 1000, monthly_tokens = 20000 WHERE id = 1", []).unwrap();
     let save = json!({ "system_prompt": "x", "display": disp, "kill_switch": true, "kill_switch_aborts_running": false });
@@ -74,19 +74,19 @@ async fn the_gateway_is_given_the_pause_the_budget_the_kill_switch_and_how_each_
 
     let cfg = {
         let db = t.admin.db.lock().await;
-        askbar_admin::gateway_link::build_config(db.conn(), &t.admin.secrets, None).unwrap()
+        tetera_admin::gateway_link::build_config(db.conn(), &t.admin.secrets, None).unwrap()
     };
     assert_eq!(cfg.paused_users, [alice]);
     assert_eq!((cfg.budget.daily_tokens, cfg.budget.monthly_tokens), (Some(1000), Some(20000)));
     assert!(cfg.kill_switch && !cfg.kill_switch_aborts_running);
     let billing = |n: &str| cfg.providers.iter().find(|p| p.name == n).map(|p| p.billing).unwrap();
-    assert_eq!((billing("metered-one"), billing("flat-one")), (askbar_proto::Billing::Metered, askbar_proto::Billing::Subscription));
+    assert_eq!((billing("metered-one"), billing("flat-one")), (tetera_proto::Billing::Metered, tetera_proto::Billing::Subscription));
     // A change to any of them is a new configuration version, so the gateway is pushed again.
     let v1 = cfg.version;
     t.admin.db.lock().await.conn().execute("UPDATE users SET paused = 0", []).unwrap();
     let v2 = {
         let db = t.admin.db.lock().await;
-        askbar_admin::gateway_link::build_config(db.conn(), &t.admin.secrets, None).unwrap().version
+        tetera_admin::gateway_link::build_config(db.conn(), &t.admin.secrets, None).unwrap().version
     };
     assert_ne!(v1, v2);
 }

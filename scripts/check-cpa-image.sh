@@ -8,7 +8,7 @@ set -u
 cd "$(dirname "$0")/.."
 IMAGE=$(sed -n 's/^FROM \(eceasy\/cli-proxy-api:[^ ]*\) AS cpa$/\1/p' Dockerfile)
 [ -n "$IMAGE" ] || { echo "no pinned image found in the Dockerfile" >&2; exit 2; }
-PORT=${CPA_CHECK_PORT:-18317}; NAME=askbar-cpa-image-check; WORK=$(mktemp -d)
+PORT=${CPA_CHECK_PORT:-18317}; NAME=tetera-cpa-image-check; WORK=$(mktemp -d)
 cleanup() { docker rm -f "$NAME" >/dev/null 2>&1; rm -rf "$WORK"; }
 trap cleanup EXIT
 pass=0; failn=0

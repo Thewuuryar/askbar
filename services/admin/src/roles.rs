@@ -5,13 +5,13 @@
 
 use crate::web::{err, Failure};
 use crate::AdminState;
-use askbar_proto::gateway::Role;
-use askbar_proto::{CatalogEntry, ErrorCode};
 use axum::{extract::Path, extract::State, http::StatusCode, Json};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use tetera_proto::gateway::Role;
+use tetera_proto::{CatalogEntry, ErrorCode};
 
 /// Every role, in the order the page lists them.
 const ROLES: [Role; 6] =
@@ -60,7 +60,7 @@ pub fn pushed(conn: &Connection) -> rusqlite::Result<BTreeMap<Role, String>> {
     let mut out = BTreeMap::new();
     for (role, pin) in saved(conn)? {
         if let (Ok(role), true) = (parse(&role), approved(conn, &pin)?) {
-            out.insert(role, askbar_proto::model_id(&pin.provider_id, &pin.model));
+            out.insert(role, tetera_proto::model_id(&pin.provider_id, &pin.model));
         }
     }
     Ok(out)
@@ -88,17 +88,17 @@ pub async fn put(
     State(state): St,
     notes: Option<axum::Extension<crate::actions::ActionNotes>>,
     Path(role): Path<String>,
-    askbar_proto::http::ApiJson(pin): askbar_proto::http::ApiJson<Pin>,
+    tetera_proto::http::ApiJson(pin): tetera_proto::http::ApiJson<Pin>,
 ) -> Result<Json<Pin>, Failure> {
     let r = parse(&role)?;
     if let Some(axum::Extension(n)) = &notes {
         n.add("role", name(r).into());
-        n.add("model", askbar_proto::model_id(&pin.provider_id, &pin.model).into());
+        n.add("model", tetera_proto::model_id(&pin.provider_id, &pin.model).into());
     }
     let db = state.db.lock().await;
     let conn = db.conn();
     if !approved(conn, &pin).map_err(internal)? {
-        return Err(askbar_proto::http::ApiError::new(
+        return Err(tetera_proto::http::ApiError::new(
             ErrorCode::ModelNotApproved,
             "That model is not approved. Approve it under Providers first.",
         ));

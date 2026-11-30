@@ -15,20 +15,6 @@ pub mod limits;
 pub mod releases;
 pub mod templates;
 
-use askbar_proto::alerter::{
-    AlerterConfig, AlerterStatus, Channel, ChannelResult, Event, EventTaken, Fields, Kind, NtfyConfig, Refusal, ReleaseStatus, Sender,
-    Severity, SmtpConfig, TestResult,
-};
-use askbar_proto::http::ApiError;
-use askbar_proto::links::{ADMIN_ALERTER, AUDITOR_ALERTER};
-use askbar_proto::paths::ALERTER_V1;
-use askbar_proto::ErrorCode;
-use askbar_service::audit_client::{now_parts, AuditClient};
-use askbar_service::configured::Gate;
-pub use askbar_service::links::RouteEntry;
-use askbar_service::links::{self, Caller, LinkDef, Links, Routes};
-use askbar_service::restart::Restarter;
-use askbar_service::status::BootId;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::routing::{get, post, put};
@@ -40,6 +26,20 @@ use std::path::{Path as FsPath, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 use templates::Rendered;
+use tetera_proto::alerter::{
+    AlerterConfig, AlerterStatus, Channel, ChannelResult, Event, EventTaken, Fields, Kind, NtfyConfig, Refusal, ReleaseStatus, Sender,
+    Severity, SmtpConfig, TestResult,
+};
+use tetera_proto::http::ApiError;
+use tetera_proto::links::{ADMIN_ALERTER, AUDITOR_ALERTER};
+use tetera_proto::paths::ALERTER_V1;
+use tetera_proto::ErrorCode;
+use tetera_service::audit_client::{now_parts, AuditClient};
+use tetera_service::configured::Gate;
+pub use tetera_service::links::RouteEntry;
+use tetera_service::links::{self, Caller, LinkDef, Links, Routes};
+use tetera_service::restart::Restarter;
+use tetera_service::status::BootId;
 use tokio::sync::Notify;
 
 /// The port both listeners use, on the address each caller's network gives them.
@@ -111,7 +111,7 @@ fn env_addr(name: &str) -> Option<String> {
 pub(crate) fn http_client(proxy: Option<&str>) -> reqwest::Client {
     let mut b = reqwest::Client::builder().connect_timeout(Duration::from_secs(5)).no_proxy();
     if let Some(url) = proxy {
-        b = b.proxy(reqwest::Proxy::all(url).expect("ASKBAR_EGRESS_PROXY_URL"));
+        b = b.proxy(reqwest::Proxy::all(url).expect("TETERA_EGRESS_PROXY_URL"));
     }
     b.build().expect("reqwest client")
 }
@@ -142,8 +142,8 @@ impl Alerter {
         Arc::new(Alerter {
             boot_id,
             audit,
-            http: http_client(env_addr("ASKBAR_EGRESS_PROXY_URL").as_deref()),
-            relay: env_addr("ASKBAR_EGRESS_RELAY_ADDR"),
+            http: http_client(env_addr("TETERA_EGRESS_PROXY_URL").as_deref()),
+            relay: env_addr("TETERA_EGRESS_RELAY_ADDR"),
             config: RwLock::new(None),
             state: Mutex::new(state),
             ledger,
@@ -181,7 +181,7 @@ impl Alerter {
             version: c.version,
             ntfy: c.ntfy.clone(),
             email: c.email.clone(),
-            backup_public_key: c.backup_public_key.clone().filter(|k| askbar_service::backup::is_recipient(k)),
+            backup_public_key: c.backup_public_key.clone().filter(|k| tetera_service::backup::is_recipient(k)),
         }));
         tracing::info!(version = c.version, ntfy = c.ntfy.is_some(), email = c.email.is_some(), "configuration applied");
         self.audit.config_applied(c.version as i64);
@@ -450,20 +450,20 @@ pub fn admin_links(token_dir: &FsPath) -> Links {
     links_for(token_dir, &LINKS[1])
 }
 
-/// Where the release check asks: `ASKBAR_ALERTER_RELEASES_URL` (an address, for a mock or a mirror; `off` for no check),
+/// Where the release check asks: `TETERA_ALERTER_RELEASES_URL` (an address, for a mock or a mirror; `off` for no check),
 /// otherwise GitHub's latest-release API for the public repository.
 fn release_url() -> String {
-    std::env::var("ASKBAR_ALERTER_RELEASES_URL").ok().filter(|u| !u.trim().is_empty()).unwrap_or_else(|| releases::DEFAULT_URL.into())
+    std::env::var("TETERA_ALERTER_RELEASES_URL").ok().filter(|u| !u.trim().is_empty()).unwrap_or_else(|| releases::DEFAULT_URL.into())
 }
 
-/// The credential volume, read-only: `ASKBAR_ALERTER_TOKEN_DIR`, default `/alerter-token`.
+/// The credential volume, read-only: `TETERA_ALERTER_TOKEN_DIR`, default `/alerter-token`.
 pub fn token_dir() -> PathBuf {
-    links::token_dir("ASKBAR_ALERTER_TOKEN_DIR", "/alerter-token")
+    links::token_dir("TETERA_ALERTER_TOKEN_DIR", "/alerter-token")
 }
 
-/// The data volume: `ASKBAR_ALERTER_DATA_DIR`, default `/alerter-data`.
+/// The data volume: `TETERA_ALERTER_DATA_DIR`, default `/alerter-data`.
 pub fn data_dir() -> PathBuf {
-    std::env::var("ASKBAR_ALERTER_DATA_DIR").ok().filter(|p| !p.trim().is_empty()).map_or_else(|| "/alerter-data".into(), PathBuf::from)
+    std::env::var("TETERA_ALERTER_DATA_DIR").ok().filter(|p| !p.trim().is_empty()).map_or_else(|| "/alerter-data".into(), PathBuf::from)
 }
 
 // ------------------------------------------------------------------ the routes
@@ -483,8 +483,8 @@ pub fn auditor_router(a: Arc<Alerter>, links: Links) -> Router {
     let gate = gate(&a);
     let protected = Router::new()
         .route(&full("/events"), post(events))
-        .layer(axum::middleware::from_fn_with_state(gate, askbar_service::configured::require))
-        .layer(axum::middleware::from_fn_with_state(links, askbar_service::links::require));
+        .layer(axum::middleware::from_fn_with_state(gate, tetera_service::configured::require))
+        .layer(axum::middleware::from_fn_with_state(links, tetera_service::links::require));
     shell(a, protected)
 }
 
@@ -495,14 +495,14 @@ pub fn admin_router(a: Arc<Alerter>, links: Links) -> Router {
     let protected = Router::new()
         .route(&full("/status"), get(status))
         .route(&full("/config"), put(put_config))
-        .route(&full("/restart"), post(askbar_service::restart::handler).with_state(restart))
+        .route(&full("/restart"), post(tetera_service::restart::handler).with_state(restart))
         .route(&full("/events"), post(events))
         .route(&full("/test"), post(test))
         .route(&full("/releases"), get(releases))
         .route(&full("/exports"), post(export))
         .route(&full("/imports"), post(import))
-        .layer(axum::middleware::from_fn_with_state(gate, askbar_service::configured::require))
-        .layer(axum::middleware::from_fn_with_state(links, askbar_service::links::require));
+        .layer(axum::middleware::from_fn_with_state(gate, tetera_service::configured::require))
+        .layer(axum::middleware::from_fn_with_state(links, tetera_service::links::require));
     shell(a, protected)
 }
 
@@ -580,11 +580,11 @@ async fn export(State(a): St) -> Result<axum::response::Response, Failure> {
         let mut tar = Vec::new();
         for name in [ledger::FILE, releases::FILE] {
             if let Ok(data) = std::fs::read(dir.join(name)) {
-                askbar_service::tar::append(&mut tar, name, &data, now);
+                tetera_service::tar::append(&mut tar, name, &data, now);
             }
         }
-        askbar_service::tar::finish(&mut tar);
-        askbar_service::backup::encrypt(&recipient, &tar).map_err(|_| internal())
+        tetera_service::tar::finish(&mut tar);
+        tetera_service::backup::encrypt(&recipient, &tar).map_err(|_| internal())
     })
     .await
     .map_err(|_| ApiError::code(ErrorCode::Internal))??;
@@ -599,7 +599,7 @@ async fn export(State(a): St) -> Result<axum::response::Response, Failure> {
 /// there). Both are read and checked before either is kept, so a refused import changes nothing. It answers before the settings arrive:
 /// a restore comes first, and the admin pushes the settings after.
 async fn import(State(a): St, body: Bytes) -> Result<Json<serde_json::Value>, Failure> {
-    let files = askbar_service::tar::read(&body).ok_or_else(|| bad("The import is not a backup this alerter made."))?;
+    let files = tetera_service::tar::read(&body).ok_or_else(|| bad("The import is not a backup this alerter made."))?;
     let (mut ledger_state, mut release_state) = (None, None);
     for (name, data) in &files {
         match name.as_str() {

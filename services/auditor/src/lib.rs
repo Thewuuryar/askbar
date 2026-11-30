@@ -14,17 +14,6 @@ pub mod disk;
 pub mod ingest;
 pub mod rules;
 
-use askbar_audit::{AdminActionWrite, AlertDeliveryWrite, AppendError, PayloadWrite, Record, Recorder};
-use askbar_proto::audit as wire;
-use askbar_proto::http::ApiError;
-use askbar_proto::links::{
-    ADMIN_AUDITOR_APPEND, ADMIN_AUDITOR_READ, ADMIN_AUDITOR_RESTORE, ALERTER_AUDITOR, MCP_GATEWAY_AUDITOR, MODEL_GATEWAY_AUDITOR,
-    MODEL_GATEWAY_AUDITOR_READ, SERVER_AUDITOR,
-};
-use askbar_proto::paths::{self, AUDIT_V1};
-use askbar_proto::ErrorCode;
-use askbar_service::links::{Allow, Caller, Link, Links};
-use askbar_service::status::BootId;
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{Method, StatusCode};
@@ -36,6 +25,17 @@ use std::collections::HashMap;
 use std::path::{Path as FsPath, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tetera_audit::{AdminActionWrite, AlertDeliveryWrite, AppendError, PayloadWrite, Record, Recorder};
+use tetera_proto::audit as wire;
+use tetera_proto::http::ApiError;
+use tetera_proto::links::{
+    ADMIN_AUDITOR_APPEND, ADMIN_AUDITOR_READ, ADMIN_AUDITOR_RESTORE, ALERTER_AUDITOR, MCP_GATEWAY_AUDITOR, MODEL_GATEWAY_AUDITOR,
+    MODEL_GATEWAY_AUDITOR_READ, SERVER_AUDITOR,
+};
+use tetera_proto::paths::{self, AUDIT_V1};
+use tetera_proto::ErrorCode;
+use tetera_service::links::{Allow, Caller, Link, Links};
+use tetera_service::status::BootId;
 
 /// The port the auditor listens on, on every interface (it joins only `audit-*` networks, one per caller).
 pub const DEFAULT_PORT: u16 = 8083;
@@ -136,9 +136,9 @@ impl Auditor {
     pub fn retention_days(&self) -> u32 {
         self.recorder
             .reader()
-            .and_then(|conn| askbar_audit::get_setting(&conn, RETENTION_KEY).ok().flatten())
+            .and_then(|conn| tetera_audit::get_setting(&conn, RETENTION_KEY).ok().flatten())
             .and_then(|v| v.parse().ok())
-            .map_or(DEFAULT_RETENTION_DAYS, |d: u32| d.max(askbar_audit::MIN_RETENTION_DAYS))
+            .map_or(DEFAULT_RETENTION_DAYS, |d: u32| d.max(tetera_audit::MIN_RETENTION_DAYS))
     }
 
     /// Runs the time-based rules once: disk, and links that have gone quiet. Nothing happens without rules.
@@ -155,7 +155,7 @@ impl Auditor {
 }
 
 /// The limits on how long sealed content stays open that the admin last recorded in a saved change (idle, total), in minutes.
-fn latest_unseal_limits(conn: &askbar_audit::rusqlite::Connection) -> (Option<u32>, Option<u32>) {
+fn latest_unseal_limits(conn: &tetera_audit::rusqlite::Connection) -> (Option<u32>, Option<u32>) {
     let Ok(mut stmt) = conn.prepare(
         "SELECT detail_json FROM admin_actions WHERE category = 'settings' AND action = 'update' AND outcome = 'done' \
          AND detail_json IS NOT NULL ORDER BY at DESC, rowid DESC LIMIT 200",
@@ -343,7 +343,7 @@ pub fn router(auditor: Arc<Auditor>, links: Links) -> Router {
         .route(&full("/status"), get(status))
         // Inside the token check, so only a request that passed it is noted, and with the caller the token stands for.
         .layer(axum::middleware::from_fn_with_state(auditor.clone(), note_request))
-        .layer(axum::middleware::from_fn_with_state(links, askbar_service::links::require));
+        .layer(axum::middleware::from_fn_with_state(links, tetera_service::links::require));
     Router::new()
         .route(&full("/health"), get(|| async { "ok" }))
         .merge(protected)
@@ -477,7 +477,7 @@ async fn start_span(
     append_created(
         &a,
         id,
-        Record::Start(askbar_audit::SpanStart {
+        Record::Start(tetera_audit::SpanStart {
             id: s.id,
             trace_id: s.trace_id,
             parent_id: s.parent_id,
@@ -509,7 +509,7 @@ async fn finish_span(State(a): St, Path(id): Path<String>, body: Bytes) -> Resul
     append_created(
         &a,
         id.clone(),
-        Record::Finish(askbar_audit::SpanFinish {
+        Record::Finish(tetera_audit::SpanFinish {
             id: id.clone(),
             status: f.status,
             ended_at: f.ended_at,
@@ -644,7 +644,7 @@ async fn add_alert_delivery(
 /// Runs `f` on a read-only connection, off the async threads.
 async fn read<T: Send + 'static>(
     a: &Auditor,
-    f: impl FnOnce(&askbar_audit::rusqlite::Connection) -> askbar_audit::rusqlite::Result<T> + Send + 'static,
+    f: impl FnOnce(&tetera_audit::rusqlite::Connection) -> tetera_audit::rusqlite::Result<T> + Send + 'static,
 ) -> Result<T, Failure> {
     let recorder = a.recorder.clone();
     tokio::task::spawn_blocking(move || {
@@ -665,13 +665,13 @@ struct TracesQuery {
 }
 
 async fn traces(State(a): St, Query(q): Query<TracesQuery>) -> Result<Json<serde_json::Value>, Failure> {
-    let filter = askbar_audit::TraceFilter { status: q.status, provider: q.provider, before: q.before, limit: q.limit };
-    let rows = read(&a, move |conn| askbar_audit::list_traces(conn, &filter)).await?;
+    let filter = tetera_audit::TraceFilter { status: q.status, provider: q.provider, before: q.before, limit: q.limit };
+    let rows = read(&a, move |conn| tetera_audit::list_traces(conn, &filter)).await?;
     Ok(Json(serde_json::Value::Array(rows)))
 }
 
 async fn trace(State(a): St, Path(id): Path<String>) -> Result<Json<serde_json::Value>, Failure> {
-    let rows = read(&a, move |conn| askbar_audit::trace_spans(conn, &id)).await?;
+    let rows = read(&a, move |conn| tetera_audit::trace_spans(conn, &id)).await?;
     if rows.is_empty() {
         return Err(ApiError::new(ErrorCode::NotFound, "No such trace."));
     }
@@ -679,7 +679,7 @@ async fn trace(State(a): St, Path(id): Path<String>) -> Result<Json<serde_json::
 }
 
 async fn get_payloads(State(a): St, Path(id): Path<String>) -> Result<Json<serde_json::Value>, Failure> {
-    let rows = read(&a, move |conn| askbar_audit::span_payloads(conn, &id)).await?;
+    let rows = read(&a, move |conn| tetera_audit::span_payloads(conn, &id)).await?;
     match rows {
         Some(list) => Ok(Json(serde_json::Value::Array(list))),
         None => Err(ApiError::new(ErrorCode::NotFound, "No such span.")),
@@ -698,12 +698,12 @@ fn since_or_day(q: Option<i64>) -> i64 {
 /// Counts and timings, with no cost: the auditor holds no prices, so every cost is null.
 async fn stats(State(a): St, Query(q): Query<SinceQuery>) -> Result<Json<serde_json::Value>, Failure> {
     let since = since_or_day(q.since);
-    Ok(Json(read(&a, move |conn| askbar_audit::stats(conn, since)).await?))
+    Ok(Json(read(&a, move |conn| tetera_audit::stats(conn, since)).await?))
 }
 
 async fn token_counts(State(a): St, Query(q): Query<SinceQuery>) -> Result<Json<serde_json::Value>, Failure> {
     let since = since_or_day(q.since);
-    Ok(Json(serde_json::Value::Array(read(&a, move |conn| askbar_audit::token_counts(conn, since)).await?)))
+    Ok(Json(serde_json::Value::Array(read(&a, move |conn| tetera_audit::token_counts(conn, since)).await?)))
 }
 
 #[derive(serde::Deserialize)]
@@ -713,33 +713,33 @@ struct ActionsQuery {
 }
 
 async fn list_admin_actions(State(a): St, Query(q): Query<ActionsQuery>) -> Result<Json<serde_json::Value>, Failure> {
-    let rows = read(&a, move |conn| askbar_audit::list_admin_actions(conn, q.before.as_deref(), q.limit)).await?;
+    let rows = read(&a, move |conn| tetera_audit::list_admin_actions(conn, q.before.as_deref(), q.limit)).await?;
     Ok(Json(serde_json::Value::Array(rows)))
 }
 
 async fn list_alert_deliveries(State(a): St, Query(q): Query<ActionsQuery>) -> Result<Json<serde_json::Value>, Failure> {
-    let rows = read(&a, move |conn| askbar_audit::list_alert_deliveries(conn, q.before.as_deref(), q.limit)).await?;
+    let rows = read(&a, move |conn| tetera_audit::list_alert_deliveries(conn, q.before.as_deref(), q.limit)).await?;
     Ok(Json(serde_json::Value::Array(rows)))
 }
 
 /// The newest entry of the hash chain: what the admin keeps and checks later.
-async fn chain_head(State(a): St) -> Result<Json<askbar_audit::chain::Head>, Failure> {
-    Ok(Json(read(&a, askbar_audit::chain::head).await?))
+async fn chain_head(State(a): St) -> Result<Json<tetera_audit::chain::Head>, Failure> {
+    Ok(Json(read(&a, tetera_audit::chain::head).await?))
 }
 
 /// The hash of one entry, so the admin can check that the entry it stored is still where it was.
-async fn chain_entry(State(a): St, Path(seq): Path<i64>) -> Result<Json<askbar_audit::chain::Head>, Failure> {
-    let hash = read(&a, move |conn| askbar_audit::chain::entry_hash(conn, seq)).await?;
+async fn chain_entry(State(a): St, Path(seq): Path<i64>) -> Result<Json<tetera_audit::chain::Head>, Failure> {
+    let hash = read(&a, move |conn| tetera_audit::chain::entry_hash(conn, seq)).await?;
     match hash {
-        Some(hash) => Ok(Json(askbar_audit::chain::Head { seq, hash })),
+        Some(hash) => Ok(Json(tetera_audit::chain::Head { seq, hash })),
         None => Err(ApiError::new(ErrorCode::NotFound, "No such entry.")),
     }
 }
 
 /// A full check of the chain: every link, every record against its digest. It reads the whole store, so the admin
 /// asks for it now and then, not every few minutes.
-async fn chain_verify(State(a): St) -> Result<Json<askbar_audit::chain::Report>, Failure> {
-    Ok(Json(read(&a, askbar_audit::chain::verify).await?))
+async fn chain_verify(State(a): St) -> Result<Json<tetera_audit::chain::Report>, Failure> {
+    Ok(Json(read(&a, tetera_audit::chain::verify).await?))
 }
 
 #[derive(serde::Deserialize)]
@@ -750,22 +750,22 @@ struct AccessQuery {
 
 /// Caddy's access lines, newest first.
 async fn list_access_logs(State(a): St, Query(q): Query<AccessQuery>) -> Result<Json<serde_json::Value>, Failure> {
-    let rows = read(&a, move |conn| askbar_audit::list_access_logs(conn, q.before, q.limit)).await?;
+    let rows = read(&a, move |conn| tetera_audit::list_access_logs(conn, q.before, q.limit)).await?;
     Ok(Json(serde_json::Value::Array(rows)))
 }
 
 async fn prunes(State(a): St) -> Result<Json<serde_json::Value>, Failure> {
-    Ok(Json(serde_json::Value::Array(read(&a, askbar_audit::list_prunes).await?)))
+    Ok(Json(serde_json::Value::Array(read(&a, tetera_audit::list_prunes).await?)))
 }
 
 async fn get_retention(State(a): St) -> Json<wire::Retention> {
-    Json(wire::Retention { days: a.retention_days(), floor_days: Some(askbar_audit::MIN_RETENTION_DAYS) })
+    Json(wire::Retention { days: a.retention_days(), floor_days: Some(tetera_audit::MIN_RETENTION_DAYS) })
 }
 
 async fn put_retention(State(a): St, body: Bytes) -> Result<Json<wire::Retention>, Failure> {
     let r: wire::Retention = parse(&body)?;
-    if r.days < askbar_audit::MIN_RETENTION_DAYS {
-        return Err(bad(format!("Records are kept at least {} days.", askbar_audit::MIN_RETENTION_DAYS)));
+    if r.days < tetera_audit::MIN_RETENTION_DAYS {
+        return Err(bad(format!("Records are kept at least {} days.", tetera_audit::MIN_RETENTION_DAYS)));
     }
     if r.days > MAX_RETENTION_DAYS {
         return Err(bad(format!("Records are kept at most {MAX_RETENTION_DAYS} days.")));
@@ -776,7 +776,7 @@ async fn put_retention(State(a): St, body: Bytes) -> Result<Json<wire::Retention
     if let Some(rules) = a.rules() {
         rules.retention_changed(old, r.days);
     }
-    Ok(Json(wire::Retention { days: r.days, floor_days: Some(askbar_audit::MIN_RETENTION_DAYS) }))
+    Ok(Json(wire::Retention { days: r.days, floor_days: Some(tetera_audit::MIN_RETENTION_DAYS) }))
 }
 
 // ------------------------------------------------------------------ the backup export (ADR 0013)
@@ -787,16 +787,16 @@ const EXPORT_PREFIX: &str = ".export-";
 /// `PUT /backup-key`: the public key the export is encrypted to. Kept as a setting of the store; the same key again records nothing.
 async fn put_backup_key(State(a): St, body: Bytes) -> Result<Json<wire::BackupKeyTaken>, Failure> {
     let k: wire::BackupKey = parse(&body)?;
-    if !askbar_service::backup::is_recipient(&k.public_key) {
+    if !tetera_service::backup::is_recipient(&k.public_key) {
         return Err(bad("That is not a backup public key."));
     }
     gate(&a, false)?;
-    let current = a.recorder.reader().and_then(|conn| askbar_audit::get_setting(&conn, BACKUP_KEY).ok().flatten());
+    let current = a.recorder.reader().and_then(|conn| tetera_audit::get_setting(&conn, BACKUP_KEY).ok().flatten());
     let changed = current.as_deref() != Some(k.public_key.as_str());
     if changed {
         append(&a, Record::Setting { key: BACKUP_KEY.into(), value: k.public_key.clone() }).await?;
     }
-    Ok(Json(wire::BackupKeyTaken { fingerprint: askbar_service::backup::fingerprint(&k.public_key), changed }))
+    Ok(Json(wire::BackupKeyTaken { fingerprint: tetera_service::backup::fingerprint(&k.public_key), changed }))
 }
 
 /// Removes the export's work directory however it ends.
@@ -833,8 +833,8 @@ async fn export(State(a): St) -> Result<axum::response::Response, Failure> {
     let recipient = a
         .recorder
         .reader()
-        .and_then(|conn| askbar_audit::get_setting(&conn, BACKUP_KEY).ok().flatten())
-        .filter(|k| askbar_service::backup::is_recipient(k))
+        .and_then(|conn| tetera_audit::get_setting(&conn, BACKUP_KEY).ok().flatten())
+        .filter(|k| tetera_service::backup::is_recipient(k))
         .ok_or_else(|| ApiError::code(ErrorCode::BackupKeyMissing))?;
     let file = a.recorder.path().map(FsPath::to_path_buf).ok_or_else(|| internal(()))?;
     let parent = file.parent().map(FsPath::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
@@ -855,7 +855,7 @@ async fn export(State(a): St) -> Result<axum::response::Response, Failure> {
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())
     ));
     let guard = TempDir(dir.clone());
-    let (mut writer, body) = askbar_service::stream::body();
+    let (mut writer, body) = tetera_service::stream::body();
     let st = a.clone();
     tokio::task::spawn_blocking(move || {
         let (_guard, _release) = (guard, release); // the copy and the slot go when this ends, a vanished client included
@@ -864,10 +864,10 @@ async fn export(State(a): St) -> Result<axum::response::Response, Failure> {
             std::fs::create_dir_all(&dir)?;
             let copy = dir.join("audit.db");
             st.recorder.snapshot_to(&copy)?;
-            let mut tar = askbar_service::backup::encrypt_to(&recipient, &mut writer).map_err(|e| e.to_string())?;
+            let mut tar = tetera_service::backup::encrypt_to(&recipient, &mut writer).map_err(|e| e.to_string())?;
             let len = std::fs::metadata(&copy)?.len();
-            askbar_service::tar::write_file(&mut tar, "audit.db", len, &mut std::fs::File::open(&copy)?, now())?;
-            askbar_service::tar::write_end(&mut tar)?;
+            tetera_service::tar::write_file(&mut tar, "audit.db", len, &mut std::fs::File::open(&copy)?, now())?;
+            tetera_service::tar::write_end(&mut tar)?;
             tar.finish()?;
             writer.flush()?;
             Ok(())
@@ -889,12 +889,12 @@ async fn export(State(a): St) -> Result<axum::response::Response, Failure> {
 /// store that does not check is `400` and changes nothing), and only then is it swapped in, in one step, by the writer, between batches.
 /// The answer is the chain's head, so the admin can keep it as the one it expects. A store that has an audited call is `409 not_empty`,
 /// checked before the body is read and again at the swap. One at a time.
-async fn restore(State(a): St, body: axum::body::Body) -> Result<Json<askbar_audit::chain::Head>, Failure> {
+async fn restore(State(a): St, body: axum::body::Body) -> Result<Json<tetera_audit::chain::Head>, Failure> {
     use futures_util::StreamExt;
     use tokio::io::AsyncWriteExt;
     let bad_body = |what: &str| bad(what.to_string());
     gate(&a, false)?;
-    let empty = |a: &Auditor| a.recorder.reader().map(|c| askbar_audit::is_empty_of_content(&c)).transpose();
+    let empty = |a: &Auditor| a.recorder.reader().map(|c| tetera_audit::is_empty_of_content(&c)).transpose();
     if !empty(&a).map_err(internal)?.unwrap_or(false) {
         return Err(ApiError::code(ErrorCode::NotEmpty));
     }
@@ -939,7 +939,7 @@ async fn restore(State(a): St, body: axum::body::Body) -> Result<Json<askbar_aud
         let mut file = std::fs::File::open(&tar_path).map_err(internal)?;
         let mut seen = false;
         let mut refused: Option<&'static str> = None;
-        let read = askbar_service::tar::for_each(&mut file, |name, _size, data| {
+        let read = tetera_service::tar::for_each(&mut file, |name, _size, data| {
             if name != "audit.db" || std::mem::replace(&mut seen, true) {
                 refused = Some("The backup holds a file this auditor did not make.");
                 return Err(std::io::Error::other("refused"));
@@ -955,13 +955,13 @@ async fn restore(State(a): St, body: axum::body::Body) -> Result<Json<askbar_aud
         if !seen {
             return Err(bad("The backup has no audit store."));
         }
-        let db = askbar_audit::AuditDb::open(&st).map_err(|e| match e {
-            askbar_audit::AuditError::UnexpectedVersion { found, expected } if found > expected as i64 => {
+        let db = tetera_audit::AuditDb::open(&st).map_err(|e| match e {
+            tetera_audit::AuditError::UnexpectedVersion { found, expected } if found > expected as i64 => {
                 ApiError::code(ErrorCode::BackupNewerRelease)
             }
             _ => bad("The backup holds a store this auditor cannot read."),
         })?;
-        let report = askbar_audit::chain::verify(db.conn()).map_err(internal)?;
+        let report = tetera_audit::chain::verify(db.conn()).map_err(internal)?;
         if !report.problems.is_empty() {
             return Err(bad("The audit chain in the backup does not check, so it was not restored."));
         }
@@ -977,8 +977,8 @@ async fn restore(State(a): St, body: axum::body::Body) -> Result<Json<askbar_aud
     }
     match a.recorder.restore(staged).await {
         Ok(head) => Ok(Json(head)),
-        Err(askbar_audit::RestoreError::NotEmpty) => Err(ApiError::code(ErrorCode::NotEmpty)),
-        Err(askbar_audit::RestoreError::Db(e)) => {
+        Err(tetera_audit::RestoreError::NotEmpty) => Err(ApiError::code(ErrorCode::NotEmpty)),
+        Err(tetera_audit::RestoreError::Db(e)) => {
             tracing::warn!("an audit restore failed: {e}");
             Err(internal(()))
         }
@@ -994,7 +994,7 @@ impl Drop for ExportSlot {
 }
 
 async fn status(State(a): St) -> Json<serde_json::Value> {
-    let mut body = askbar_service::status::body(None, &a.boot_id);
+    let mut body = tetera_service::status::body(None, &a.boot_id);
     // How many of Caddy's lines were not kept: dropped because the queue was busy, or not an access line (plan step 2.9).
     body["access_lines_dropped"] = a.recorder.access_dropped().into();
     body["access_lines_refused"] = a.access_refused.load(std::sync::atomic::Ordering::Relaxed).into();
@@ -1003,7 +1003,7 @@ async fn status(State(a): St) -> Json<serde_json::Value> {
     Json(body)
 }
 
-/// Where the hash files are: `ASKBAR_AUDITOR_TOKEN_DIR`, default `/auditor-token`.
+/// Where the hash files are: `TETERA_AUDITOR_TOKEN_DIR`, default `/auditor-token`.
 pub fn token_dir() -> PathBuf {
-    std::env::var("ASKBAR_AUDITOR_TOKEN_DIR").ok().filter(|p| !p.trim().is_empty()).map_or_else(|| "/auditor-token".into(), PathBuf::from)
+    std::env::var("TETERA_AUDITOR_TOKEN_DIR").ok().filter(|p| !p.trim().is_empty()).map_or_else(|| "/auditor-token".into(), PathBuf::from)
 }

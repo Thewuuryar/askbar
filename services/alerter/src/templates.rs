@@ -3,7 +3,7 @@
 //! The text is the alerter's own: a sender chooses a kind and fills typed fields, so a compromised sender cannot make
 //! the alerter say anything else. No sentence ever holds a token, a secret, a prompt or a reply.
 
-use askbar_proto::alerter::{Event, Kind, Period};
+use tetera_proto::alerter::{Event, Kind, Period};
 
 /// What is sent: a short title and the sentence.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,8 +79,8 @@ pub fn render(e: &Event) -> Rendered {
         Kind::BackupFailed => ("A backup failed", "The last backup did not finish. Look at the Backup page.".to_string()),
         Kind::BackupMissed => ("A backup is overdue", format!("No backup has finished for {} minutes.", f.minutes.unwrap_or(0))),
         Kind::RestorePerformed => ("A restore was performed", "A backup was restored into this install.".to_string()),
-        Kind::ReleaseAvailable => ("A new Askbar release", format!("Askbar {} is available.", name(&f.version))),
-        Kind::Test => ("Askbar test alert", "This is a test alert. If you can read it, delivery works.".to_string()),
+        Kind::ReleaseAvailable => ("A new Tetera release", format!("Tetera {} is available.", name(&f.version))),
+        Kind::Test => ("Tetera test alert", "This is a test alert. If you can read it, delivery works.".to_string()),
     };
     Rendered { title: title.to_string(), body }
 }
@@ -88,17 +88,17 @@ pub fn render(e: &Event) -> Rendered {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use askbar_proto::alerter::{Fields, Sender};
+    use tetera_proto::alerter::{Fields, Sender};
 
     /// A well-formed event of `kind`, with a marker in every string field.
     pub(crate) fn sample(kind: Kind) -> Event {
         let mut f = Fields::default();
         for field in kind.fields() {
-            use askbar_proto::alerter::Field::*;
+            use tetera_proto::alerter::Field::*;
             match field {
                 Link => f.link = Some("admin-server".into()),
                 Service => f.service = Some("model-gateway".into()),
-                Period => f.period = Some(askbar_proto::alerter::Period::Month),
+                Period => f.period = Some(tetera_proto::alerter::Period::Month),
                 Percent => f.percent = Some(80),
                 Count => f.count = Some(3),
                 Minutes => f.minutes = Some(7),
@@ -106,7 +106,7 @@ mod tests {
                 Version => f.version = Some("1.2.3".into()),
             }
         }
-        let severity = if kind == Kind::BudgetThreshold { askbar_proto::alerter::Severity::Warning } else { kind.severity() };
+        let severity = if kind == Kind::BudgetThreshold { tetera_proto::alerter::Severity::Warning } else { kind.severity() };
         Event { kind, severity, at: 1, fields: f }
     }
 

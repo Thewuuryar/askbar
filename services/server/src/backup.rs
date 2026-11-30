@@ -12,11 +12,11 @@
 
 use crate::error::ApiError;
 use crate::AppState;
-use askbar_proto::problem::ErrorCode;
-use askbar_service::backup;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use tetera_proto::problem::ErrorCode;
+use tetera_service::backup;
 
 fn internal_error<E>(_: E) -> ApiError {
     ApiError::new(ErrorCode::Internal, "Could not make the backup.")
@@ -76,7 +76,7 @@ fn space_copy(space: &crate::Space, path: &Path) -> rusqlite::Result<()> {
 /// One file of the export, streamed into the tar, then deleted.
 fn add_file<W: Write>(tar: &mut W, name: &str, path: &Path, mtime: i64) -> std::io::Result<()> {
     let size = std::fs::metadata(path)?.len();
-    askbar_service::tar::write_file(tar, name, size, &mut std::fs::File::open(path)?, mtime)?;
+    tetera_service::tar::write_file(tar, name, size, &mut std::fs::File::open(path)?, mtime)?;
     std::fs::remove_file(path)
 }
 
@@ -95,7 +95,7 @@ fn write_export<W: Write>(state: &AppState, dir: &Path, recipient: &str, out: W)
         space_copy(&space, &path)?;
         add_file(&mut tar, &format!("spaces/{}.db", space.id), &path, now)?;
     }
-    askbar_service::tar::write_end(&mut tar)?;
+    tetera_service::tar::write_end(&mut tar)?;
     tar.finish()?;
     Ok(())
 }
@@ -113,7 +113,7 @@ pub async fn response(state: Arc<AppState>) -> Result<axum::response::Response, 
     clear_stale(&parent);
     let dir = parent.join(format!("{PREFIX}{}", crate::ids::new_id()));
     let guard = TempDir(dir.clone());
-    let (mut writer, body) = askbar_service::stream::body();
+    let (mut writer, body) = tetera_service::stream::body();
     let st = state.clone();
     tokio::task::spawn_blocking(move || {
         let _guard = guard; // the work directory goes when this ends, a failure or a vanished client included
@@ -124,7 +124,7 @@ pub async fn response(state: Arc<AppState>) -> Result<axum::response::Response, 
             writer.fail();
         }
     });
-    let filename = format!("askbar-server-backup-{}.tar.age", stamp(crate::auth::now()));
+    let filename = format!("tetera-server-backup-{}.tar.age", stamp(crate::auth::now()));
     axum::response::Response::builder()
         .header(header::CONTENT_TYPE, "application/octet-stream")
         .header(header::CONTENT_DISPOSITION, format!("attachment; filename=\"{filename}\""))

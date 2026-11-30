@@ -6,27 +6,27 @@
 //! can check a caller but can never act as one.
 
 use crate::db::AdminDb;
-use askbar_proto::{Budget, DisplaySettings, Snapshot, SnapshotPairCode, SnapshotProvider};
 use rusqlite::OptionalExtension;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
+use tetera_proto::{Budget, DisplaySettings, Snapshot, SnapshotPairCode, SnapshotProvider};
 use tokio::sync::Mutex;
 use tokio::sync::Notify;
 
 /// The link this module is the caller of, as `bootstrap` names it (ADR 0049).
 pub const LINK: &str = "admin-server";
 
-/// Where the secrets of the admin's own are kept: `ASKBAR_ADMIN_SECRETS_DIR`, default `/admin-secrets`.
+/// Where the secrets of the admin's own are kept: `TETERA_ADMIN_SECRETS_DIR`, default `/admin-secrets`.
 pub fn secrets_dir() -> PathBuf {
-    PathBuf::from(crate::env_or("ASKBAR_ADMIN_SECRETS_DIR", "/admin-secrets"))
+    PathBuf::from(crate::env_or("TETERA_ADMIN_SECRETS_DIR", "/admin-secrets"))
 }
 
-/// The admin's credential volume, read-only: `ASKBAR_ADMIN_TOKEN_DIR`, default `/admin-token`.
+/// The admin's credential volume, read-only: `TETERA_ADMIN_TOKEN_DIR`, default `/admin-token`.
 pub fn token_dir() -> PathBuf {
-    PathBuf::from(crate::env_or("ASKBAR_ADMIN_TOKEN_DIR", "/admin-token"))
+    PathBuf::from(crate::env_or("TETERA_ADMIN_TOKEN_DIR", "/admin-token"))
 }
 
 /// The token this admin sends to the server, made by `bootstrap`.
@@ -34,9 +34,9 @@ pub fn token_file(token_dir: &Path) -> PathBuf {
     token_dir.join("call").join(format!("{LINK}.token"))
 }
 
-/// The server's server API: `ASKBAR_SERVER_API_URL`, default `http://server:8082`.
+/// The server's server API: `TETERA_SERVER_API_URL`, default `http://server:8082`.
 pub fn server_url() -> String {
-    crate::env_or("ASKBAR_SERVER_API_URL", "http://server:8082")
+    crate::env_or("TETERA_SERVER_API_URL", "http://server:8082")
 }
 
 pub fn sha256_hex(s: &str) -> String {
@@ -121,9 +121,9 @@ pub fn build_snapshot(conn: &rusqlite::Connection) -> rusqlite::Result<Snapshot>
                 temperature: r.get(6)?,
                 headers: serde_json::from_str(&r.get::<_, String>(7)?).unwrap_or_default(),
                 billing: if r.get::<_, String>(8)? == "subscription" {
-                    askbar_proto::Billing::Subscription
+                    tetera_proto::Billing::Subscription
                 } else {
-                    askbar_proto::Billing::Metered
+                    tetera_proto::Billing::Metered
                 },
                 price_in: r.get(9)?,
                 price_out: r.get(10)?,
@@ -176,7 +176,7 @@ pub fn build_snapshot(conn: &rusqlite::Connection) -> rusqlite::Result<Snapshot>
     // The privacy notice and the AI warning (ADR 0012): on unless switched off, with the default wording unless the administrator
     // wrote their own. The version of the notice is worked out here, from the wording and the retention.
     let flag = |key: &str| -> rusqlite::Result<bool> { Ok(setting(conn, key)?.is_none_or(|v| v.trim() != "0")) };
-    let policy = askbar_proto::Policy::new(
+    let policy = tetera_proto::Policy::new(
         flag("privacy_notice_enabled")?,
         &setting(conn, "privacy_notice_text")?.unwrap_or_default(),
         flag("ai_warning_enabled")?,
@@ -196,7 +196,7 @@ pub fn build_snapshot(conn: &rusqlite::Connection) -> rusqlite::Result<Snapshot>
         users: {
             let mut stmt = conn.prepare("SELECT id, name FROM users ORDER BY created_at, name")?;
             let rows = stmt
-                .query_map([], |r| Ok(askbar_proto::SnapshotUser { id: r.get(0)?, name: r.get(1)? }))?
+                .query_map([], |r| Ok(tetera_proto::SnapshotUser { id: r.get(0)?, name: r.get(1)? }))?
                 .collect::<Result<Vec<_>, _>>()?;
             rows
         },
@@ -216,12 +216,12 @@ pub fn build_snapshot(conn: &rusqlite::Connection) -> rusqlite::Result<Snapshot>
         // Absent on installs that never set it: the default applies, no migration needed.
         generation_timeout_secs: setting(conn, "generation_timeout_secs")?
             .and_then(|s| s.trim().parse().ok())
-            .unwrap_or(askbar_proto::DEFAULT_GENERATION_TIMEOUT_SECS),
+            .unwrap_or(tetera_proto::DEFAULT_GENERATION_TIMEOUT_SECS),
         // Absent or unreadable: 0, the whole conversation, as before the setting existed.
         history_turns: setting(conn, "history_turns")?.and_then(|s| s.trim().parse().ok()).unwrap_or(0),
         // Public half only; the keyring holds nothing else.
         audit_public_key: active_audit_key(conn)?
-            .map(|k| askbar_proto::AuditKey { key_id: k.key_id, public_key: k.public_key.iter().map(|b| format!("{b:02x}")).collect() }),
+            .map(|k| tetera_proto::AuditKey { key_id: k.key_id, public_key: k.public_key.iter().map(|b| format!("{b:02x}")).collect() }),
     })
 }
 
@@ -378,7 +378,7 @@ impl ServerLink {
         let result = async {
             let resp = self
                 .http
-                .put(format!("{}{}", self.base, askbar_proto::paths::join(askbar_proto::paths::SERVER_V1, "/config")))
+                .put(format!("{}{}", self.base, tetera_proto::paths::join(tetera_proto::paths::SERVER_V1, "/config")))
                 .bearer_auth(&self.token)
                 .json(snapshot)
                 .send()
@@ -488,7 +488,7 @@ impl ServerLink {
         async {
             let r = self
                 .http
-                .get(format!("{}{}", self.base, askbar_proto::paths::join(askbar_proto::paths::SERVER_V1, "/status")))
+                .get(format!("{}{}", self.base, tetera_proto::paths::join(tetera_proto::paths::SERVER_V1, "/status")))
                 .bearer_auth(&self.token)
                 .timeout(Duration::from_secs(3))
                 .send()

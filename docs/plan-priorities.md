@@ -86,7 +86,7 @@ Track 1's steps live in several plans. For a step named by ID (for example AV2.1
 
 ## Track 1: web search
 
-Starts only after 1.0 ships: [ADR 0002](adr/0002-v1-scope-limits-and-ship-criteria.md) keeps Askbar conversation-only through 1.0.
+Starts only after 1.0 ships: [ADR 0002](adr/0002-v1-scope-limits-and-ship-criteria.md) keeps Tetera conversation-only through 1.0.
 
 ### Quick search: what it is
 
@@ -97,7 +97,7 @@ The user turns on "Search the web" for one message. Then, with no loop:
 3. **Fetch.** It fetches up to 3 pages, only from those results (ADR 0019 rule 1). It skips result URLs that carry query data, because ADR 0019 rule 3 asks for approval there, and lists them as unfetched sources instead.
 4. **Answer.** The `search.writer` role answers from the fetched text, which is wrapped in untrusted-content markers (datamarking, as in Microsoft's spotlighting), with numbered sources. The reply lists the queries used and the sources.
 
-Fetched pages are not written into history; only the answer is. The limits (3 queries, 200 characters, 3 pages, searches per user per hour) go in `constants.rs` with bounds in `askbar-proto`.
+Fetched pages are not written into history; only the answer is. The limits (3 queries, 200 characters, 3 pages, searches per user per hour) go in `constants.rs` with bounds in `tetera-proto`.
 
 ### Quick search: why it needs no judge
 
@@ -171,7 +171,7 @@ Until then, roles use admin-pinned models, usage counts against token budgets pe
 #### W4: roles without tiers
 
 - [x] **W4.1** `feat(proto): add model roles and role pins` · haiku · after O0.1
-  Files: `crates/askbar-proto/src/gateway.rs`, tests.
+  Files: `crates/tetera-proto/src/gateway.rs`, tests.
   Do: `Role` with `chat.manual`, `search.query` and `search.writer` now, and `research.researcher`, `research.writer` and `judge.review` added in W7; `role_pins: BTreeMap<Role, ModelId>` on `GatewayConfig`; `role` optional on `ChatRequest`. The type names match tiered routing P1.1, so track 4 adds tiers to the same types.
   Accept: old config and request JSON parse unchanged; a request naming an unpinned role is refused with an `ErrorCode`.
 - [x] **W4.2** `feat(admin): pin a model for each role` · sonnet · after W4.1
@@ -182,7 +182,7 @@ Until then, roles use admin-pinned models, usage counts against token budgets pe
 #### W5: quick search
 
 - [x] **W5.1** `feat(proto): add quick search types, limits and constants` · haiku · after W4.1, P5.2
-  Files: `crates/askbar-proto/src/{lib,approval}.rs`, `docs/openapi/client.v1.yaml`, `docs/wire-contract.md`, `services/admin/src/{constants,gateway_link,server_link}.rs`.
+  Files: `crates/tetera-proto/src/{lib,approval}.rs`, `docs/openapi/client.v1.yaml`, `docs/wire-contract.md`, `services/admin/src/{constants,gateway_link,server_link}.rs`.
   Do:
   - an optional `web_search: bool` on the client's chat request;
   - reply events gain optional `queries` and `sources` (title, URL, fetched or not);
@@ -231,7 +231,7 @@ Until then, roles use admin-pinned models, usage counts against token budgets pe
 - 1.0 released.
 - G8: egress proxy software and licence, new container.
 - G13: decided 2026-11-24, no third-party gateway: an own Rust front with native `search` and `fetch`.
-- G9: decided 2026-11-24: `ring` for Ed25519, sign and verify in `askbar-service`, the `mcp-gateway` and `searxng` containers. Open: accepting the MCP gateway ADR.
+- G9: decided 2026-11-24: `ring` for Ed25519, sign and verify in `tetera-service`, the `mcp-gateway` and `searxng` containers. Open: accepting the MCP gateway ADR.
 - G14: decided 2026-11-24: engines duckduckgo, brave, mojeek and wikipedia. Host list approved 2026-11-25: api.mwmbl.org, html.duckduckgo.com, search.brave.com, search.yahoo.com (engines as shipped: duckduckgo, brave, yahoo, mwmbl; mojeek is inactive upstream and wikipedia needs a contact URL).
 - G15: decided 2026-11-24: fetch has its own egress source; the proxy blocks private ranges, the front does the rest. robots.txt: not read for user-initiated searches (decided 2026-11-25).
 - G16: decided 2026-11-24: the 10-point checklist in Phase 5A approves each further MCP server.

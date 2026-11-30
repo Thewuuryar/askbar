@@ -19,8 +19,7 @@ impl Keychain {
     }
 
     fn entry(&self) -> Result<keyring::Entry, keyring::Error> {
-        // The entry name predates the word "client"; renaming it would drop every stored token.
-        keyring::Entry::new("askbar", &format!("device-token:{}", self.profile))
+        keyring::Entry::new("tetera", &format!("device-token:{}", self.profile))
         // names-ok
     }
 }

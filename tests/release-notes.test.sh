@@ -27,6 +27,6 @@ printf '# x\n[a](#here)\n' > docs/releases/vtest.md
 refuse "a bare anchor is refused" scripts/release-notes.sh vtest
 printf '# x\n[a](changelog/)\n[b](https://example.com/a)\n' > docs/releases/vtest.md
 expect "a folder becomes a tree link" scripts/release-notes.sh vtest --out "$T/t.md"
-expect "and the folder link is absolute" grep -q 'github.com/Thewuuryar/askbar/tree/vtest/docs/releases/changelog' "$T/t.md"
+expect "and the folder link is absolute" grep -q 'github.com/Thewuuryar/tetera/tree/vtest/docs/releases/changelog' "$T/t.md"
 expect "an absolute link is left alone" grep -q '(https://example.com/a)' "$T/t.md"
 if [ "$FAILS" = 0 ]; then echo "all release-notes checks passed"; else echo "$FAILS check(s) FAILED"; exit 1; fi

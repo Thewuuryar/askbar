@@ -1,19 +1,19 @@
 //! The front's API: the config push (a bad one keeps the old, the version follows the content), a status with no
 //! secret, and a tool call refused before the first push.
 
-use askbar_mcp_gateway::{admin_links, admin_router, server_links, server_router, Gateway};
-use askbar_service::status::BootId;
 use reqwest::Method as M;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
+use tetera_mcp_gateway::{admin_links, admin_router, server_links, server_router, Gateway};
+use tetera_service::status::BootId;
 
 const TOKEN: &str = "admmcp_secret";
 const SERVER_TOKEN: &str = "srvmcp_secret";
 
 /// Both listeners over hash files in `dir/accept`, as `bootstrap` writes them (none when `hashes` is false): the admin's url, the server's.
 async fn start(hashes: bool) -> (String, String, Arc<Gateway>) {
-    let dir = std::env::temp_dir().join(format!("askbar-mcp-gateway-{}", BootId::new().as_str()));
+    let dir = std::env::temp_dir().join(format!("tetera-mcp-gateway-{}", BootId::new().as_str()));
     std::fs::create_dir_all(&dir).unwrap();
     if hashes {
         write_hash(&dir, "admin-mcp-gateway", TOKEN);
@@ -76,7 +76,7 @@ async fn a_bad_push_leaves_the_old_config_live_and_the_version_follows_the_conte
 #[tokio::test]
 async fn status_holds_counts_and_no_secret_and_a_call_before_the_first_push_is_refused() {
     let (url, _, g) = start(true).await;
-    assert_eq!(g.config().search_results, 8, "the askbar-proto defaults apply before a push");
+    assert_eq!(g.config().search_results, 8, "the tetera-proto defaults apply before a push");
     assert!(g.admit().is_err(), "a call before the first push is refused");
     let (s, st) = call(&url, M::GET, "/status", Some(TOKEN), None).await;
     assert_eq!(s, 200, "status answers before the first push");

@@ -6,7 +6,7 @@ use reqwest::Method as M;
 use serde_json::{json, Value};
 
 fn full() -> Value {
-    json!({ "tls_enabled": true, "hostname": "Askbar.Orraitu.com", "admin_cidr": "192.168.1.0/24, 10.0.0.5", "acme_staging": true, "allowlist_enabled": true, "cloudflare_token": TOKEN })
+    json!({ "tls_enabled": true, "hostname": "Tetera.Orraitu.com", "admin_cidr": "192.168.1.0/24, 10.0.0.5", "acme_staging": true, "allowlist_enabled": true, "cloudflare_token": TOKEN })
 }
 
 #[tokio::test]
@@ -24,13 +24,13 @@ async fn saving_normalises_and_encrypts_the_token() {
 
     let (st, v) = t.save(full()).await;
     assert_eq!(st, 200, "{v}");
-    assert_eq!(v["hostname"], "askbar.orraitu.com", "lower-cased");
+    assert_eq!(v["hostname"], "tetera.orraitu.com", "lower-cased");
     assert_eq!(v["admin_cidr"], "192.168.1.0/24 10.0.0.5/32", "normalised");
     assert_eq!(
         (v["tls_enabled"].as_bool(), v["acme_staging"].as_bool(), v["has_token"].as_bool(), v["allowlist_enabled"].as_bool()),
         (Some(true), Some(true), Some(true), Some(true))
     );
-    assert_eq!(v["public_url"], "https://askbar.orraitu.com");
+    assert_eq!(v["public_url"], "https://tetera.orraitu.com");
     assert!(!v.to_string().contains(TOKEN) && !v.to_string().contains("cloudflare_token"), "write-only");
 
     // At rest the token is ciphertext that only the admin's own key opens.
@@ -72,8 +72,8 @@ async fn leaving_the_token_blank_keeps_it_and_clear_removes_it() {
 async fn invalid_input_is_refused_and_changes_nothing() {
     let t = start(true).await;
     for (label, patch) in [
-        ("url as hostname", json!({ "hostname": "https://askbar.orraitu.com" })),
-        ("port in hostname", json!({ "hostname": "askbar.orraitu.com:8443" })),
+        ("url as hostname", json!({ "hostname": "https://tetera.orraitu.com" })),
+        ("port in hostname", json!({ "hostname": "tetera.orraitu.com:8443" })),
         ("no dot", json!({ "hostname": "localhost" })),
         ("bad cidr", json!({ "admin_cidr": "192.168.1.0/99" })),
         ("junk cidr", json!({ "admin_cidr": "everyone" })),
@@ -109,7 +109,7 @@ async fn http_mode_saves_without_a_token_and_pairing_follows_the_setting() {
         async move {
             let v: Value = http
                 .post(url)
-                .header("x-askbar-admin", "1")
+                .header("x-tetera-admin", "1")
                 .header("cookie", cookie)
                 .header("host", host)
                 .json(&json!({}))
@@ -119,28 +119,28 @@ async fn http_mode_saves_without_a_token_and_pairing_follows_the_setting() {
                 .json()
                 .await
                 .unwrap();
-            askbar_proto::Pairing::decode(v["pairing"].as_str().unwrap()).unwrap()
+            tetera_proto::Pairing::decode(v["pairing"].as_str().unwrap()).unwrap()
         }
     };
     // No host name yet: the address the admin site was opened with, over HTTPS with the install's own
     // certificate, which the string names so the app trusts exactly that one.
     let own = pairing(&t, "192.168.1.20").await;
     assert_eq!(own.url, "https://192.168.1.20");
-    let made = askbar_admin::self_cert::fingerprint(&t.secrets_dir).expect("the certificate exists");
+    let made = tetera_admin::self_cert::fingerprint(&t.secrets_dir).expect("the certificate exists");
     assert_eq!(own.cert_sha256.as_deref(), Some(made.as_str()));
     assert_eq!(pairing(&t, "localhost").await.url, "https://localhost");
     assert_eq!(pairing(&t, "bad host/<x>").await.url, "https://localhost", "a Host that is not a plain name or address is not used");
     // A host name with a real certificate: no pin, the app checks the certificate the usual way.
     assert_eq!(t.save(full()).await.0, 200);
     let real = pairing(&t, "192.168.1.20").await;
-    assert_eq!((real.url.as_str(), real.cert_sha256), ("https://askbar.orraitu.com", None));
+    assert_eq!((real.url.as_str(), real.cert_sha256), ("https://tetera.orraitu.com", None));
 }
 
 #[tokio::test]
 async fn network_needs_a_session() {
     let t = start(true).await;
     for (m, p) in [(M::GET, "/api/admin/v1/network"), (M::PUT, "/api/admin/v1/network"), (M::POST, "/api/admin/v1/network/apply")] {
-        let r = t.http.request(m, format!("{}{p}", t.adm)).header("x-askbar-admin", "1").json(&json!({})).send().await.unwrap();
+        let r = t.http.request(m, format!("{}{p}", t.adm)).header("x-tetera-admin", "1").json(&json!({})).send().await.unwrap();
         assert_eq!(r.status(), 401, "{p}");
     }
 }
@@ -160,7 +160,7 @@ async fn the_dns_challenge_is_the_default_and_a_body_that_does_not_say_keeps_it(
 async fn http_01_needs_no_token_and_is_saved_and_read_back() {
     let t = start(true).await;
     let http =
-        json!({ "tls_enabled": true, "hostname": "Askbar.Orraitu.com", "admin_cidr": "", "acme_staging": false, "acme_challenge": "http" });
+        json!({ "tls_enabled": true, "hostname": "Tetera.Orraitu.com", "admin_cidr": "", "acme_staging": false, "acme_challenge": "http" });
     let (st, v) = t.save(http.clone()).await;
     assert_eq!(st, 200, "{v}");
     assert_eq!(
@@ -188,7 +188,7 @@ async fn http_01_needs_no_token_and_is_saved_and_read_back() {
 #[tokio::test]
 async fn http_01_is_refused_for_a_host_name_the_internet_cannot_reach_and_an_unknown_challenge_is_refused() {
     let t = start(true).await;
-    for private in ["nas.local", "askbar.lan", "askbar.home.arpa", "box.internal", "askbar.home", "askbar.localdomain", "askbar.example"] {
+    for private in ["nas.local", "tetera.lan", "tetera.home.arpa", "box.internal", "tetera.home", "tetera.localdomain", "tetera.example"] {
         let (st, e) = t
             .save(json!({ "tls_enabled": true, "hostname": private, "admin_cidr": "", "acme_staging": false, "acme_challenge": "http" }))
             .await;

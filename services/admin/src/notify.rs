@@ -6,12 +6,12 @@
 //! in the log is made here from the same fields, never from what a record or a service said.
 
 use crate::sealed::Alert;
-use askbar_proto::alerter::{Fields, Kind, Period, Severity};
-use askbar_service::alert_client::AlertClient;
-use askbar_service::restart_loop::RestartLoop;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use tetera_proto::alerter::{Fields, Kind, Period, Severity};
+use tetera_service::alert_client::AlertClient;
+use tetera_service::restart_loop::RestartLoop;
 
 /// How long a note stays on the pages.
 const NOTE_SECS: i64 = 24 * 60 * 60;
@@ -157,7 +157,7 @@ impl TaskCapWatch {
 }
 
 /// Watches the boot ID a polled service reports: each change is a restart, and three within ten minutes is a `restart_loop`
-/// alert (the rule is `askbar_service::restart_loop`, shared with the auditor). Only services the admin polls are watched; the
+/// alert (the rule is `tetera_service::restart_loop`, shared with the auditor). Only services the admin polls are watched; the
 /// auditor reports the admin's own.
 pub struct RestartWatch {
     service: &'static str,
@@ -188,7 +188,7 @@ impl RestartWatch {
                 Fields {
                     service: Some(self.service.to_string()),
                     count: Some(count),
-                    minutes: Some((askbar_service::restart_loop::WINDOW_SECS / 60) as u32),
+                    minutes: Some((tetera_service::restart_loop::WINDOW_SECS / 60) as u32),
                     ..Fields::default()
                 },
             );

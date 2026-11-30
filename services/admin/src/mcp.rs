@@ -4,12 +4,12 @@
 
 use crate::web::{err, Failure};
 use crate::AdminState;
-use askbar_proto::mcp::{MAX_PERMISSION_USERS, TOOLS};
 use axum::{extract::Path, extract::State, http::StatusCode, Json};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use tetera_proto::mcp::{MAX_PERMISSION_USERS, TOOLS};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -53,7 +53,7 @@ pub async fn put(
     State(state): St,
     notes: Option<axum::Extension<crate::actions::ActionNotes>>,
     Path(user): Path<String>,
-    askbar_proto::http::ApiJson(mut t): askbar_proto::http::ApiJson<UserTools>,
+    tetera_proto::http::ApiJson(mut t): tetera_proto::http::ApiJson<UserTools>,
 ) -> Result<Json<UserTools>, Failure> {
     for l in [&mut t.allowed, &mut t.denied] {
         l.sort();

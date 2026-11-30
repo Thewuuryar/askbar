@@ -3,15 +3,15 @@
 //! Each test runs the server, the gateway and the auditor (in-process, the rig) and the real mock LLM.
 
 mod common;
-use askbar_server::generation::{submit, Submit, SubmitError};
-use askbar_server::testing::Rig;
-use askbar_server::AppState;
 use axum::response::IntoResponse;
 use common::MockLlm;
 use futures_util::StreamExt;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tetera_server::generation::{submit, Submit, SubmitError};
+use tetera_server::testing::Rig;
+use tetera_server::AppState;
 
 struct Stack {
     state: Arc<AppState>,
@@ -23,12 +23,12 @@ struct Stack {
 
 async fn stack() -> Stack {
     let mock = Arc::new(MockLlm::start());
-    let (state, _dir, rig) = askbar_server::testing::state_with_audit(&format!("http://127.0.0.1:{}/v1", mock.port)).await;
+    let (state, _dir, rig) = tetera_server::testing::state_with_audit(&format!("http://127.0.0.1:{}/v1", mock.port)).await;
     let (user, client) = {
         let db = state.db.lock().unwrap();
         let user = db.seed_server().unwrap();
-        let code = askbar_server::testing::add_pair_code(&db, &user, "laptop");
-        askbar_server::auth::redeem_pair_code(&db, &code).unwrap().unwrap();
+        let code = tetera_server::testing::add_pair_code(&db, &user, "laptop");
+        tetera_server::auth::redeem_pair_code(&db, &code).unwrap().unwrap();
         let client: String = db.conn().query_row("SELECT id FROM clients ORDER BY created_at DESC LIMIT 1", [], |r| r.get(0)).unwrap();
         (user, client)
     };
@@ -36,11 +36,11 @@ async fn stack() -> Stack {
 }
 
 impl Stack {
-    fn submit(&self, prompt: &str) -> Result<askbar_server::generation::Submitted, SubmitError> {
+    fn submit(&self, prompt: &str) -> Result<tetera_server::generation::Submitted, SubmitError> {
         submit(
             &self.state,
             Submit {
-                space: askbar_server::testing::personal_space(&self.state, &self.user),
+                space: tetera_server::testing::personal_space(&self.state, &self.user),
                 user_id: self.user.clone(),
                 client_id: self.client.clone(),
                 conversation_id: None,
@@ -53,7 +53,7 @@ impl Stack {
     }
 
     /// The events of one reply, to its end.
-    async fn run(&self, prompt: &str) -> Vec<askbar_server::generation::GenEvent> {
+    async fn run(&self, prompt: &str) -> Vec<tetera_server::generation::GenEvent> {
         self.submit(prompt).expect("accepted").live.subscribe(0).collect().await
     }
 
@@ -75,7 +75,7 @@ async fn until(what: &str, mut ok: impl FnMut() -> bool) {
 
 #[tokio::test]
 async fn a_full_audit_disk_stops_new_replies_before_any_provider_is_called_and_they_resume_when_there_is_room() {
-    use askbar_server::generation::GenEvent;
+    use tetera_server::generation::GenEvent;
     let s = stack().await;
     s.set_free(LOW); // the auditor refuses new spans
 
@@ -105,7 +105,7 @@ async fn a_full_audit_disk_stops_new_replies_before_any_provider_is_called_and_t
 
 #[tokio::test]
 async fn a_reply_already_running_finishes_when_the_auditor_runs_out_of_room() {
-    use askbar_server::generation::GenEvent;
+    use tetera_server::generation::GenEvent;
     let s = stack().await;
     let sub = s.submit("brisk answer please").expect("accepted");
     let mut stream = Box::pin(sub.live.subscribe(0));
@@ -133,24 +133,24 @@ async fn a_reply_already_running_finishes_when_the_auditor_runs_out_of_room() {
 #[tokio::test]
 async fn an_auditor_that_cannot_be_reached_stops_replies_at_the_server_and_nothing_is_called() {
     let mock = MockLlm::start();
-    let db = askbar_server::Db::open_in_memory().unwrap();
+    let db = tetera_server::Db::open_in_memory().unwrap();
     let user = db.seed_server().unwrap();
-    askbar_server::testing::add_provider(
+    tetera_server::testing::add_provider(
         &db,
-        askbar_server::testing::provider("p1", "mock", &format!("http://127.0.0.1:{}/v1", mock.port), "m"),
+        tetera_server::testing::provider("p1", "mock", &format!("http://127.0.0.1:{}/v1", mock.port), "m"),
     );
     let rig = Rig::start().await;
     // A server whose link to the auditor goes nowhere: it never gets its boot ID accepted.
     let dead = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let client =
-        askbar_service::audit_client::AuditClient::new(&format!("http://127.0.0.1:{dead}"), std::env::temp_dir(), "server-auditor");
-    let state = AppState::new(db, askbar_server::MIN_CLIENT)
-        .with_audit(askbar_server::audit::Recorder::new(client))
-        .with_gateway(askbar_server::gateway::GatewayClient::new(&rig.gateway_url, std::env::temp_dir()));
+        tetera_service::audit_client::AuditClient::new(&format!("http://127.0.0.1:{dead}"), std::env::temp_dir(), "server-auditor");
+    let state = AppState::new(db, tetera_server::MIN_CLIENT)
+        .with_audit(tetera_server::audit::Recorder::new(client))
+        .with_gateway(tetera_server::gateway::GatewayClient::new(&rig.gateway_url, std::env::temp_dir()));
     let refused = submit(
         &state,
         Submit {
-            space: askbar_server::testing::personal_space(&state, &user),
+            space: tetera_server::testing::personal_space(&state, &user),
             user_id: user,
             client_id: "d1".into(),
             conversation_id: None,
@@ -168,10 +168,10 @@ async fn an_auditor_that_cannot_be_reached_stops_replies_at_the_server_and_nothi
 
 #[tokio::test]
 async fn a_gateway_with_no_configuration_fails_the_reply_with_a_sentence() {
-    use askbar_server::generation::GenEvent;
+    use tetera_server::generation::GenEvent;
     let s = stack().await;
     // The gateway has just started and the admin has not given it its settings.
-    let fresh = askbar_model_gateway_unconfigured(&s).await;
+    let fresh = tetera_model_gateway_unconfigured(&s).await;
     let events = fresh.run("hello").await;
     let Some(GenEvent::Error { message, code }) = events.last() else { panic!("{events:?}") };
     assert_eq!(*code, "provider_error");
@@ -180,18 +180,18 @@ async fn a_gateway_with_no_configuration_fails_the_reply_with_a_sentence() {
 }
 
 /// A second state on the same rig whose gateway link points at a gateway nothing has configured.
-async fn askbar_model_gateway_unconfigured(s: &Stack) -> Stack {
+async fn tetera_model_gateway_unconfigured(s: &Stack) -> Stack {
     let other = Rig::start().await; // a rig gives a gateway with no configuration until `sync`
-    let db = askbar_server::Db::open_in_memory().unwrap();
+    let db = tetera_server::Db::open_in_memory().unwrap();
     let user = db.seed_server().unwrap();
-    askbar_server::testing::add_provider(
+    tetera_server::testing::add_provider(
         &db,
-        askbar_server::testing::provider("p1", "mock", &format!("http://127.0.0.1:{}/v1", s.mock.port), "m"),
+        tetera_server::testing::provider("p1", "mock", &format!("http://127.0.0.1:{}/v1", s.mock.port), "m"),
     );
-    let code = askbar_server::testing::add_pair_code(&db, &user, "laptop");
-    askbar_server::auth::redeem_pair_code(&db, &code).unwrap().unwrap();
+    let code = tetera_server::testing::add_pair_code(&db, &user, "laptop");
+    tetera_server::auth::redeem_pair_code(&db, &code).unwrap().unwrap();
     let client: String = db.conn().query_row("SELECT id FROM clients ORDER BY created_at DESC LIMIT 1", [], |r| r.get(0)).unwrap();
-    let state = other.attach(AppState::new(db, askbar_server::MIN_CLIENT)).await; // no `sync`: no configuration
+    let state = other.attach(AppState::new(db, tetera_server::MIN_CLIENT)).await; // no `sync`: no configuration
     let rig: &'static Rig = Box::leak(Box::new(other));
     // The mock is the first stack's; it is only counted, never started again.
     Stack { state, rig, mock: s.mock.clone(), user, client }

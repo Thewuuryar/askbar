@@ -1,10 +1,10 @@
 //! The verdict on a request (ADR 0056). Pure: no I/O, no clock, no panic on any input.
 //!
-//! The proxy runs these in a fixed order: `askbar_proto::egress::parse_authority` on what the request names, [`decide`]
+//! The proxy runs these in a fixed order: `tetera_proto::egress::parse_authority` on what the request names, [`decide`]
 //! against the source's entries, then, for a name, [`check_addrs`] on every address the one resolution returned.
 
-use askbar_proto::egress::{classify, normalize_host, Class, Entry, Host, Reason, SourceRules};
 use std::net::IpAddr;
+use tetera_proto::egress::{classify, normalize_host, Class, Entry, Host, Reason, SourceRules};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict<'a> {
@@ -51,8 +51,8 @@ pub fn check_addrs(entry: &Entry, addrs: &[IpAddr]) -> Result<(), Reason> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use askbar_proto::egress::parse_authority;
     use std::net::{Ipv4Addr, Ipv6Addr};
+    use tetera_proto::egress::parse_authority;
 
     fn ip(s: &str) -> IpAddr {
         s.parse().unwrap()

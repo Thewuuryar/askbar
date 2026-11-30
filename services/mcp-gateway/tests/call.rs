@@ -1,17 +1,17 @@
 //! `POST /tools/{tool}/call`: the signed approval is checked first, each failure has its own code and is counted, a valid
 //! approval reaches the next check (a 501 for now), and one approval raced by many calls lets exactly one through.
 
-use askbar_mcp_gateway::registry::{handler, Registry};
-use askbar_mcp_gateway::{admin_links, admin_router, server_links, server_router, Gateway};
-use askbar_proto::approval::{Provenance, ToolAction};
-use askbar_proto::ErrorCode;
-use askbar_service::approval::{generate_keypair, sign};
-use askbar_service::audit_client::AuditClient;
-use askbar_service::status::BootId;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, OnceLock};
+use tetera_mcp_gateway::registry::{handler, Registry};
+use tetera_mcp_gateway::{admin_links, admin_router, server_links, server_router, Gateway};
+use tetera_proto::approval::{Provenance, ToolAction};
+use tetera_proto::ErrorCode;
+use tetera_service::approval::{generate_keypair, sign};
+use tetera_service::audit_client::AuditClient;
+use tetera_service::status::BootId;
 
 const ADMIN: &str = "admmcp_secret";
 const SERVER: &str = "srvmcp_secret";
@@ -77,7 +77,7 @@ async fn start_with(push_key: bool, mode: Auditor) -> Rig {
 }
 
 async fn start_full(push_key: bool, mode: Auditor, registry: Registry, timeout_secs: u32) -> Rig {
-    let dir = std::env::temp_dir().join(format!("askbar-mcp-call-{}", BootId::new().as_str()));
+    let dir = std::env::temp_dir().join(format!("tetera-mcp-call-{}", BootId::new().as_str()));
     std::fs::create_dir_all(dir.join("accept")).unwrap();
     for (name, t) in [("admin-mcp-gateway", ADMIN), ("server-mcp-gateway", SERVER)] {
         std::fs::write(dir.join("accept").join(format!("{name}.sha256")), format!("{}\n", hex(&Sha256::digest(t.as_bytes())))).unwrap();
@@ -337,7 +337,7 @@ async fn the_list_shows_only_the_tools_the_user_holds() {
 }
 
 /// A registry whose `fetch` is the given handler (`search` is not registered).
-fn fetch_only(h: askbar_mcp_gateway::registry::Handler) -> Registry {
+fn fetch_only(h: tetera_mcp_gateway::registry::Handler) -> Registry {
     Registry::new([("fetch", json!({"type": "object"}), h)])
 }
 

@@ -93,7 +93,7 @@ Refused turns appear in place with their gate and reason. Records written before
 
 - **Phase 0:** accept the amendments.
   - [ADR 0011](adr/0011-sealed-content-access.md): opening one conversation in one action is the one exception to "no bulk export".
-  - [ADR 0010](adr/0010-auditor.md), [ADR 0051](adr/0051-auditor.md) and [ADR 0052](adr/0052-askbar-audit-crate.md): the `step` span kind and the payload roles.
+  - [ADR 0010](adr/0010-auditor.md), [ADR 0051](adr/0051-auditor.md) and [ADR 0052](adr/0052-tetera-audit-crate.md): the `step` span kind and the payload roles.
   - [ADR 0040](adr/0040-admin.md): the new page and route.
   - [docs/style/logging-and-audit.md](style/logging-and-audit.md): the step attributes.
 
@@ -134,7 +134,7 @@ Refused turns appear in place with their gate and reason. Records written before
 ### Phase 2: steps and payload roles
 
 - [x] **AV2.1** `feat(audit): add the step span kind` · sonnet
-  Files: `crates/askbar-proto/src/audit.rs`, `crates/askbar-audit/src/lib.rs` (rebuild the spans table with the new kind check, as the v5 migration did, because the CHECK can't be altered in place), `services/auditor/src/lib.rs` (`may_start`: `model-gateway` may open steps under its attempts; the server still opens only `gate` spans).
+  Files: `crates/tetera-proto/src/audit.rs`, `crates/tetera-audit/src/lib.rs` (rebuild the spans table with the new kind check, as the v5 migration did, because the CHECK can't be altered in place), `services/auditor/src/lib.rs` (`may_start`: `model-gateway` may open steps under its attempts; the server still opens only `gate` spans).
   Runs in track 1, stage W1.
   Accept: old records verify unchanged; a step under an attempt is stored and chained.
 - [x] **AV2.2** `feat(server): seal the new message as the prompt payload` · haiku · after AV2.1 · runs in track 1, stage W1

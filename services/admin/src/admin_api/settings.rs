@@ -104,12 +104,12 @@ pub async fn get_settings(State(state): St) -> Json<AdminSettings> {
     let db = state.db.lock().await;
     let c = db.conn();
     Json(AdminSettings {
-        system_prompt: setting(c, "system_prompt").unwrap_or_else(|| askbar_proto::DEFAULT_SYSTEM_PROMPT.to_string()),
+        system_prompt: setting(c, "system_prompt").unwrap_or_else(|| tetera_proto::DEFAULT_SYSTEM_PROMPT.to_string()),
         display: setting(c, "display").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default(),
         generation_timeout_secs: Some(
             setting(c, "generation_timeout_secs")
                 .and_then(|s| s.trim().parse().ok())
-                .unwrap_or(askbar_proto::DEFAULT_GENERATION_TIMEOUT_SECS),
+                .unwrap_or(tetera_proto::DEFAULT_GENERATION_TIMEOUT_SECS),
         ),
         history_turns: Some(setting(c, "history_turns").and_then(|s| s.trim().parse().ok()).unwrap_or(0)),
         kill_switch: Some(
@@ -123,9 +123,9 @@ pub async fn get_settings(State(state): St) -> Json<AdminSettings> {
         unseal_total_minutes: Some((crate::sealed::limits(c).1.as_secs() / 60) as u32),
         audit_key_id: crate::db::active_audit_key(c).ok().flatten().map(|k| k.key_id),
         privacy_notice_enabled: Some(setting(c, "privacy_notice_enabled").is_none_or(|v| v.trim() != "0")),
-        privacy_notice_text: Some(wording_or_default(setting(c, "privacy_notice_text"), askbar_proto::DEFAULT_PRIVACY_NOTICE)),
+        privacy_notice_text: Some(wording_or_default(setting(c, "privacy_notice_text"), tetera_proto::DEFAULT_PRIVACY_NOTICE)),
         ai_warning_enabled: Some(setting(c, "ai_warning_enabled").is_none_or(|v| v.trim() != "0")),
-        ai_warning_text: Some(wording_or_default(setting(c, "ai_warning_text"), askbar_proto::DEFAULT_AI_WARNING)),
+        ai_warning_text: Some(wording_or_default(setting(c, "ai_warning_text"), tetera_proto::DEFAULT_AI_WARNING)),
         quick_search_enabled: Some(setting(c, "quick_search_enabled").is_none_or(|v| v.trim() != "0")),
         research_enabled: Some(setting(c, "research_enabled").is_none_or(|v| v.trim() != "0")),
         canary_enabled: Some(setting(c, "canary_enabled").is_none_or(|v| v.trim() != "0")),
@@ -176,8 +176,8 @@ pub async fn put_settings(
     if s.ai_warning_text.as_deref().is_some_and(|t| t.chars().count() > MAX_WARNING_CHARS) {
         return Err(bad(&format!("The AI warning is at most {MAX_WARNING_CHARS} characters.")));
     }
-    let notice_text = s.privacy_notice_text.as_deref().map(|t| wording_to_keep(t, askbar_proto::DEFAULT_PRIVACY_NOTICE));
-    let warning_text = s.ai_warning_text.as_deref().map(|t| wording_to_keep(t, askbar_proto::DEFAULT_AI_WARNING));
+    let notice_text = s.privacy_notice_text.as_deref().map(|t| wording_to_keep(t, tetera_proto::DEFAULT_PRIVACY_NOTICE));
+    let warning_text = s.ai_warning_text.as_deref().map(|t| wording_to_keep(t, tetera_proto::DEFAULT_AI_WARNING));
     let on_off = |b: bool| if b { "1" } else { "0" };
     let (notice_on, warning_on) = (s.privacy_notice_enabled.map(on_off), s.ai_warning_enabled.map(on_off));
     let search_on = s.quick_search_enabled.map(on_off);
@@ -297,7 +297,7 @@ pub async fn put_user_display(
     check_display(&d)?;
     let value = serde_json::to_string(&d).map_err(|_| bad("Invalid display settings."))?;
     let (status, body) = link(&state)?
-        .request(reqwest::Method::GET, &askbar_proto::paths::join(askbar_proto::paths::SERVER_V1, "/users"), None)
+        .request(reqwest::Method::GET, &tetera_proto::paths::join(tetera_proto::paths::SERVER_V1, "/users"), None)
         .await
         .map_err(from_push)?;
     let known = status == 200

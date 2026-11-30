@@ -1,18 +1,18 @@
 //! Shared by `approvals`, `audit`, `permissions` and `fetch`: a front on two listeners with a fake auditor, the real
-//! signer (`askbar_service::approval::sign`: the front's tests do not depend on the model-gateway's crate), and a
+//! signer (`tetera_service::approval::sign`: the front's tests do not depend on the model-gateway's crate), and a
 //! registry whose handlers count their runs. (`call.rs` keeps its own copy of these helpers.)
 #![allow(dead_code)]
 
-use askbar_mcp_gateway::registry::{handler, Registry};
-use askbar_mcp_gateway::{admin_links, admin_router, server_links, server_router, Gateway};
-use askbar_proto::approval::{Provenance, ToolAction};
-use askbar_service::approval::{generate_keypair, sign};
-use askbar_service::audit_client::AuditClient;
-use askbar_service::status::BootId;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use tetera_mcp_gateway::registry::{handler, Registry};
+use tetera_mcp_gateway::{admin_links, admin_router, server_links, server_router, Gateway};
+use tetera_proto::approval::{Provenance, ToolAction};
+use tetera_service::approval::{generate_keypair, sign};
+use tetera_service::audit_client::AuditClient;
+use tetera_service::status::BootId;
 
 pub const ADMIN: &str = "admmcp_secret";
 pub const SERVER: &str = "srvmcp_secret";
@@ -80,7 +80,7 @@ async fn fake_auditor(mode: Auditor, gw: Arc<OnceLock<Arc<Gateway>>>, seen: Seen
 
 /// A front with `registry`, not yet pushed a config.
 pub async fn start_unpushed(mode: Auditor, registry: Registry) -> Rig {
-    let dir = std::env::temp_dir().join(format!("askbar-mcp-test-{}", BootId::new().as_str()));
+    let dir = std::env::temp_dir().join(format!("tetera-mcp-test-{}", BootId::new().as_str()));
     std::fs::create_dir_all(dir.join("accept")).unwrap();
     for (name, t) in [("admin-mcp-gateway", ADMIN), ("server-mcp-gateway", SERVER)] {
         std::fs::write(dir.join("accept").join(format!("{name}.sha256")), format!("{}\n", hex(&Sha256::digest(t.as_bytes())))).unwrap();

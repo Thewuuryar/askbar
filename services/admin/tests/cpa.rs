@@ -3,7 +3,6 @@
 
 mod common;
 
-use askbar_admin::cpa::{CpaLink, Keys};
 use axum::{
     extract::{Query, State},
     http::HeaderMap,
@@ -15,6 +14,7 @@ use reqwest::Method as M;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use tetera_admin::cpa::{CpaLink, Keys};
 
 const API_KEY: &str = "sk-cpa-TESTKEY";
 const SECRET: &str = "control-secret-xyz";

@@ -4,14 +4,14 @@
 
 use crate::web::Failure;
 use crate::AdminState;
-use askbar_proto::http::{ApiError, ApiJson};
-use askbar_proto::pii::{PiiAction, PiiConfig, CUSTOM, PII_TYPES};
-use askbar_proto::ErrorCode;
 use axum::{extract::State, Json};
 use rusqlite::Connection;
 use serde::Serialize;
 use serde_json::json;
 use std::sync::Arc;
+use tetera_proto::http::{ApiError, ApiJson};
+use tetera_proto::pii::{PiiAction, PiiConfig, CUSTOM, PII_TYPES};
+use tetera_proto::ErrorCode;
 
 const KEY: &str = "pii";
 

@@ -9,10 +9,10 @@
 //! half full.
 
 use crate::Auditor;
-use askbar_audit::AccessLogWrite;
 use serde_json::Value;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use tetera_audit::AccessLogWrite;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
@@ -117,16 +117,16 @@ pub async fn read_lines<R: tokio::io::AsyncRead + Unpin>(stream: R, auditor: &Au
 mod tests {
     use super::*;
 
-    const LINE: &str = r#"{"level":"info","ts":1731312000.789,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"198.51.100.4","remote_port":"5000","client_ip":"203.0.113.7","proto":"HTTP/2.0","method":"post","host":"askbar.example","uri":"/api/client/v1/pair?code=SECRET-CODE#frag","headers":{"Authorization":["Bearer SECRET-TOKEN"],"User-Agent":["Askbar/1.0\u0007"],"Cookie":["askbar_session=SECRET-COOKIE"]}},"bytes_read":10,"user_id":"","duration":0.0123,"size":512,"status":201,"resp_headers":{"Set-Cookie":["x=SECRET-SET"]}}"#;
+    const LINE: &str = r#"{"level":"info","ts":1731312000.789,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"198.51.100.4","remote_port":"5000","client_ip":"203.0.113.7","proto":"HTTP/2.0","method":"post","host":"tetera.example","uri":"/api/client/v1/pair?code=SECRET-CODE#frag","headers":{"Authorization":["Bearer SECRET-TOKEN"],"User-Agent":["Tetera/1.0\u0007"],"Cookie":["tetera_session=SECRET-COOKIE"]}},"bytes_read":10,"user_id":"","duration":0.0123,"size":512,"status":201,"resp_headers":{"Set-Cookie":["x=SECRET-SET"]}}"#;
 
     #[test]
     fn a_caddy_line_keeps_the_short_list_of_fields_and_nothing_that_could_hold_a_secret() {
         let l = parse_line(LINE.as_bytes()).unwrap();
         assert_eq!(l.at, 1731312000);
-        assert_eq!((l.method.as_str(), l.host.as_str(), l.path.as_str()), ("POST", "askbar.example", "/api/client/v1/pair"));
+        assert_eq!((l.method.as_str(), l.host.as_str(), l.path.as_str()), ("POST", "tetera.example", "/api/client/v1/pair"));
         assert_eq!((l.status, l.bytes, l.duration_ms), (201, 512, 12));
         assert_eq!((l.remote_ip.as_str(), l.proto.as_str()), ("203.0.113.7", "HTTP/2.0"), "the client address, not the proxy's");
-        assert_eq!(l.user_agent.as_deref(), Some("Askbar/1.0"), "control characters are dropped");
+        assert_eq!(l.user_agent.as_deref(), Some("Tetera/1.0"), "control characters are dropped");
         let all = format!("{l:?}");
         // The failure message names the fixture's number, never its text (AGENTS.md: no secret in test output).
         for (i, secret) in ["SECRET-CODE", "SECRET-TOKEN", "SECRET-COOKIE", "SECRET-SET", "frag"].iter().enumerate() {

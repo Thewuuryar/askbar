@@ -2,10 +2,10 @@
 //! docs/openapi/admin.v1.yaml cannot drift from the routes the admin registers: the operations in the
 //! file are exactly the API routes, the Problem schema lists exactly the error codes, and what the file
 //! says about who may call each operation is what the admin does.
-use askbar_admin::{api_key, routes, AdminDb, AdminState};
-use askbar_proto::ErrorCode;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
+use tetera_admin::{api_key, routes, AdminDb, AdminState};
+use tetera_proto::ErrorCode;
 
 fn spec() -> Value {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/openapi/admin.v1.yaml");
@@ -80,11 +80,11 @@ async fn what_the_file_says_about_a_key_is_what_the_admin_does() {
     let state = AdminState::new(AdminDb::open_in_memory().unwrap());
     let key = {
         let db = state.db.lock().await;
-        api_key::create(db.conn(), "ci", askbar_admin::auth::now()).unwrap().1
+        api_key::create(db.conn(), "ci", tetera_admin::auth::now()).unwrap().1
     };
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", l.local_addr().unwrap());
-    let app = askbar_admin::router(state);
+    let app = tetera_admin::router(state);
     tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
     let http = reqwest::Client::new();
     let mut session_only = BTreeSet::new();
@@ -94,7 +94,7 @@ async fn what_the_file_says_about_a_key_is_what_the_admin_does() {
         let call = |key: Option<&str>| {
             let mut r = http
                 .request(reqwest::Method::from_bytes(method.as_bytes()).unwrap(), format!("{url}{concrete}"))
-                .header("x-askbar-admin", "1");
+                .header("x-tetera-admin", "1");
             if let Some(k) = key {
                 r = r.bearer_auth(k);
             }

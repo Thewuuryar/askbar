@@ -1,20 +1,20 @@
 openapi: 3.1.0
 info:
-  title: Askbar admin API
+  title: Tetera admin API
   version: 1.0.0
   summary: The admin site's API, for the site and for your own scripts.
   description: |
-    The API under `/api/admin/v1`, served by `askbar-admin` at `https://<host>/api/admin/v1`. The admin site is
+    The API under `/api/admin/v1`, served by `tetera-admin` at `https://<host>/api/admin/v1`. The admin site is
     a client of it; you can write your own. Every error is a problem (`application/problem+json`). Within `v1`
     changes are additive only. See [docs/architecture.md](../architecture.md).
 
     **Two ways in.**
-    - *A session* (the site): `POST /session` with the admin password sets the `__Secure-askbar_admin` cookie
+    - *A session* (the site): `POST /session` with the admin password sets the `__Secure-tetera_admin` cookie
       (Secure, HttpOnly, SameSite=Strict, Path=/api/admin). Send the cookie, and on any change also the header
-      `X-Askbar-Admin: 1`. A change whose `Sec-Fetch-Site` is anything but `same-origin` or `none` is refused
+      `X-Tetera-Admin: 1`. A change whose `Sec-Fetch-Site` is anything but `same-origin` or `none` is refused
       (403 `forbidden`), whatever it carries (ADR 0029).
     - *An admin API key* (scripts): make one in the site (Security tab); it is shown once. Send it as
-      `Authorization: Bearer <key>`. No cookie and no `X-Askbar-Admin` header. A key can use every operation
+      `Authorization: Bearer <key>`. No cookie and no `X-Tetera-Admin` header. A key can use every operation
       that lists `adminApiKey` below. The operations marked session-only (the session, the password, the keys, sealed content)
       refuse a key, so a leaked key cannot make more keys or lock you out. One key is active at a time; revoke
       it from the site. A wrong key counts toward the same lockout as a wrong password.
@@ -22,7 +22,7 @@ info:
     The site's own files (`/admin/`, `app.js`, ...) are not part of the API. If the admin's address allowlist
     is on, requests from other addresses never arrive.
 servers:
-  - url: https://askbar.example.com
+  - url: https://tetera.example.com
     description: Your server's host name. Before one is set, https://<the Docker host's address>, with the install's own certificate.
 security:
   - adminSession: []
@@ -63,11 +63,11 @@ paths:
       operationId: signIn
       summary: Sign in as `admin` with the admin password.
       description: >-
-        On a first start (and after the host command `askbar-admin reset`) the login is the published one,
+        On a first start (and after the host command `tetera-admin reset`) the login is the published one,
         `admin` / `admin` (ADR 0007), and every signed-in route except this one, `GET` and `DELETE
         /session` and `PUT /password` answers 403 `password_change_required` until the password is changed.
         `username` is optional; a wrong username and a wrong password get the same answer. Sets the
-        `__Secure-askbar_admin` session cookie (Secure, HttpOnly, SameSite=Strict, Path=/api/admin). Five wrong attempts in 15 minutes lock sign-in out for 15 minutes (429 with Retry-After); wrong admin API keys count toward the same lock.
+        `__Secure-tetera_admin` session cookie (Secure, HttpOnly, SameSite=Strict, Path=/api/admin). Five wrong attempts in 15 minutes lock sign-in out for 15 minutes (429 with Retry-After); wrong admin API keys count toward the same lock.
       security: []
       requestBody:
         required: true
@@ -2331,12 +2331,12 @@ components:
     adminSession:
       type: apiKey
       in: cookie
-      name: askbar_admin
-      description: Set by `POST /session`. Changes also need the header `X-Askbar-Admin` set to `1`.
+      name: tetera_admin
+      description: Set by `POST /session`. Changes also need the header `X-Tetera-Admin` set to `1`.
     adminApiKey:
       type: http
       scheme: bearer
-      description: The admin API key (`askbar-admin-...`).
+      description: The admin API key (`tetera-admin-...`).
   responses:
     BadRequest:
       description: The body, a parameter or a header could not be used (`bad_request`, `client_version_missing`).
@@ -2381,7 +2381,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     ServerUnavailable:
-      description: The admin cannot reach the Askbar server (`server_unavailable`); nothing was changed.
+      description: The admin cannot reach the Tetera server (`server_unavailable`); nothing was changed.
       content:
         application/problem+json:
           schema:
@@ -2424,7 +2424,7 @@ components:
         status:
           type: string
           description: >-
-            A sentence for a person. For `alerter` it also says whether a newer Askbar release is available, from the alerter's
+            A sentence for a person. For `alerter` it also says whether a newer Tetera release is available, from the alerter's
             daily check of GitHub's latest release (ADR 0055); the version in it is a plain `1.2.3`.
         health:
           type: 'null'
@@ -2439,8 +2439,8 @@ components:
       properties:
         type:
           type: string
-          description: A URN, `urn:askbar:problem:<error>`; nothing is hosted at it.
-          examples: ["urn:askbar:problem:not_found"]
+          description: A URN, `urn:tetera:problem:<error>`; nothing is hosted at it.
+          examples: ["urn:tetera:problem:not_found"]
         title:
           type: string
           description: Fixed for each code.
@@ -2679,7 +2679,7 @@ components:
             $ref: '#/components/schemas/LimitRow'
     PiiConfig:
       type: object
-      description: The PII settings (askbar-proto `pii`). A field left out takes its default.
+      description: The PII settings (tetera-proto `pii`). A field left out takes its default.
       properties:
         enabled: {type: boolean, description: Whether detection runs. Default false.}
         mode: {type: string, enum: [detect_only, enforce], description: Count only, or act on what is found. Default detect_only.}
@@ -2892,7 +2892,7 @@ components:
       properties:
         pairing:
           type: string
-          description: '`askbar-pair:` plus base64url JSON of the server address and a one-time code.'
+          description: '`tetera-pair:` plus base64url JSON of the server address and a one-time code.'
         expires_in:
           type: integer
           description: Seconds.
@@ -2982,7 +2982,7 @@ components:
           type: string
         release:
           type: string
-          description: The Askbar release that made the backup.
+          description: The Tetera release that made the backup.
         created_at:
           type: integer
         key_fingerprint:

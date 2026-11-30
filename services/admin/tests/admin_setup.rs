@@ -1,8 +1,8 @@
 #![cfg(unix)]
-use askbar_admin::{web, AdminDb, AdminState};
 use reqwest::Method as M;
 use serde_json::{json, Value};
 use std::sync::Arc;
+use tetera_admin::{web, AdminDb, AdminState};
 
 struct T {
     adm: String,
@@ -23,7 +23,7 @@ async fn fresh() -> T {
     assert!(web::ensure_default_credentials(&db).unwrap(), "a first start stores the published password");
     assert!(!web::ensure_default_credentials(&db).unwrap(), "and never replaces one");
     let state = AdminState::new(db);
-    T { adm: serve(askbar_admin::router(state.clone())).await, state, http: reqwest::Client::new() }
+    T { adm: serve(tetera_admin::router(state.clone())).await, state, http: reqwest::Client::new() }
 }
 
 const PW: &str = "first password 123";
@@ -31,7 +31,7 @@ const DEFAULT: &str = web::DEFAULT_PASSWORD;
 
 impl T {
     async fn call(&self, method: M, path: &str, cookie: Option<&str>, body: Value) -> (u16, Option<String>, Value) {
-        let mut r = self.http.request(method, format!("{}{path}", self.adm)).header("x-askbar-admin", "1").json(&body);
+        let mut r = self.http.request(method, format!("{}{path}", self.adm)).header("x-tetera-admin", "1").json(&body);
         if let Some(c) = cookie {
             r = r.header("cookie", c);
         }
@@ -147,7 +147,7 @@ async fn an_install_from_before_keeps_its_own_password_with_nothing_to_change() 
     web::init_password(&db, PW).unwrap(); // as an earlier release stored it
     assert!(!web::ensure_default_credentials(&db).unwrap());
     let state = AdminState::new(db);
-    let t = T { adm: serve(askbar_admin::router(state.clone())).await, state, http: reqwest::Client::new() };
+    let t = T { adm: serve(tetera_admin::router(state.clone())).await, state, http: reqwest::Client::new() };
     assert_eq!(t.status().await["password_change_required"], false);
     assert_eq!(t.sign_in(None, DEFAULT).await.0, 401);
     assert_eq!(t.sign_in(None, PW).await.0, 204);

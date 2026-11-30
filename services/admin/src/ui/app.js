@@ -1,4 +1,4 @@
-// Askbar admin. Plain JavaScript, no build step. Everything user-supplied goes in via textContent.
+// Tetera admin. Plain JavaScript, no build step. Everything user-supplied goes in via textContent.
 (() => {
   'use strict';
 
@@ -17,7 +17,7 @@
     const res = await fetch(path, {
       method,
       credentials: 'same-origin',
-      headers: { 'X-Askbar-Admin': '1', ...(body !== undefined ? { 'Content-Type': opts.raw || 'application/json' } : {}) },
+      headers: { 'X-Tetera-Admin': '1', ...(body !== undefined ? { 'Content-Type': opts.raw || 'application/json' } : {}) },
       body: body === undefined ? undefined : opts.raw ? body : JSON.stringify(body),
     });
     if (res.status === 401 && !(method === 'POST' && path === '/api/admin/v1/session')) { showLogin(); throw new Error('Signed out'); }
@@ -37,7 +37,7 @@
 
   // Success goes to a toast; an error stays on the page (rule 32): inline next to the action (ui.inlineError), or the one
   // page-level line under the status bar (pageError). '' clears it.
-  const OFFLINE_TEXT = "Server offline. The admin can't reach the Askbar server, so changes, tests, clients and backups won't work until it is back. Nothing you change now is lost or half-saved.";
+  const OFFLINE_TEXT = "Server offline. The admin can't reach the Tetera server, so changes, tests, clients and backups won't work until it is back. Nothing you change now is lost or half-saved.";
   function pageError(text) {
     const line = $('page-error');
     line.textContent = text;
@@ -70,7 +70,7 @@
     tabs.push(tab);
     if (appShown && tab.id === page) loadPage();
   }
-  window.askbarAdmin = { api, registerTab, show, $, openSession, closeSession };
+  window.teteraAdmin = { api, registerTab, show, $, openSession, closeSession };
 
   function loadPage() {
     pageError('');
@@ -277,7 +277,7 @@
   async function sealNow() {
     await closeSession();
     checkServer();
-    if (window.askbarAudit) window.askbarAudit.loadSession();
+    if (window.teteraAudit) window.teteraAudit.loadSession();
     ui.announce('Sealed content is sealed.');
   }
   async function openUnsealBox() {
@@ -316,7 +316,7 @@
     ui.closeBox('unseal-box');
     ui.announce('Sealed content is open.');
     await checkServer();
-    if (window.askbarAudit) { window.askbarAudit.loadSession(); window.askbarAudit.loadAccess(); }
+    if (window.teteraAudit) { window.teteraAudit.loadSession(); window.teteraAudit.loadAccess(); }
   });
   setInterval(() => {
     if (!sealed.open) return;
@@ -334,7 +334,7 @@
     renderSealToggle();
     const mins = minutes(sealed.left);
     ui.banner('unsealed', 'warning', open ? 'Sealed content is open for about ' + mins + ' more minute' + (mins === 1 ? '' : 's') + ' (less if it is not used).' : null, { live: true });
-    if (window.askbarAudit && window.askbarAudit.sessionFromStatus) window.askbarAudit.sessionFromStatus(s);
+    if (window.teteraAudit && window.teteraAudit.sessionFromStatus) window.teteraAudit.sessionFromStatus(s);
   }
 
   // Alert delivery (ADR 0055): a banner when no channel is set up, when delivery has not worked for half an hour, or when the
@@ -394,7 +394,7 @@
 
   // Dismissed Info alerts (Alerts page): there is no server API for it, so the keys (kind + at) are kept in this browser's
   // localStorage. A blocked store only means a dismissal lasts until the page is reloaded.
-  const DISMISSED_KEY = 'askbar-admin.dismissed-alerts';
+  const DISMISSED_KEY = 'tetera-admin.dismissed-alerts';
   const DISMISSED_MAX = 200;
   const dismissed = [];
   try { dismissed.push(...JSON.parse(localStorage.getItem(DISMISSED_KEY) || '[]')); } catch (_) { /* no storage */ }
@@ -701,7 +701,7 @@
   // A critical row pops up once per tab: the keys already shown are kept in sessionStorage (a blocked store only means
   // a pop-up may come back after a reload). A key that is no longer critical is forgotten, so it can pop up again.
   const baseTitle = document.title;
-  const POPPED_KEY = 'askbar-admin.alert-pops';
+  const POPPED_KEY = 'tetera-admin.alert-pops';
   const popped = new Set();
   try { JSON.parse(sessionStorage.getItem(POPPED_KEY) || '[]').forEach((k) => popped.add(k)); } catch (_) { /* no storage */ }
   function showBell(st) {
@@ -801,7 +801,7 @@
   // "On this page" marks the section being read.
   function referencePage(nav) {
     if (!nav) return;
-    const key = 'askbar-ref-nav-scroll';
+    const key = 'tetera-ref-nav-scroll';
     try { const saved = Number(sessionStorage.getItem(key)); if (saved > 0) nav.scrollTop = saved; } catch (e) { /* storage may be unavailable */ }
     const cur = nav.querySelector('a[aria-current]');
     if (cur && nav.scrollHeight > nav.clientHeight) {
@@ -2132,7 +2132,7 @@
     const warn = $('sched-warn');
     const problems = [];
     if (d.problem) problems.push(d.problem);
-    if (d.same_disk) problems.push('This is on the same disk as Askbar, so these backups do not survive that disk. Mount a share or another disk over the backup volume (the guide says how).');
+    if (d.same_disk) problems.push('This is on the same disk as Tetera, so these backups do not survive that disk. Mount a share or another disk over the backup volume (the guide says how).');
     warn.textContent = problems.join(' ');
     show(warn, problems.length > 0);
     $('sched-last').textContent = !v.enabled

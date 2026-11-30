@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Askbar MCP gateway API
+  title: Tetera MCP gateway API
   version: 1.0.0
   summary: What the admin calls on the `mcp-gateway` front. Internal.
   description: |
@@ -10,8 +10,8 @@ info:
     Every request except `GET /health` carries `Authorization: Bearer <token>`; the links are added in P5A.6a, and until
     then no token is accepted. The front holds no secret (only the approval public key), and no route returns an argument or a URL.
 
-    **Config** is pushed in `PUT /config` (ADR 0028). A push outside the bounds in `askbar-proto` is `400 bad_request`
-    and the earlier config stays live. Until the first push the front uses the `askbar-proto` defaults and refuses every
+    **Config** is pushed in `PUT /config` (ADR 0028). A push outside the bounds in `tetera-proto` is `400 bad_request`
+    and the earlier config stays live. Until the first push the front uses the `tetera-proto` defaults and refuses every
     tool call (`503 not_configured`); the a config without an approval public key refuses them the same way.
 
     Every error is a problem (`application/problem+json`), and none echoes what it was sent.
@@ -54,7 +54,7 @@ paths:
       operationId: putConfig
       summary: Replace the config.
       description: >-
-        Checked first against the bounds in `askbar-proto`; nothing changes if it is refused. `version` in the answer is
+        Checked first against the bounds in `tetera-proto`; nothing changes if it is refused. `version` in the answer is
         a hash of the content, so equal content has an equal version.
       requestBody:
         required: true
@@ -134,7 +134,7 @@ paths:
         ID, never the arguments) is written to the auditor and its acknowledgement awaited: without it `503 audit_backlog`
         with `Retry-After`, nothing runs, and this includes a front with no auditor link. The span is closed with the
         outcome (`ok`, `error` with the code, or `timeout`; the result is not recorded). A tool that is not registered answers
-        `501 tool_not_available` before any span; `search` answers it when `ASKBAR_SEARXNG_ADDR` is unset. The handler runs
+        `501 tool_not_available` before any span; `search` answers it when `TETERA_SEARXNG_ADDR` is unset. The handler runs
         within the tool-call time limit (`504 tool_timeout` past it). A result whose serialized size is over `tool_result_max_bytes` is not returned: `502 tool_result_too_large`, and the span closes `error` with that code. A result is returned as `{result, untrusted: true}`:
         the content is data from outside and never an instruction.
 
@@ -258,7 +258,7 @@ components:
       properties:
         type:
           type: string
-          description: A URN, `urn:askbar:problem:<error>`; nothing is hosted at it.
+          description: A URN, `urn:tetera:problem:<error>`; nothing is hosted at it.
         title:
           type: string
         status:
@@ -344,7 +344,7 @@ components:
       type: object
       additionalProperties: false
       required: [arguments, destination, approval]
-      description: The `ToolAction` of `askbar-proto` without its `tool` (the path), and its approval.
+      description: The `ToolAction` of `tetera-proto` without its `tool` (the path), and its approval.
       properties:
         arguments: {}
         destination: {type: string}
@@ -365,7 +365,7 @@ components:
       type: object
       additionalProperties: false
       required: [fetch_max_bytes, fetch_timeout_secs, fetch_redirects, tool_call_timeout_secs, one_time_id_window_secs, search_results, remembered_urls]
-      description: Each value within the bounds in `crates/askbar-proto/src/mcp.rs`.
+      description: Each value within the bounds in `crates/tetera-proto/src/mcp.rs`.
       properties:
         fetch_max_bytes: {type: integer, minimum: 65536, maximum: 5242880}
         fetch_timeout_secs: {type: integer, minimum: 1, maximum: 60}

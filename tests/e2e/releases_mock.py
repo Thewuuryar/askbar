@@ -3,7 +3,7 @@
 
     python3 tests/e2e/releases_mock.py PORT [TAG]
 
-`GET /repos/Thewuuryar/askbar/releases/latest` answers with the tag (default `v0.0.1`, older than any build, so no alert is sent).
+`GET /repos/Thewuuryar/tetera/releases/latest` answers with the tag (default `v0.0.1`, older than any build, so no alert is sent).
 The request's `User-Agent` and header names are kept: `GET /_seen` returns them as JSON. `POST /_tag/TAG` changes the tag.
 """
 import json
@@ -18,7 +18,7 @@ seen = []
 
 class Handler(Stub):
     def do_GET(self):
-        if self.path == "/repos/Thewuuryar/askbar/releases/latest":
+        if self.path == "/repos/Thewuuryar/tetera/releases/latest":
             seen.append({"user_agent": self.headers.get("user-agent"), "headers": sorted(k.lower() for k in self.headers.keys())})
             return self._send(200, json.dumps({"tag_name": tag[0], "draft": False, "prerelease": False}).encode())
         if self.path == "/_seen":
