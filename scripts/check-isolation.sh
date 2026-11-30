@@ -13,19 +13,20 @@
 # Meant for a throwaway stack: it stops and restarts the server (and, in the failure drills at the end, every service in turn), and it sets the admin's
 # network settings (a made-up hostname, no certificate is requested), then puts them back to a fresh
 # install's (no host name, allowlist off, the Cloudflare token cleared). Needs docker and the
-# python:3.12-slim image. Set ASKBAR_ADMIN_PASSWORD if the admin already has a password;
+# python:3.12-slim image. Set TETERA_ADMIN_PASSWORD if the admin already has a password;
 # otherwise the first-run password is set to a random one.
 #
-# One check is slow and is skipped unless ASKBAR_SLOW_CHECKS=1: a gateway that stays stopped for more than five minutes must raise
+# One check is slow and is skipped unless TETERA_SLOW_CHECKS=1: a gateway that stays stopped for more than five minutes must raise
 # component_silent (section 3d7), which takes about five minutes of waiting. Run it before changing the auditor's alert rules, the
 # alerter or the gateway's link; CI runs it on a push to main and on a manual run, not on a pull request.
 set -u
 
-PROJECT="${COMPOSE_PROJECT_NAME:-askbar}"
+# Compose names the project after the checkout folder unless told otherwise; ask it rather than guess.
+PROJECT="${COMPOSE_PROJECT_NAME:-$(docker compose config --format json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])' 2>/dev/null || echo tetera)}"
 EDGE="${PROJECT}_edge"; CLIENT_NET="${PROJECT}_client-api"; SERVER_API_NET="${PROJECT}_server-api"
-SERVER=askbar-server; ADMIN=askbar-admin; CADDY=askbar-caddy
-PYIMG="${ASKBAR_CHECK_IMAGE:-python:3.12-slim@sha256:4840d514c583a4d3d8cad3940e68dee6f0f6f3635c12fcd0a3d74c21a5b93a54}"
-PW="${ASKBAR_ADMIN_PASSWORD:-$(head -c 24 /dev/urandom | base64 | tr -d '/+=')}"
+SERVER=tetera-server; ADMIN=tetera-admin; CADDY=tetera-caddy
+PYIMG="${TETERA_CHECK_IMAGE:-python:3.12-slim@sha256:4840d514c583a4d3d8cad3940e68dee6f0f6f3635c12fcd0a3d74c21a5b93a54}"
+PW="${TETERA_ADMIN_PASSWORD:-$(head -c 24 /dev/urandom | base64 | tr -d '/+=')}"
 FAILS=0
 pass() { printf 'PASS  %s\n' "$1"; }
 fail() { printf 'FAIL  %s\n' "$1"; FAILS=$((FAILS + 1)); }
@@ -46,7 +47,7 @@ owned() { # container path want("uid mode") description
   local got; got=$(docker exec "$1" stat -c '%u %a' "$2" 2>/dev/null)
   [ "$got" = "$3" ] && pass "$4 is '$3'" || fail "$4 is '${got:-missing}', expected '$3'"
 }
-pfx() { local i; for i in $1; do printf '%s_%s ' "$PROJECT" "$i"; done; } # short names -> "askbar_a askbar_b "
+pfx() { local i; for i in $1; do printf '%s_%s ' "$PROJECT" "$i"; done; } # short names -> "tetera_a tetera_b "
 
 # One service's structural properties, read from its profile on stdin: svc_profile CONTAINER NAME <<EOF ... EOF
 # One "key value" line per property; a key left out is a check the service does not have. Messages use NAME.
@@ -122,7 +123,7 @@ class U(http.client.HTTPConnection):
 c = U(); cookie = ""
 def call(m, p, b=None):
     global cookie
-    c.request(m, p, json.dumps(b) if b is not None else None, {"x-askbar-admin": "1", "content-type": "application/json", "cookie": cookie})
+    c.request(m, p, json.dumps(b) if b is not None else None, {"x-tetera-admin": "1", "content-type": "application/json", "cookie": cookie})
     r = c.getresponse(); d = r.read(); sc = r.getheader("set-cookie")
     if sc: cookie = sc.split(";")[0]
     return r.status, d.decode()
@@ -162,13 +163,13 @@ call('PUT', '/api/admin/v1/catalog', cat)
 call('DELETE', '/api/admin/v1/providers/$1')"
 }
 # Before anything else: an admin whose published first-run password was already changed needs
-# ASKBAR_ADMIN_PASSWORD. Without it every step would sign in wrongly, fail, and (five wrong tries) lock sign-in
+# TETERA_ADMIN_PASSWORD. Without it every step would sign in wrongly, fail, and (five wrong tries) lock sign-in
 # out for 15 minutes.
-if [ -z "${ASKBAR_ADMIN_PASSWORD:-}" ]; then
+if [ -z "${TETERA_ADMIN_PASSWORD:-}" ]; then
   state=$(admin_script "s, body = call('GET', '/api/admin/v1/setup'); print(json.loads(body).get('password_change_required') if s == 200 else 'unknown')" 2>/dev/null | tail -1)
   if [ "$state" = "False" ]; then
     echo "The admin already has a password. Run again with it:" >&2
-    echo "  ASKBAR_ADMIN_PASSWORD='your admin password' scripts/check-isolation.sh" >&2
+    echo "  TETERA_ADMIN_PASSWORD='your admin password' scripts/check-isolation.sh" >&2
     exit 2
   fi
 fi
@@ -180,7 +181,7 @@ if s != 204:
     if s == 204:
         call("PUT", "/api/admin/v1/password", {"current": "admin", "new": "$PW"})
     s, _ = call("POST", "/api/admin/v1/session", {"username": "admin", "password": "$PW"})
-assert s == 204 or s == 200, "cannot sign in to the admin: set ASKBAR_ADMIN_PASSWORD to its password (repeated wrong tries lock sign-in for 15 minutes)"
+assert s == 204 or s == 200, "cannot sign in to the admin: set TETERA_ADMIN_PASSWORD to its password (repeated wrong tries lock sign-in for 15 minutes)"
 EOF
 }
 
@@ -285,20 +286,20 @@ HASH=$(docker exec "$SERVER" cat /server-token/accept/admin-server.sha256 2>/dev
 [ "$(http "$SERVER_API_NET" "http://$SERVER_API/api/server/v1/health" GET wrong)" = 401 ] && pass "401 with a wrong token" || fail "a wrong token should give 401"
 
 # A second server on its own scratch volumes, with no hash file at all: nothing may be accepted.
-docker rm -f askbar-check-nohash >/dev/null 2>&1
-docker run -d --name askbar-check-nohash --network "$SERVER_API_NET" --network-alias askbar-check-nohash-host \
-  -e ASKBAR_SERVER_API_ADDR=askbar-check-nohash-host:8082 -e ASKBAR_CLIENT_API_ADDR=127.0.0.1:8080 \
-  -e ASKBAR_SERVER_TOKEN_HASH_FILE=/nowhere/admin-server.sha256 "$(docker inspect -f '{{.Config.Image}}' "$SERVER")" >/dev/null
+docker rm -f tetera-check-nohash >/dev/null 2>&1
+docker run -d --name tetera-check-nohash --network "$SERVER_API_NET" --network-alias tetera-check-nohash-host \
+  -e TETERA_SERVER_API_ADDR=tetera-check-nohash-host:8082 -e TETERA_CLIENT_API_ADDR=127.0.0.1:8080 \
+  -e TETERA_SERVER_TOKEN_HASH_FILE=/nowhere/admin-server.sha256 "$(docker inspect -f '{{.Config.Image}}' "$SERVER")" >/dev/null
 sleep 3
 # Since bootstrap (ADR 0049) the server does not even start without its hash file; a server that did start would
 # have to refuse every call.
-if [ "$(docker inspect -f '{{.State.Running}}' askbar-check-nohash)" = false ] && [ "$(docker inspect -f '{{.State.ExitCode}}' askbar-check-nohash)" != 0 ]; then
-  docker logs askbar-check-nohash 2>&1 | grep -q 'docker compose up' && pass "refuses to start with no hash file, and says what to run" || fail "no hash file: the server stopped without saying what to run"
+if [ "$(docker inspect -f '{{.State.Running}}' tetera-check-nohash)" = false ] && [ "$(docker inspect -f '{{.State.ExitCode}}' tetera-check-nohash)" != 0 ]; then
+  docker logs tetera-check-nohash 2>&1 | grep -q 'docker compose up' && pass "refuses to start with no hash file, and says what to run" || fail "no hash file: the server stopped without saying what to run"
 else
-  code=$(http "$SERVER_API_NET" "http://askbar-check-nohash-host:8082/api/server/v1/health" GET "$HASH")
+  code=$(http "$SERVER_API_NET" "http://tetera-check-nohash-host:8082/api/server/v1/health" GET "$HASH")
   case "$code" in 401|403|503) pass "fails closed with no hash file ($code)";; *) fail "no hash file: got $code, expected a refusal";; esac
 fi
-docker rm -f askbar-check-nohash >/dev/null 2>&1
+docker rm -f tetera-check-nohash >/dev/null 2>&1
 
 docker exec "$CADDY" sh -c "wget -q -T3 -O /dev/null http://$SERVER_API/api/server/v1/health" >/dev/null 2>&1 \
   && fail "Caddy reached the server port" || pass "Caddy cannot reach the server port"
@@ -319,7 +320,7 @@ refused "the admin cannot read a master key in the server" docker exec "$ADMIN" 
 # The server holds no provider key and no audit store (ADR 0054, ADR 0051). The three volumes of earlier versions that could have held
 # them are no longer declared (1.0), so a fresh stack has none and nothing can mount one; an install that has them keeps them on disk (the
 # guide says how to remove them).
-for v in askbar-secrets audit-data control-token; do
+for v in tetera-secrets audit-data control-token; do
   docker volume ls -q | grep -qx "${PROJECT}_$v" && fail "the stack has a $v volume (retired at 1.0)" || pass "the stack has no $v volume (retired at 1.0)"
 done
 refused "the server has no /secrets" docker exec "$SERVER" test -e /secrets
@@ -342,10 +343,10 @@ echo "== 3c. The server holds no secret for the audit key"
 # The server may seal (it has the public key) but must not be able to derive or open: no Argon2
 # and no admin code in its dependency tree.
 if command -v cargo >/dev/null 2>&1 && [ -f Cargo.toml ]; then
-  TREE=$(cargo tree -p askbar-server --prefix none 2>/dev/null)
-  if [ -z "$TREE" ]; then fail "cargo tree -p askbar-server printed nothing"; else
-    printf '%s\n' "$TREE" | grep -qi '^argon2 ' && fail "askbar-server depends on argon2" || pass "askbar-server does not depend on argon2"
-    printf '%s\n' "$TREE" | grep -q '^askbar-admin ' && fail "askbar-server depends on askbar-admin" || pass "askbar-server does not depend on any admin crate"
+  TREE=$(cargo tree -p tetera-server --prefix none 2>/dev/null)
+  if [ -z "$TREE" ]; then fail "cargo tree -p tetera-server printed nothing"; else
+    printf '%s\n' "$TREE" | grep -qi '^argon2 ' && fail "tetera-server depends on argon2" || pass "tetera-server does not depend on argon2"
+    printf '%s\n' "$TREE" | grep -q '^tetera-admin ' && fail "tetera-server depends on tetera-admin" || pass "tetera-server does not depend on any admin crate"
   fi
 else
   fail "cargo (and the workspace) is needed to check the server's dependencies"
@@ -381,7 +382,7 @@ fi
 
 echo "== 3d2. Container hardening (ADR 0032)"
 # The declared hardening is section 0 (CapEff 0 is in svc_profile). Live: each hardened service's root filesystem refuses a write.
-for c in $SERVER $ADMIN $CADDY askbar-auditor askbar-model-gateway askbar-alerter; do
+for c in $SERVER $ADMIN $CADDY tetera-auditor tetera-model-gateway tetera-alerter; do
   refused "$c cannot write its root filesystem" docker exec "$c" sh -c 'echo x > /hardening-probe'
 done
 
@@ -426,7 +427,7 @@ done
 HASH=$(docker exec "$SERVER" cat /server-token/accept/admin-server.sha256 2>/dev/null | tr -d '[:space:]')
 
 echo "== 3d4. The auditor (ADR 0051)"
-AUDITOR=askbar-auditor
+AUDITOR=tetera-auditor
 if [ "$(docker inspect -f '{{.State.Running}}' "$AUDITOR" 2>/dev/null)" != true ]; then fail "the auditor is not running"; else
   svc_profile "$AUDITOR" "the auditor" <<EOF
 health yes
@@ -546,7 +547,7 @@ print(json.dumps(rows))
 fi
 
 echo "== 3d5. model-gateway (ADR 0054)"
-GW=askbar-model-gateway
+GW=tetera-model-gateway
 GW_NET="${PROJECT}_gateway-admin"; GW_SRV_NET="${PROJECT}_gateway-server"; GW_OUT="${PROJECT}_egress-model-gateway"; GW_AUD="${PROJECT}_audit-model-gateway"
 if [ "$(docker inspect -f '{{.State.Running}}' "$GW" 2>/dev/null)" != true ]; then fail "model-gateway is not running"; else
   svc_profile "$GW" model-gateway <<EOF
@@ -651,7 +652,7 @@ EOF
 fi
 
 echo "== 3d7. The alerter (ADR 0055)"
-ALERTER=askbar-alerter
+ALERTER=tetera-alerter
 AL_ADMIN="${PROJECT}_alerter-admin"; AL_AUD="${PROJECT}_audit-alerter"; AL_EGR="${PROJECT}_egress-alerter"; AL_OUT="${PROJECT}_egress-outbound"
 if [ "$(docker inspect -f '{{.State.Running}}' "$ALERTER" 2>/dev/null)" != true ]; then fail "the alerter is not running"; else
   svc_profile "$ALERTER" "the alerter" <<EOF
@@ -670,7 +671,7 @@ EOF
   # The server and the auditor still have no route out (3d4, 3d6); the gateway reaches providers only through the egress proxy, which the alerter is not on.
   # It reaches the auditor on audit-alerter, and nothing else of ours.
   docker exec "$ALERTER" bash -c 'exec 3<>/dev/tcp/auditor/8083' >/dev/null 2>&1 && pass "the alerter reaches the auditor" || fail "the alerter cannot reach the auditor"
-  for h in caddy server askbar-model-gateway cpa; do
+  for h in caddy server tetera-model-gateway cpa; do
     docker exec "$ALERTER" bash -c "getent hosts $h" >/dev/null 2>&1 && fail "the alerter resolves $h" || pass "the alerter cannot resolve $h"
   done
   AL_ADM_TOK=$(docker exec "$ADMIN" cat /admin-token/call/admin-alerter.token 2>/dev/null)
@@ -729,17 +730,17 @@ except urllib.error.HTTPError as e: print(e.code)" 2>&1 | tail -1)
   [ "$ar" = 403 ] && pass "the alerter's token cannot read the auditor's records" || fail "the alerter's token read the auditor's records: '$ar'"
   # A stand-in ntfy server on egress-outbound (for this check only), approved for the alerter through the admin (it is a private
   # address, P4.4a), a marker topic and token entered in the admin, a test alert that reaches the sink through the proxy with them, a restart that needs no command to bring the settings back, and the marker nowhere it must not be.
-  docker rm -f askbar-ntfy-sink >/dev/null 2>&1
+  docker rm -f tetera-ntfy-sink >/dev/null 2>&1
   SINK_PY="$(cd "$(dirname "$0")/.." && pwd)/tests/e2e/ntfy_sink.py"
-  if docker run -d --rm --name askbar-ntfy-sink --network "$AL_OUT" -v "$SINK_PY:/sink.py:ro" "$PYIMG" python -I /sink.py 8080 0.0.0.0 >/dev/null 2>&1; then
+  if docker run -d --rm --name tetera-ntfy-sink --network "$AL_OUT" -v "$SINK_PY:/sink.py:ro" "$PYIMG" python -I /sink.py 8080 0.0.0.0 >/dev/null 2>&1; then
     sleep 2
     ALMARK="isolation-marker-$(head -c 12 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9')"
     ALTOK="isolation-token-$(head -c 12 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9')"
-    sink_seen() { py --network "$AL_OUT" -- "import urllib.request; print(urllib.request.urlopen('http://askbar-ntfy-sink:8080/_seen', timeout=4).read().decode())" 2>/dev/null; }
+    sink_seen() { py --network "$AL_OUT" -- "import urllib.request; print(urllib.request.urlopen('http://tetera-ntfy-sink:8080/_seen', timeout=4).read().decode())" 2>/dev/null; }
     out=$(admin_script "$(admin_login)
-s, body = call('PUT', '/api/admin/v1/egress/approvals', {'source': 'alerter', 'host': 'askbar-ntfy-sink', 'port': 8080, 'plain_http': True, 'note': 'isolation check'})
+s, body = call('PUT', '/api/admin/v1/egress/approvals', {'source': 'alerter', 'host': 'tetera-ntfy-sink', 'port': 8080, 'plain_http': True, 'note': 'isolation check'})
 assert s == 200, (s, body)
-s, body = call('PUT', '/api/admin/v1/alerts', {'ntfy': {'server': 'http://askbar-ntfy-sink:8080', 'topic': '$ALMARK', 'token': '$ALTOK'}})
+s, body = call('PUT', '/api/admin/v1/alerts', {'ntfy': {'server': 'http://tetera-ntfy-sink:8080', 'topic': '$ALMARK', 'token': '$ALTOK'}})
 print(s)" 2>&1 | tail -1)
     [ "$out" = 200 ] && pass "alert delivery settings with a marker topic and token were entered in the admin" || fail "entering the alert settings answered '$out'"
     ok=""
@@ -796,9 +797,9 @@ call('DELETE', '/api/admin/v1/audit/session')" 2>&1 | tail -1)
     [ -n "$got" ] && pass "an unseal reached the sink as an alert" || fail "no unseal alert reached the sink"
     case "$seen" in *"isolation check passphrase"*) fail "the unseal alert holds the passphrase";; *) pass "the unseal alert holds no passphrase";; esac
     # This one waits out the auditor's five minutes of silence, about half of the whole run, so it is slow: it runs when
-    # ASKBAR_SLOW_CHECKS=1 (ci.yml sets it on a push to main and on a manual run, not on a pull request). The rule itself is
+    # TETERA_SLOW_CHECKS=1 (ci.yml sets it on a push to main and on a manual run, not on a pull request). The rule itself is
     # tested with a fake clock (services/auditor/src/rules.rs) and against a real auditor (services/auditor/tests/alerts.rs).
-    if [ "${ASKBAR_SLOW_CHECKS:-}" = 1 ]; then
+    if [ "${TETERA_SLOW_CHECKS:-}" = 1 ]; then
       docker stop "$GW" >/dev/null 2>&1
       got=""
       for i in $(seq 1 60); do
@@ -809,19 +810,19 @@ call('DELETE', '/api/admin/v1/audit/session')" 2>&1 | tail -1)
       wait_healthy "$GW"
       [ "$(docker inspect -f '{{.State.Health.Status}}' "$GW")" = healthy ] && pass "the gateway is healthy again" || fail "the gateway did not come back"
     else
-      echo "SKIP  a stopped gateway raising component_silent (about 5 minutes: set ASKBAR_SLOW_CHECKS=1 to run it)"
+      echo "SKIP  a stopped gateway raising component_silent (about 5 minutes: set TETERA_SLOW_CHECKS=1 to run it)"
     fi
     # Put it back: no channel, and the sink gone.
     admin_script "$(admin_login)
 print(call('PUT', '/api/admin/v1/alerts', {'ntfy': None})[0])" >/dev/null 2>&1
-    docker rm -f askbar-ntfy-sink >/dev/null 2>&1
+    docker rm -f tetera-ntfy-sink >/dev/null 2>&1
   else
     fail "could not start the stand-in ntfy server on egress-outbound"
   fi
 fi
 
 echo "== 3d7a. The MCP gateway's front (ADR 0057)"
-MCPG=askbar-mcp-gateway
+MCPG=tetera-mcp-gateway
 MG_SRV="${PROJECT}_mcp-server"; MG_ADM="${PROJECT}_mcp-admin"; MG_FETCH="${PROJECT}_egress-fetch"
 if [ "$(docker inspect -f '{{.State.Running}}' "$MCPG" 2>/dev/null)" != true ]; then fail "the MCP gateway's front is not running"; else
   svc_profile "$MCPG" "the MCP gateway's front" <<EOF
@@ -870,7 +871,7 @@ fi
 echo "== 3d7b. searxng, the search backend (ADR 0057)"
 # Every expectation about the pinned image's own behaviour is its own line, so a failure names the assumption: the user (977),
 # the paths it writes (tmpfs), the start script's secret, the health path, the JSON-only format and the proxy setting.
-SEARX=askbar-searxng
+SEARX=tetera-searxng
 SX_MCP="${PROJECT}_mcp-searxng"; SX_EGR="${PROJECT}_egress-searxng"
 if [ "$(docker inspect -f '{{.State.Running}}' "$SEARX" 2>/dev/null)" != true ]; then fail "searxng is not running"; else
   svc_profile "$SEARX" "searxng" <<EOF
@@ -897,7 +898,7 @@ EOF
 import urllib.request, urllib.error, json
 def post(fmt):
     try:
-        r = urllib.request.urlopen(urllib.request.Request("http://searxng-host:8080/search", data=("q=askbar&format=" + fmt).encode()), timeout=20)
+        r = urllib.request.urlopen(urllib.request.Request("http://searxng-host:8080/search", data=("q=tetera&format=" + fmt).encode()), timeout=20)
         return r.status, r.read()
     except urllib.error.HTTPError as e: return e.code, b""
     except Exception: return 0, b""
@@ -924,7 +925,7 @@ print("proxy", up("egress-searxng-host", 3128), "searxng", up(os.environ["X_IP"]
 fi
 
 echo "== 3d8. The egress proxy (ADR 0056)"
-EGP=askbar-egress-proxy
+EGP=tetera-egress-proxy
 EGP_OUT="${PROJECT}_egress-outbound"
 if [ "$(docker inspect -f '{{.State.Running}}' "$EGP" 2>/dev/null)" != true ]; then fail "the egress proxy is not running"; else
   svc_profile "$EGP" "the egress proxy" <<EOF
@@ -946,11 +947,11 @@ EOF
   # The admin is on egress-admin with the proxy (P4.4), so it resolves it; the rest of our names it does not.
   docker exec "$EGP" bash -c 'getent hosts admin' >/dev/null 2>&1 && pass "the egress proxy resolves the admin (they share egress-admin)" || fail "the egress proxy cannot resolve the admin on egress-admin"
   # The gateway is on egress-model-gateway with the proxy (P4.3a), so it resolves it too.
-  docker exec "$EGP" bash -c 'getent hosts askbar-model-gateway' >/dev/null 2>&1 && pass "the egress proxy resolves the gateway (they share egress-model-gateway)" || fail "the egress proxy cannot resolve the gateway on egress-model-gateway"
+  docker exec "$EGP" bash -c 'getent hosts tetera-model-gateway' >/dev/null 2>&1 && pass "the egress proxy resolves the gateway (they share egress-model-gateway)" || fail "the egress proxy cannot resolve the gateway on egress-model-gateway"
   # cpa is on egress-cpa with the proxy (P4.3b), so it resolves it too.
   docker exec "$EGP" bash -c 'getent hosts cpa' >/dev/null 2>&1 && pass "the egress proxy resolves cpa (they share egress-cpa)" || fail "the egress proxy cannot resolve cpa on egress-cpa"
   # The alerter is on egress-alerter with the proxy (P4.3c), so it resolves it too.
-  docker exec "$EGP" bash -c 'getent hosts askbar-alerter' >/dev/null 2>&1 && pass "the egress proxy resolves the alerter (they share egress-alerter)" || fail "the egress proxy cannot resolve the alerter on egress-alerter"
+  docker exec "$EGP" bash -c 'getent hosts tetera-alerter' >/dev/null 2>&1 && pass "the egress proxy resolves the alerter (they share egress-alerter)" || fail "the egress proxy cannot resolve the alerter on egress-alerter"
   for h in caddy server auditor mock-llm; do
     docker exec "$EGP" bash -c "getent hosts $h" >/dev/null 2>&1 && fail "the egress proxy resolves $h" || pass "the egress proxy cannot resolve $h"
   done
@@ -961,14 +962,14 @@ fi
 
 echo "== 3d9. The egress proxy denies by default and blocks private addresses (ADR 0056)"
 # Throwaway containers on each source's network talk to the proxy's listener for that source. The stand-in upstream sits on
-# egress-outbound (the proxy's one route out) and answers "askbar-standin-ok" on 8080 and 8081.
-P45_SRC=askbar-egress-standin; P45_FRESH=askbar-egress-fresh; P45_NET="${PROJECT}_p45-fresh"
+# egress-outbound (the proxy's one route out) and answers "tetera-standin-ok" on 8080 and 8081.
+P45_SRC=tetera-egress-standin; P45_FRESH=tetera-egress-fresh; P45_NET="${PROJECT}_p45-fresh"
 P45_MG="${PROJECT}_egress-model-gateway"; P45_CPA="${PROJECT}_egress-cpa"; P45_AL="${PROJECT}_egress-alerter"; P45_FE="${PROJECT}_egress-fetch"; P45_SE="${PROJECT}_egress-searxng"
 P45_STAND_PY='
 import http.server as h, threading
 class H(h.BaseHTTPRequestHandler):
     def do_GET(s):
-        s.send_response(200); s.send_header("content-length", "17"); s.end_headers(); s.wfile.write(b"askbar-standin-ok")
+        s.send_response(200); s.send_header("content-length", "17"); s.end_headers(); s.wfile.write(b"tetera-standin-ok")
     def log_message(*a): pass
 threading.Thread(target=h.HTTPServer(("0.0.0.0", 8081), H).serve_forever, daemon=True).start()
 h.HTTPServer(("0.0.0.0", 8080), H).serve_forever()
@@ -987,14 +988,14 @@ try:
     head, _, body = d.partition(b"\r\n\r\n")
     lines = head.decode().split("\r\n"); st = lines[0].split(" ")[1]; why = "-"
     for l in lines[1:]:
-        if l.lower().startswith("x-askbar-egress-reason:"): why = l.split(":", 1)[1].strip()
+        if l.lower().startswith("x-tetera-egress-reason:"): why = l.split(":", 1)[1].strip()
     if st == "200":
         if not plain: s.sendall(b"GET / HTTP/1.0\r\n\r\n")
         while True:
             c = s.recv(4096)
             if not c: break
             body += c
-    print(st, why, b"askbar-standin-ok" in body)
+    print(st, why, b"tetera-standin-ok" in body)
 except Exception: print(0, "-", False)
 '
 egx() { # NET PROXY_ADDR TARGET [connect|plain] -> "status reason sees-the-stand-in-answer" (status 0: no answer)
@@ -1044,7 +1045,7 @@ print(ctl, *out)' 2>/dev/null | tail -1)
   EGP_IMG=$(docker inspect -f '{{.Config.Image}}' "$EGP")
   if docker network create --internal "$P45_NET" >/dev/null 2>&1 && docker run -d --name "$P45_FRESH" --network "$P45_NET" --network-alias p45-fresh \
       --read-only --cap-drop ALL --security-opt no-new-privileges -v "${PROJECT}_egress-proxy-token:/egress-proxy-token:ro" \
-      -e ASKBAR_EGRESS_PROXY_ADMIN_ADDR=p45-fresh:8086 -e ASKBAR_EGRESS_PROXY_SOURCES=probe=p45-fresh:3128 "$EGP_IMG" >/dev/null 2>&1; then
+      -e TETERA_EGRESS_PROXY_ADMIN_ADDR=p45-fresh:8086 -e TETERA_EGRESS_PROXY_SOURCES=probe=p45-fresh:3128 "$EGP_IMG" >/dev/null 2>&1; then
     egx_wait "$P45_NET" p45-fresh:3128 api.github.com:443 "403 not_listed False" || true
     for t in "api.github.com:443 403 not_listed" "$P45_SRC:8080 403 not_listed" "example.com:443 403 not_listed" "1.1.1.1:443 403 ip_literal"; do
       set -- $t
@@ -1120,7 +1121,7 @@ for c in $(docker compose -p "$PROJECT" ps -aq 2>/dev/null); do
   name=$(docker inspect -f '{{.Name}}' "$c" | tr -d /)
   docker inspect -f '{{range .Mounts}}{{.Source}} {{.Destination}} {{end}}' "$c" | grep -q 'docker.sock' && fail "$name mounts the Docker socket" || pass "$name does not mount the Docker socket"
 done
-docker container inspect askbar-controller >/dev/null 2>&1 && fail "a controller container still exists" || pass "there is no controller container"
+docker container inspect tetera-controller >/dev/null 2>&1 && fail "a controller container still exists" || pass "there is no controller container"
 docker network inspect "${PROJECT}_control" >/dev/null 2>&1 && fail "the control network still exists" || pass "there is no control network"
 out=$(admin_script "$(admin_login)
 print(call('POST', '/api/admin/v1/services/controller/restart')[0], call('POST', '/api/admin/v1/services/server/stop')[0], call('POST', '/api/admin/v1/services/server/kill')[0])" 2>&1 | tail -1)
@@ -1142,7 +1143,7 @@ print(data.decode().split('\r\n\r\n', 1)[1])
 }
 set_network() { # allowlist_enabled(true|false)
   admin_script "$(admin_login)
-s, body = call('PUT', '/api/admin/v1/network', {'tls_enabled': True, 'hostname': 'askbar.isolation.invalid', 'admin_cidr': '10.0.0.0/8', 'acme_staging': True, 'allowlist_enabled': $1, 'cloudflare_token': 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMN'})
+s, body = call('PUT', '/api/admin/v1/network', {'tls_enabled': True, 'hostname': 'tetera.isolation.invalid', 'admin_cidr': '10.0.0.0/8', 'acme_staging': True, 'allowlist_enabled': $1, 'cloudflare_token': 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMN'})
 assert s == 200, (s, body)
 s, body = call('POST', '/api/admin/v1/network/apply')
 print(s, 'ok' if '\"ok\":true' in body.replace(' ', '') else body)"
@@ -1153,7 +1154,7 @@ printf '%s' "$cfg" | grep -q '"abort":true' && printf '%s' "$cfg" | grep -q '"/a
 printf '%s' "$cfg" | grep -q '"status_code":"\?404"\?' && pass "Caddy answers 404 for every other path" || fail "Caddy has no final 404"
 # The admin site and the admin API share one route, so the address check guards both (ADR 0022, 0029).
 printf '%s' "$cfg" | grep -q '"/admin","/admin/\*","/api/admin/\*"' && pass "the admin route covers /admin and /api/admin, behind the same address check" || fail "the admin route does not cover /admin and /api/admin together"
-printf '%s' "$cfg" | grep -q 'admin.askbar.isolation.invalid' && fail "Caddy still has a second host name for the admin" || pass "Caddy has one host name"
+printf '%s' "$cfg" | grep -q 'admin.tetera.isolation.invalid' && fail "Caddy still has a second host name for the admin" || pass "Caddy has one host name"
 out=$(set_network False 2>&1); printf '%s' "$out" | tail -1 | grep -q '^200 ok' && pass "allowlist off: Caddy took the configuration" || fail "allowlist off: $out"
 cfg=$(caddy_config)
 if printf '%s' "$cfg" | grep -q 'unix//run/admin/admin.sock' && ! printf '%s' "$cfg" | grep -q '"abort":true\|remote_ip'; then
@@ -1170,11 +1171,11 @@ s = socket.socket(socket.AF_UNIX); s.connect('/r/admin.sock')"
 echo "== 5. Images, files and backups"
 SERVER_IMG=$(docker inspect -f '{{.Config.Image}}' "$SERVER")
 # The server binary carries nothing of the admin: no admin site, no Caddy or Cloudflare code.
-for needle in "Askbar admin" "app.js" "style.css" "x-askbar-admin" "Caddyfile" "cloudflare" "admin_password_hash"; do
-  docker run --rm --entrypoint grep "$SERVER_IMG" -aq -- "$needle" /usr/local/bin/askbar-server \
+for needle in "Tetera admin" "app.js" "style.css" "x-tetera-admin" "Caddyfile" "cloudflare" "admin_password_hash"; do
+  docker run --rm --entrypoint grep "$SERVER_IMG" -aq -- "$needle" /usr/local/bin/tetera-server \
     && fail "the server binary contains \"$needle\"" || pass "the server binary has no \"$needle\""
 done
-docker run --rm --entrypoint sh "$SERVER_IMG" -c 'test -e /usr/local/bin/askbar-admin' \
+docker run --rm --entrypoint sh "$SERVER_IMG" -c 'test -e /usr/local/bin/tetera-admin' \
   && fail "the server image holds the admin binary" || pass "the server image holds no admin binary"
 refused "the admin has no /secrets" docker exec "$ADMIN" test -e /secrets
 modes_ok=1
@@ -1204,7 +1205,7 @@ b = pairing.split(':', 1)[1]
 code = json.loads(base64.urlsafe_b64decode(b + '=' * (-len(b) % 4)))['code']
 # A backup needs a backup key (ADR 0013); make one if the install has none (a 409 means it has).
 call('PUT', '/api/admin/v1/setup/backup-key', {'passphrase': 'isolation backup passphrase, long enough', 'confirm': 'isolation backup passphrase, long enough'})
-c.request('GET', '/api/admin/v1/backup', headers={'x-askbar-admin': '1', 'cookie': cookie})
+c.request('GET', '/api/admin/v1/backup', headers={'x-tetera-admin': '1', 'cookie': cookie})
 r = c.getresponse(); raw = r.read()
 assert r.status == 200, (r.status, raw[:200])
 names = [m.name for m in tarfile.open(fileobj=io.BytesIO(raw)).getmembers()]
@@ -1217,7 +1218,7 @@ printf '%s\n' "$out" | grep -q '^names manifest.json,backup-key.age,admin.age,se
 # Only the admin mounts the backup volume, read-write (ADR 0013, D27): section 0.
 check "the admin can write to /backup" docker exec "$ADMIN" sh -c 'touch /backup/.isolation-check && rm /backup/.isolation-check'
 check "the server keeps control.db and a file per space under /data" docker exec "$SERVER" sh -c 'test -f /data/control.db && ls /data/spaces/*.db'
-refused "the server makes no askbar.db (the layout before spaces)" docker exec "$SERVER" test -e /data/askbar.db
+refused "the server makes no tetera.db (the layout before spaces)" docker exec "$SERVER" test -e /data/tetera.db
 # The contract changed (plan step 6.2): the backup used to be a plain tar with the secrets taken out; it is now encrypted and
 # holds them, so the check is that nothing is readable, not that nothing secret is there.
 for what in "plaintext database" "provider key" "pair code" "password hash" "private key"; do
@@ -1245,14 +1246,14 @@ code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 https://localhost/ap
 code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 https://localhost/admin/api/v1/health 2>/dev/null || true)
 [ "$code" = 404 ] && pass "nothing at the old /admin/api/v1 (404)" || fail "https://localhost/admin/api/v1/health answered '$code'"
 # Signing in over HTTPS through Caddy sets the cookie ADR 0029 asks for; a change from another site is refused.
-cookie=$(curl -sk -D - -o /dev/null --max-time 5 -X POST -H 'x-askbar-admin: 1' -H 'content-type: application/json' \
+cookie=$(curl -sk -D - -o /dev/null --max-time 5 -X POST -H 'x-tetera-admin: 1' -H 'content-type: application/json' \
   -d "{\"password\":\"$PW\"}" https://localhost/api/admin/v1/session 2>/dev/null | tr -d '\r' | grep -i '^set-cookie:' | head -1)
 case "$cookie" in
-  *"__Secure-askbar_admin="*"; Secure"*"; HttpOnly"*"; SameSite=Strict"*"; Path=/api/admin;"*) pass "the session cookie is __Secure-, Secure, HttpOnly, SameSite=Strict, Path=/api/admin";;
+  *"__Secure-tetera_admin="*"; Secure"*"; HttpOnly"*"; SameSite=Strict"*"; Path=/api/admin;"*) pass "the session cookie is __Secure-, Secure, HttpOnly, SameSite=Strict, Path=/api/admin";;
   *) fail "the session cookie is: ${cookie:-none}";;
 esac
 pair=$(printf '%s' "$cookie" | sed 's/^[Ss]et-[Cc]ookie: *//; s/;.*//')
-code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 -X DELETE -H 'x-askbar-admin: 1' -H 'sec-fetch-site: cross-site' -H "cookie: $pair" https://localhost/api/admin/v1/session 2>/dev/null || true)
+code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 -X DELETE -H 'x-tetera-admin: 1' -H 'sec-fetch-site: cross-site' -H "cookie: $pair" https://localhost/api/admin/v1/session 2>/dev/null || true)
 [ "$code" = 403 ] && pass "a change marked cross-site is refused (403)" || fail "a cross-site change answered '$code'"
 code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 https://localhost/api/client/v1/health 2>/dev/null || true)
 [ "$code" = 200 ] && pass "the client API answers over HTTPS" || fail "https://localhost/api/client/v1/health answered '$code'"
@@ -1288,7 +1289,7 @@ s, users = call('GET', '/api/admin/v1/users'); users = json.loads(users)
 if not users:
     s, made = call('POST', '/api/admin/v1/users', {'name': 'isolation user'}); users = [json.loads(made)]
 s, body = call('POST', '/api/admin/v1/users/' + users[0]['id'] + '/pairing-keys', {'name': 'isolation check'})
-p = json.loads(body)['pairing'][len('askbar-pair:'):]
+p = json.loads(body)['pairing'][len('tetera-pair:'):]
 print(json.loads(base64.urlsafe_b64decode(p + '=' * (-len(p) % 4))).get('cert_sha256'))" 2>&1 | tail -1)
 [ -n "$file_fp" ] && [ "$pin" = "$file_fp" ] && pass "a new pairing key pins the install's certificate" || fail "pairing pin '$pin', certificate '$file_fp'"
 
@@ -1305,7 +1306,7 @@ if s == 429:
 print(s, round(time.time() - t, 1))" 2>&1 | tail -1
 }
 # Three replies at once, through Caddy (plan step 7.2, D31). PRINTED, NOT A GATE: the gate is
-# `cargo test -p askbar-server --test load`, which subtracts the mock model's own time. Here the same scenario runs through the
+# `cargo test -p tetera-server --test load`, which subtracts the mock model's own time. Here the same scenario runs through the
 # real stack (Caddy, the server, model-gateway, the auditor) to the mock model, and the mock's own time is measured inside its
 # container and printed beside it. Nothing in this block can fail the run: a problem prints a NOTE line and the block moves on.
 note() { printf 'NOTE  %s\n' "$1"; }
@@ -1340,13 +1341,13 @@ esac
 out=$(restart caddy); case "$out" in "200 "*) pass "Caddy reloads its configuration";; *) fail "Caddy restart answered: $out";; esac
 # CLIProxyAPI runs under our supervisor (ADR 0037): it is the container's main process, and a restart from
 # the site starts a new CLIProxyAPI process inside the same container.
-cpa_pid() { docker top askbar-cpa -o pid,args 2>/dev/null | awk '/CLIProxyAPI -config/ && !/askbar-cpa-supervisor/ {print $1; exit}'; }
-[ "$(docker inspect -f '{{index .Config.Entrypoint 0}}' askbar-cpa 2>/dev/null)" = askbar-cpa-supervisor ] && docker top askbar-cpa -o pid,args | grep -q 'askbar-cpa-supervisor ./CLIProxyAPI' \
+cpa_pid() { docker top tetera-cpa -o pid,args 2>/dev/null | awk '/CLIProxyAPI -config/ && !/tetera-cpa-supervisor/ {print $1; exit}'; }
+[ "$(docker inspect -f '{{index .Config.Entrypoint 0}}' tetera-cpa 2>/dev/null)" = tetera-cpa-supervisor ] && docker top tetera-cpa -o pid,args | grep -q 'tetera-cpa-supervisor ./CLIProxyAPI' \
   && pass "CLIProxyAPI runs under the supervisor" || fail "the cpa container's main process is not the supervisor"
-cpa_before=$(docker inspect -f '{{.State.StartedAt}}' askbar-cpa 2>/dev/null); pid_before=$(cpa_pid)
+cpa_before=$(docker inspect -f '{{.State.StartedAt}}' tetera-cpa 2>/dev/null); pid_before=$(cpa_pid)
 out=$(restart cpa)
 case "$out" in
-  "200 "*) [ "$cpa_before" = "$(docker inspect -f '{{.State.StartedAt}}' askbar-cpa)" ] && [ -n "$pid_before" ] && [ "$pid_before" != "$(cpa_pid)" ] \
+  "200 "*) [ "$cpa_before" = "$(docker inspect -f '{{.State.StartedAt}}' tetera-cpa)" ] && [ -n "$pid_before" ] && [ "$pid_before" != "$(cpa_pid)" ] \
     && pass "CLIProxyAPI restarts through its supervisor, in the same container (${out#200 }s)" || fail "cpa restart: container or process not as expected";;
   *) fail "CLIProxyAPI restart answered: $out";;
 esac
@@ -1354,7 +1355,7 @@ admin_before=$(docker inspect -f '{{.State.StartedAt}}' "$ADMIN")
 out=$(restart admin)
 back=no
 for i in $(seq 60); do
-  [ "$(docker inspect -f '{{.State.StartedAt}}' "$ADMIN")" != "$admin_before" ] && docker exec "$ADMIN" askbar-admin healthcheck >/dev/null 2>&1 && { back=yes; break; }
+  [ "$(docker inspect -f '{{.State.StartedAt}}' "$ADMIN")" != "$admin_before" ] && docker exec "$ADMIN" tetera-admin healthcheck >/dev/null 2>&1 && { back=yes; break; }
   sleep 1
 done
 case "$out" in "202 "*) [ "$back" = yes ] && pass "the admin restarts itself and answers again" || fail "the admin did not come back";; *) fail "admin restart answered: $out";; esac
@@ -1377,8 +1378,8 @@ drill_chat_ok() { # token seconds -> 0 when a reply finishes within the time; DR
   done
   return 1
 }
-DRILL_SERVICES="$SERVER $ADMIN $CADDY askbar-cpa askbar-auditor askbar-model-gateway askbar-alerter"
-DRILL_AUDITOR=askbar-auditor; DRILL_GW=askbar-model-gateway; DRILL_ALERTER=askbar-alerter
+DRILL_SERVICES="$SERVER $ADMIN $CADDY tetera-cpa tetera-auditor tetera-model-gateway tetera-alerter"
+DRILL_AUDITOR=tetera-auditor; DRILL_GW=tetera-model-gateway; DRILL_ALERTER=tetera-alerter
 drill_token=""; drill_pid=""
 if ! command -v python3 >/dev/null 2>&1; then
   fail "the failure drills need python3 on this machine"
@@ -1459,17 +1460,17 @@ print('SIGNED IN')" 2>&1 | grep '^SIGNED IN' | tail -1)
   # A second auditor, from the same image and with the real hardening, on a 2 MB memory disk: the real one is not touched. It takes the
   # real hash files (read-only) and the gateway's own token, so what is asked of it is what the gateway asks of the real one.
   drill_gw_tok=$(docker exec "$DRILL_GW" cat /model-gateway-token/call/model-gateway-auditor.token 2>/dev/null)
-  docker rm -f askbar-drill-auditor >/dev/null 2>&1
+  docker rm -f tetera-drill-auditor >/dev/null 2>&1
   if [ -z "$drill_gw_tok" ]; then
     fail "the tiny-disk drill could not read the gateway's token"
-  elif docker run -d --name askbar-drill-auditor --network "${PROJECT}_audit-model-gateway" --read-only --cap-drop ALL \
+  elif docker run -d --name tetera-drill-auditor --network "${PROJECT}_audit-model-gateway" --read-only --cap-drop ALL \
       --security-opt no-new-privileges --tmpfs /audit:rw,size=2m,uid=10003,gid=10003,mode=0700 --tmpfs /tmp:rw,size=8m \
-      -v "${PROJECT}_auditor-token:/auditor-token:ro" -e ASKBAR_AUDIT_API_ADDR=0.0.0.0:8083 askbar-auditor:latest >/dev/null 2>&1 \
-      && drill_wait_healthy askbar-drill-auditor 60; then
+      -v "${PROJECT}_auditor-token:/auditor-token:ro" -e TETERA_AUDIT_API_ADDR=0.0.0.0:8083 tetera-auditor:latest >/dev/null 2>&1 \
+      && drill_wait_healthy tetera-drill-auditor 60; then
     out=$(py --network "${PROJECT}_audit-model-gateway" -- "
 import json, time, urllib.request, urllib.error
 def call(method, path, body=None):
-    req = urllib.request.Request('http://askbar-drill-auditor:8083/api/audit/v1' + path, method=method, data=None if body is None else json.dumps(body).encode())
+    req = urllib.request.Request('http://tetera-drill-auditor:8083/api/audit/v1' + path, method=method, data=None if body is None else json.dumps(body).encode())
     req.add_header('authorization', 'Bearer $drill_gw_tok')
     if body is not None: req.add_header('content-type', 'application/json')
     try:
@@ -1486,9 +1487,9 @@ print('status', call('GET', '/status')[0])" 2>&1)
     printf '%s' "$out" | grep -q '^span 503 audit_backlog$' && pass "an auditor on a 2 MB disk refuses a new span with audit_backlog" || fail "a new span on a tiny disk: $out"
     printf '%s' "$out" | grep -q '^hello 200$' && printf '%s' "$out" | grep -q '^status 200$' && pass "and still answers its hello and its status, so the services can tell it is alive" || fail "the tiny auditor's hello and status: $out"
   else
-    fail "the second auditor on a tiny disk did not start: $(docker logs askbar-drill-auditor 2>&1 | tail -2 | tr '\n' ' ')"
+    fail "the second auditor on a tiny disk did not start: $(docker logs tetera-drill-auditor 2>&1 | tail -2 | tr '\n' ' ')"
   fi
-  docker rm -f askbar-drill-auditor >/dev/null 2>&1
+  docker rm -f tetera-drill-auditor >/dev/null 2>&1
   drill_healthy "$DRILL_AUDITOR" && pass "the real auditor was not touched by it" || fail "the real auditor is not healthy"
 
   echo "-- the alerter down: the admin shows its banner"
