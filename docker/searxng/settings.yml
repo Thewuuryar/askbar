@@ -1,4 +1,4 @@
-# Askbar's settings for the pinned SearXNG image (ADR 0057). Reference: https://docs.searxng.org/admin/settings/
+# Tetera's settings for the pinned SearXNG image (ADR 0057). Reference: https://docs.searxng.org/admin/settings/
 # start.sh copies this file to /etc/searxng/settings.yml (tmpfs) with a random secret_key in place of @SECRET@, so no secret is
 # committed or kept in an environment variable. Nothing uses sessions with the limiter off, so an ephemeral key is fine.
 
@@ -7,7 +7,7 @@ use_default_settings:
     keep_only: [duckduckgo, brave, yahoo, mwmbl]
 
 general:
-  instance_name: askbar-searxng
+  instance_name: tetera-searxng
   enable_metrics: false
 
 search:

@@ -40,7 +40,7 @@ pub struct CaddyLink {
 impl CaddyLink {
     pub fn from_env() -> CaddyLink {
         let get = |k: &str| std::env::var(k).ok().filter(|v| !v.trim().is_empty());
-        CaddyLink { socket: get("ASKBAR_CADDY_SOCKET").map(PathBuf::from), secrets_dir: get("ASKBAR_CADDY_SECRETS_DIR").map(PathBuf::from) }
+        CaddyLink { socket: get("TETERA_CADDY_SOCKET").map(PathBuf::from), secrets_dir: get("TETERA_CADDY_SECRETS_DIR").map(PathBuf::from) }
     }
 
     /// Let Caddy make its admin socket in the directory the admin shares with it. The admin's image owns
@@ -77,7 +77,7 @@ fn status(ok: bool, message: impl Into<String>) -> ProxyStatus {
 /// The JSON body of Caddy's own 404: the same problem the servers send, so every 404 on the host
 /// reads alike.
 fn not_found_body() -> String {
-    use askbar_proto::{http::default_detail, ErrorCode, Problem};
+    use tetera_proto::{http::default_detail, ErrorCode, Problem};
     let p = Problem::new(ErrorCode::NotFound, default_detail(ErrorCode::NotFound));
     String::from_utf8(p.to_json_bytes()).expect("a problem is UTF-8 JSON")
 }
@@ -98,7 +98,7 @@ fn access_log() -> String {
 /// no wider one, because the server API (`/api/server`) is for the admin only and has no public
 /// route; anything else gets a 404 problem.
 fn routes(allowed: &[String]) -> String {
-    use askbar_proto::paths;
+    use tetera_proto::paths;
     let (admin, admin_api, client, old) = (paths::ADMIN, paths::ADMIN_API, paths::CLIENT, paths::TOMBSTONE_V1);
     let mut out = access_log();
     out.push_str(&format!("\t@admin path {admin} {admin}/* {admin_api}/*\n\thandle @admin {{\n"));
@@ -111,7 +111,7 @@ fn routes(allowed: &[String]) -> String {
     ));
     out.push_str(&format!(
         "\thandle {{\n\t\theader Content-Type {}\n\t\trespond `{}` 404\n\t}}\n",
-        askbar_proto::problem::CONTENT_TYPE,
+        tetera_proto::problem::CONTENT_TYPE,
         not_found_body()
     ));
     out
@@ -227,7 +227,7 @@ async fn apply_inner(state: &Arc<AdminState>) -> ProxyStatus {
     }
     if !enabled {
         let Some(dir) = &link.secrets_dir else {
-            return status(false, "There is no place for this install's own certificate (ASKBAR_CADDY_SECRETS_DIR is not set).");
+            return status(false, "There is no place for this install's own certificate (TETERA_CADDY_SECRETS_DIR is not set).");
         };
         if let Err(e) = crate::self_cert::ensure(dir) {
             return status(false, format!("Could not make this install's own certificate: {e}"));
@@ -289,7 +289,7 @@ mod tests {
     fn net(tls: bool, staging: bool, allowlist: bool) -> Network {
         Network {
             tls_enabled: tls,
-            hostname: "askbar.orraitu.com".into(),
+            hostname: "tetera.orraitu.com".into(),
             admin_cidr: String::new(),
             acme_staging: staging,
             allowlist_enabled: allowlist,
@@ -297,7 +297,7 @@ mod tests {
         }
     }
 
-    const NOT_FOUND: &str = r#"{"type":"urn:askbar:problem:not_found","title":"Not found","status":404,"detail":"There is nothing at this address.","error":"not_found"}"#;
+    const NOT_FOUND: &str = r#"{"type":"urn:tetera:problem:not_found","title":"Not found","status":404,"detail":"There is nothing at this address.","error":"not_found"}"#;
 
     #[test]
     fn every_site_sends_its_access_lines_to_the_auditor_and_caddy_still_starts_without_it() {
@@ -324,8 +324,8 @@ mod tests {
         let want = format!(
             "{{
 \tadmin unix//run/caddy/admin.sock|0660
-\tdefault_sni askbar.internal
-\tfallback_sni askbar.internal
+\tdefault_sni tetera.internal
+\tfallback_sni tetera.internal
 }}
 
 :443 {{
@@ -362,7 +362,7 @@ http:// {{
         );
         assert_eq!(got, want);
         // A host name saved with HTTPS off changes nothing: there is no certificate for it yet.
-        assert!(!got.contains("askbar.orraitu.com") && !got.contains("acme_dns") && !got.contains("cf_token"));
+        assert!(!got.contains("tetera.orraitu.com") && !got.contains("acme_dns") && !got.contains("cf_token"));
         assert!(!got.contains("8081"), "there is no plain-HTTP first-run site any more");
     }
 
@@ -403,7 +403,7 @@ http:// {{
         // Everything else is as it is with the DNS challenge: the same site, routes and auditor log.
         let dns = caddyfile(&net(true, false, false), &[]);
         assert_eq!(got, dns.replace("\tacme_dns cloudflare {file./caddy-secrets/cf_token}\n", ""));
-        assert!(got.contains("\naskbar.orraitu.com {") && got.contains("@admin path /admin"), "{got}");
+        assert!(got.contains("\ntetera.orraitu.com {") && got.contains("@admin path /admin"), "{got}");
         // The staging CA still applies, and the allowlist.
         http.acme_staging = true;
         assert!(caddyfile(&http, &["10.0.0.1/32".into()]).contains(&format!("acme_ca {STAGING_CA}")));
@@ -430,7 +430,7 @@ http:// {{
 \tacme_dns cloudflare {{file./caddy-secrets/cf_token}}
 }}
 
-askbar.orraitu.com {{
+tetera.orraitu.com {{
 \tlog {{
 \t\toutput net tcp/auditor-ingest-host:8086 {{
 \t\t\tdial_timeout 2s
@@ -456,7 +456,7 @@ askbar.orraitu.com {{
 "
         );
         assert_eq!(got, want);
-        assert!(!got.contains("admin.askbar.orraitu.com"), "there is no second host name");
+        assert!(!got.contains("admin.tetera.orraitu.com"), "there is no second host name");
         assert!(!got.contains("self.crt") && !got.contains("default_sni"), "a real certificate replaces this install's own");
     }
 
@@ -480,9 +480,9 @@ askbar.orraitu.com {{
 
     #[test]
     fn the_fixed_404_body_is_the_same_problem_the_servers_send() {
-        let p = askbar_proto::Problem::new(
-            askbar_proto::ErrorCode::NotFound,
-            askbar_proto::http::default_detail(askbar_proto::ErrorCode::NotFound),
+        let p = tetera_proto::Problem::new(
+            tetera_proto::ErrorCode::NotFound,
+            tetera_proto::http::default_detail(tetera_proto::ErrorCode::NotFound),
         );
         assert_eq!(String::from_utf8(p.to_json_bytes()).unwrap(), NOT_FOUND);
     }
@@ -500,7 +500,7 @@ askbar.orraitu.com {{
     #[test]
     fn the_socket_directory_is_shared_with_the_group_only() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("askbar-admin-run-{}", ulid::Ulid::new()));
+        let dir = std::env::temp_dir().join(format!("tetera-admin-run-{}", ulid::Ulid::new()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
         let link = CaddyLink { socket: Some(dir.join("admin.sock")), secrets_dir: None };
@@ -512,7 +512,7 @@ askbar.orraitu.com {{
 
     #[test]
     fn token_file_is_owner_and_group_only_and_removed_when_not_needed() {
-        let dir = std::env::temp_dir().join(format!("askbar-admin-cf-{}", ulid::Ulid::new()));
+        let dir = std::env::temp_dir().join(format!("tetera-admin-cf-{}", ulid::Ulid::new()));
         sync_token_file(&dir, Some("tok_123")).unwrap();
         let f = dir.join("cf_token");
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "tok_123");

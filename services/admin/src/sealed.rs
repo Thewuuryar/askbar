@@ -260,7 +260,7 @@ impl AdminState {
         }
         let Some(log) = self.actions.get() else { return };
         let detail = serde_json::json!({ "reason": why.as_str(), "session": ended.id, "seconds": ended.seconds });
-        let r = askbar_proto::audit::AdminActionStart {
+        let r = tetera_proto::audit::AdminActionStart {
             id: ulid::Ulid::new().to_string(),
             at: crate::auth::now(),
             category: "sealed_content".into(),

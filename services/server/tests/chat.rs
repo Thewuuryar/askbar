@@ -1,13 +1,13 @@
 //! Chat streaming against the real tests/mock_llm.py.
 
 mod common;
-use askbar_proto::{ChatEvent, ChatRequest};
-use askbar_server::{auth, AppState};
 use common::{client, client_builder, serve, MockLlm};
 use futures_util::StreamExt;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tetera_proto::{ChatEvent, ChatRequest};
+use tetera_server::{auth, AppState};
 
 struct T {
     addr: SocketAddr,
@@ -15,27 +15,27 @@ struct T {
     token: String,
     mock: MockLlm,
     /// The user's personal space, where these tests chat.
-    space: Arc<askbar_server::Space>,
+    space: Arc<tetera_server::Space>,
     /// The in-process gateway and auditor the replies go through (ADR 0054).
-    _rig: askbar_server::testing::Rig,
+    _rig: tetera_server::testing::Rig,
 }
 
 async fn start() -> T {
     let mock = MockLlm::start();
-    let db = askbar_server::Db::open_in_memory().unwrap();
+    let db = tetera_server::Db::open_in_memory().unwrap();
     let user = db.seed_server().unwrap();
-    askbar_server::testing::add_provider(
+    tetera_server::testing::add_provider(
         &db,
-        askbar_server::testing::provider("p1", "mock", &format!("http://127.0.0.1:{}/v1", mock.port), "m"),
+        tetera_server::testing::provider("p1", "mock", &format!("http://127.0.0.1:{}/v1", mock.port), "m"),
     );
-    let code = askbar_server::testing::add_pair_code(&db, &user, "t");
-    let rig = askbar_server::testing::Rig::start().await;
-    let state = rig.attach(AppState::new(db, askbar_server::MIN_CLIENT)).await;
+    let code = tetera_server::testing::add_pair_code(&db, &user, "t");
+    let rig = tetera_server::testing::Rig::start().await;
+    let state = rig.attach(AppState::new(db, tetera_server::MIN_CLIENT)).await;
     rig.set_key("p1", "sk-test");
     rig.sync(&state);
     let token = auth::redeem_pair_code(&state.db.lock().unwrap(), &code).unwrap().unwrap();
-    let space = askbar_server::testing::personal_space(&state, &user);
-    let addr = serve(askbar_server::client_router(state.clone())).await;
+    let space = tetera_server::testing::personal_space(&state, &user);
+    let addr = serve(tetera_server::client_router(state.clone())).await;
     T { addr, state, token, mock, space, _rig: rig }
 }
 
@@ -249,14 +249,14 @@ async fn the_history_limit_sends_only_the_last_turns_with_a_new_question() {
     };
     let last_post = || t.mock.log.lock().unwrap().iter().rfind(|l| l.starts_with("POST")).cloned().unwrap();
 
-    askbar_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| s.history_turns = 1);
+    tetera_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| s.history_turns = 1);
     let c = ask(None, "first").await;
     ask(Some(c.clone()), "second").await;
     ask(Some(c.clone()), "third").await;
     // The system prompt, then "second", its reply and "third".
     assert!(last_post().contains("msgs=4"), "{}", last_post());
 
-    askbar_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| s.history_turns = 0);
+    tetera_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| s.history_turns = 0);
     ask(Some(c.clone()), "fourth").await;
     // The system prompt and all seven messages.
     assert!(last_post().contains("msgs=8"), "{}", last_post());
@@ -358,7 +358,7 @@ async fn another_user_cannot_read_or_continue_my_conversation() {
         let db = t.state.db.lock().unwrap();
         db.conn().execute("INSERT INTO users (id, name, created_at) VALUES ('B','other',0)", []).unwrap();
         db.ensure_personal_space("B").unwrap();
-        let code = askbar_server::testing::add_pair_code(&db, "B", "b-laptop");
+        let code = tetera_server::testing::add_pair_code(&db, "B", "b-laptop");
         auth::redeem_pair_code(&db, &code).unwrap().unwrap()
     };
     let get = |path: String| {
@@ -366,7 +366,7 @@ async fn another_user_cannot_read_or_continue_my_conversation() {
         async move { http.get(format!("http://{addr}{path}")).bearer_auth(token).send().await.unwrap() }
     };
     // B's own space is listed and empty; A's space is not among B's spaces.
-    let spaces: Vec<askbar_proto::SpaceInfo> = get("/api/client/v1/spaces".into()).await.json().await.unwrap();
+    let spaces: Vec<tetera_proto::SpaceInfo> = get("/api/client/v1/spaces".into()).await.json().await.unwrap();
     assert_eq!(spaces.len(), 1);
     assert_eq!(spaces[0].kind, "personal");
     let b_space = spaces[0].id.clone();
@@ -383,11 +383,11 @@ async fn another_user_cannot_read_or_continue_my_conversation() {
         t.sp(&format!("/conversations/{conversation_id}")),
         t.sp("/search?q=private"),
         t.sp("/generations?status=running"),
-        format!("/api/client/v1/spaces/{}/conversations", askbar_server::ids::new_id()),
+        format!("/api/client/v1/spaces/{}/conversations", tetera_server::ids::new_id()),
     ] {
         let r = get(path.clone()).await;
         assert_eq!(r.status(), 404, "{path}");
-        let p: askbar_proto::Problem = r.json().await.unwrap();
+        let p: tetera_proto::Problem = r.json().await.unwrap();
         assert_eq!(p.error, "not_found", "{path}");
     }
 
@@ -438,7 +438,7 @@ async fn the_snapshots_system_prompt_is_sent_with_the_next_message_and_never_ser
     let log = t.mock.log.lock().unwrap().join("\n");
     assert!(log.contains("quick-question popup"), "{log}");
 
-    askbar_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| s.system_prompt = Some("You are a pirate. Say arr.".into()));
+    tetera_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| s.system_prompt = Some("You are a pirate. Say arr.".into()));
     t.chat(&http, None, "p1", "second").await.text().await.unwrap();
     wait_for("the second reply", || {
         t.mock
@@ -450,7 +450,7 @@ async fn the_snapshots_system_prompt_is_sent_with_the_next_message_and_never_ser
             .then_some(())
     });
 
-    askbar_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| s.system_prompt = Some("Answer in French.".into()));
+    tetera_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| s.system_prompt = Some("Answer in French.".into()));
     t.chat(&http, None, "p1", "third").await.text().await.unwrap();
     wait_for("the third reply", || {
         t.mock.log.lock().unwrap().iter().any(|l| l.contains("system='Answer in French.'") && l.contains("last='third'")).then_some(())
@@ -460,7 +460,7 @@ async fn the_snapshots_system_prompt_is_sent_with_the_next_message_and_never_ser
     let settings = http
         .get(format!("http://{}/api/client/v1/settings", t.addr))
         .bearer_auth(&t.token)
-        .header("x-askbar-client-version", "0.6.0")
+        .header("x-tetera-client-version", "0.6.0")
         .send()
         .await
         .unwrap()
@@ -552,7 +552,7 @@ impl T {
         let db = self.state.db.lock().unwrap();
         db.conn().execute("INSERT INTO users (id, name, created_at) VALUES ('B','other',0)", []).unwrap();
         db.ensure_personal_space("B").unwrap();
-        let code = askbar_server::testing::add_pair_code(&db, "B", "b-laptop");
+        let code = tetera_server::testing::add_pair_code(&db, "B", "b-laptop");
         auth::redeem_pair_code(&db, &code).unwrap().unwrap()
     }
     async fn get_with(&self, token: &str, path: &str) -> reqwest::Response {
@@ -717,13 +717,13 @@ async fn a_running_generation_is_listed_and_a_finished_one_is_not() {
         conversation_id
     };
 
-    let list: Vec<askbar_proto::PendingGeneration> = t.get_with(&t.token, &t.sp("/generations?status=running")).await.json().await.unwrap();
+    let list: Vec<tetera_proto::PendingGeneration> = t.get_with(&t.token, &t.sp("/generations?status=running")).await.json().await.unwrap();
     assert_eq!(list.len(), 1);
     assert_eq!(
         (list[0].generation_id.as_str(), list[0].status.as_str(), list[0].prompt.as_str()),
         (id.as_str(), "running", "please be slow")
     );
-    let detail: askbar_proto::ConversationDetail =
+    let detail: tetera_proto::ConversationDetail =
         t.get_with(&t.token, &t.sp(&format!("/conversations/{conversation}"))).await.json().await.unwrap();
     assert_eq!(detail.pending.len(), 1);
     assert_eq!(detail.pending[0].generation_id, id);
@@ -731,14 +731,14 @@ async fn a_running_generation_is_listed_and_a_finished_one_is_not() {
     // Another user sees neither: this space is refused to them, and their own lists nothing.
     let other = t.second_user_token();
     assert_eq!(t.get_with(&other, &t.sp("/generations?status=running")).await.status(), 404);
-    let spaces: Vec<askbar_proto::SpaceInfo> = t.get_with(&other, "/api/client/v1/spaces").await.json().await.unwrap();
-    let theirs: Vec<askbar_proto::PendingGeneration> =
+    let spaces: Vec<tetera_proto::SpaceInfo> = t.get_with(&other, "/api/client/v1/spaces").await.json().await.unwrap();
+    let theirs: Vec<tetera_proto::PendingGeneration> =
         t.get_with(&other, &format!("/api/client/v1/spaces/{}/generations?status=running", spaces[0].id)).await.json().await.unwrap();
     assert!(theirs.is_empty());
 
     assert_eq!(t.cancel_with(&t.token, &id).await.status(), 204);
     wait_for("the generation to end", || (t.generations()[0].0 == "cancelled").then_some(()));
-    let list: Vec<askbar_proto::PendingGeneration> = t.get_with(&t.token, &t.sp("/generations?status=running")).await.json().await.unwrap();
+    let list: Vec<tetera_proto::PendingGeneration> = t.get_with(&t.token, &t.sp("/generations?status=running")).await.json().await.unwrap();
     assert!(list.is_empty());
     let body = t.get_with(&t.token, &t.sp(&format!("/conversations/{conversation}"))).await.text().await.unwrap();
     assert!(!body.contains("pending"), "left out when nothing is pending: {body}");
@@ -808,7 +808,7 @@ impl T {
     fn second_client_token(&self) -> String {
         let user = self.user_id();
         let db = self.state.db.lock().unwrap();
-        let code = askbar_server::testing::add_pair_code(&db, &user, "second-laptop");
+        let code = tetera_server::testing::add_pair_code(&db, &user, "second-laptop");
         auth::redeem_pair_code(&db, &code).unwrap().unwrap()
     }
 }
@@ -887,7 +887,7 @@ async fn sends_during_a_reply_are_queued_up_to_five_and_the_sixth_is_refused() {
     let sixth = t.chat(&http, Some(&conversation), "p1", "queued 6").await;
     assert_eq!(sixth.status(), 409);
     assert_eq!(sixth.headers()["content-type"], "application/problem+json");
-    let p: askbar_proto::Problem = sixth.json().await.unwrap();
+    let p: tetera_proto::Problem = sixth.json().await.unwrap();
     assert_eq!(p.error, "queue_full", "the refusal says why, so a client need not guess from the status");
 
     // Queued questions are not messages yet; only the first question is stored.
@@ -896,7 +896,7 @@ async fn sends_during_a_reply_are_queued_up_to_five_and_the_sixth_is_refused() {
     let rows = t.generations();
     assert_eq!(rows.iter().filter(|r| r.0 == "queued").count(), 5);
     assert_eq!(rows.iter().filter(|r| r.0 == "running").count(), 1);
-    let list: Vec<askbar_proto::PendingGeneration> = t.get_with(&t.token, &t.sp("/generations?status=running")).await.json().await.unwrap();
+    let list: Vec<tetera_proto::PendingGeneration> = t.get_with(&t.token, &t.sp("/generations?status=running")).await.json().await.unwrap();
     assert_eq!(
         list.iter().filter(|g| g.status == "queued").map(|g| g.prompt.as_str()).collect::<Vec<_>>(),
         ["queued 1", "queued 2", "queued 3", "queued 4", "queued 5"]
@@ -1012,7 +1012,7 @@ async fn deleting_a_conversation_mid_reply_stops_it_and_starts_nothing_queued() 
     for id in [first_id, queued_id] {
         assert!(t.state.generations.get(&id).is_none_or(|l| l.is_finished()), "{id} is not still running");
     }
-    let list: Vec<askbar_proto::PendingGeneration> = t.get_with(&t.token, &t.sp("/generations?status=running")).await.json().await.unwrap();
+    let list: Vec<tetera_proto::PendingGeneration> = t.get_with(&t.token, &t.sp("/generations?status=running")).await.json().await.unwrap();
     assert!(list.is_empty());
     // Both attached connections end.
     let mut rest = String::new();
@@ -1037,7 +1037,7 @@ async fn shutdown_saves_the_partial_reply_marks_it_interrupted_and_writes_it_onc
         meta.push_str(&String::from_utf8_lossy(&queued.next().await.unwrap().unwrap()));
     }
 
-    askbar_server::generation::shutdown(&t.state);
+    tetera_server::generation::shutdown(&t.state);
     let mut rest = String::new();
     while let Some(Ok(b)) = first.next().await {
         rest.push_str(&String::from_utf8_lossy(&b));
@@ -1070,9 +1070,9 @@ impl T {
 async fn the_deadline_is_start_plus_the_configured_timeout_read_when_it_starts() {
     let t = start().await;
     let http = client();
-    askbar_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| s.generation_timeout_secs = 90);
+    tetera_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| s.generation_timeout_secs = 90);
     t.chat(&http, None, "p1", "Hello there").await.text().await.unwrap();
-    askbar_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| s.generation_timeout_secs = 120);
+    tetera_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| s.generation_timeout_secs = 120);
     t.chat(&http, None, "p1", "Hello again").await.text().await.unwrap();
 
     let d = t.deadlines();
@@ -1081,7 +1081,7 @@ async fn the_deadline_is_start_plus_the_configured_timeout_read_when_it_starts()
     assert_eq!(d[1].2.unwrap() - d[1].1.unwrap(), 120, "the change applies to generations started afterwards only");
 
     // The test override replaces the setting.
-    askbar_server::testing::override_generation_timeout(&t.state, Duration::from_secs(2));
+    tetera_server::testing::override_generation_timeout(&t.state, Duration::from_secs(2));
     t.chat(&http, None, "p1", "Hello once more").await.text().await.unwrap();
     let d = t.deadlines();
     assert_eq!(d[2].2.unwrap() - d[2].1.unwrap(), 2);
@@ -1091,7 +1091,7 @@ async fn the_deadline_is_start_plus_the_configured_timeout_read_when_it_starts()
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_queued_message_gets_its_deadline_when_it_starts_not_when_it_was_queued() {
     let t = start().await;
-    askbar_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| s.generation_timeout_secs = 100);
+    tetera_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| s.generation_timeout_secs = 100);
     let http = client_builder().pool_max_idle_per_host(0).build().unwrap();
     let mut first = t.chat(&http, None, "p1", "please be slow").await.bytes_stream();
     let got = read_deltas(&mut first, 2).await;
@@ -1105,7 +1105,7 @@ async fn a_queued_message_gets_its_deadline_when_it_starts_not_when_it_was_queue
     assert_eq!((d[1].0.as_str(), d[1].1, d[1].2), ("queued", None, None), "no clock while it waits");
 
     // The setting changes while it waits; it starts under the new value.
-    askbar_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| s.generation_timeout_secs = 60);
+    tetera_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| s.generation_timeout_secs = 60);
     assert_eq!(t.cancel_with(&t.token, &first_id).await.status(), 204);
     wait_for("the queued message to start", || (t.deadlines()[1].0 == "running" || t.deadlines()[1].0 == "done").then_some(()));
     let d = t.deadlines();
@@ -1115,7 +1115,7 @@ async fn a_queued_message_gets_its_deadline_when_it_starts_not_when_it_was_queue
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_generation_that_runs_out_of_time_keeps_its_text_reports_it_and_the_queue_moves_on() {
     let t = start().await;
-    askbar_server::testing::override_generation_timeout(&t.state, Duration::from_secs(2));
+    tetera_server::testing::override_generation_timeout(&t.state, Duration::from_secs(2));
     let http = client_builder().pool_max_idle_per_host(0).build().unwrap();
     let mut first = t.chat(&http, None, "p1", "please be slow").await.bytes_stream();
     let got = read_deltas(&mut first, 2).await;

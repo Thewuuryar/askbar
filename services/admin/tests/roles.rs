@@ -3,13 +3,13 @@
 //! approved is listed as not approved and is not given to the gateway.
 
 mod common;
-use askbar_proto::gateway::Role;
 use reqwest::Method as M;
 use serde_json::json;
+use tetera_proto::gateway::Role;
 
-async fn config(t: &common::T) -> askbar_proto::gateway::GatewayConfig {
+async fn config(t: &common::T) -> tetera_proto::gateway::GatewayConfig {
     let db = t.admin.db.lock().await;
-    askbar_admin::gateway_link::build_config(db.conn(), &t.admin.secrets, None).unwrap()
+    tetera_admin::gateway_link::build_config(db.conn(), &t.admin.secrets, None).unwrap()
 }
 
 #[tokio::test]
@@ -37,7 +37,7 @@ async fn pins_round_trip_need_an_approved_model_are_audited_and_only_approved_on
         )
     );
     assert!(config(&t).await.role_pins.is_empty());
-    assert_eq!(config(&t).await.quick_search, askbar_proto::quick_search::QuickSearchLimits::DEFAULT, "the pushed defaults");
+    assert_eq!(config(&t).await.quick_search, tetera_proto::quick_search::QuickSearchLimits::DEFAULT, "the pushed defaults");
 
     // An unapproved model is refused, an unknown role is a 404, and nothing changes.
     let pin = json!({ "provider_id": pid, "model": "gpt-x" });

@@ -1,7 +1,7 @@
 //! The links `bootstrap` makes tokens for (ADR 0049). The Links table in `docs/architecture.md` is the
 //! source of truth; a unit test checks every row here against it.
 
-use askbar_proto::links::*;
+use tetera_proto::links::*;
 
 /// One authenticated path from a caller to a receiver. Its token is sent by the caller and its hash
 /// is checked by the receiver.

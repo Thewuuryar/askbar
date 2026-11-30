@@ -3,14 +3,14 @@
 
 use crate::config::Config;
 use crate::{fetch, search};
-use askbar_proto::approval::ToolAction;
-use askbar_proto::ErrorCode;
-use askbar_service::audit_client::AuditClient;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
+use tetera_proto::approval::ToolAction;
+use tetera_proto::ErrorCode;
+use tetera_service::audit_client::AuditClient;
 
 /// Why a tool failed: the code, and for `fetch_refused` the stable rule that refused it (the problem's `reason` member).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,12 +51,12 @@ pub struct Registry(HashMap<&'static str, (Value, Handler)>, Arc<search::Remembe
 
 impl Registry {
     /// The built-in tools. `search` goes to `searxng_addr` (`tool_not_available` without one); `fetch` goes through
-    /// the egress proxy named by `ASKBAR_EGRESS_PROXY_URL` (direct when unset, as in the native smoke run).
+    /// the egress proxy named by `TETERA_EGRESS_PROXY_URL` (direct when unset, as in the native smoke run).
     pub fn builtin(searxng_addr: Option<String>) -> Registry {
         let query = json!({"type": "object", "required": ["query"], "properties": {"query": {"type": "string", "maxLength": 200}}});
         let url = json!({"type": "object", "required": ["url"], "properties": {"url": {"type": "string"}}});
         let store = Arc::<search::Remembered>::default(); // `fetch` reads what `search` remembers
-        let proxy = std::env::var("ASKBAR_EGRESS_PROXY_URL").ok().map(|u| u.trim().to_string()).filter(|u| !u.is_empty());
+        let proxy = std::env::var("TETERA_EGRESS_PROXY_URL").ok().map(|u| u.trim().to_string()).filter(|u| !u.is_empty());
         let fetch = fetch::handler_for(fetch::client(proxy.as_deref()), store.clone());
         let mut r = Registry::new([("search", query, search::handler_for(searxng_addr, store.clone())), ("fetch", url, fetch)]);
         r.1 = store;

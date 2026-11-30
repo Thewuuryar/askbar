@@ -4,8 +4,8 @@
 //! lenient parsing (IDN, percent-decoded hosts, `\` as `/`, decimal IPs) is never what decides.
 
 use crate::constants::MAX_URL_CHARS;
-use askbar_proto::egress::{parse_authority, Host, Reason};
-use askbar_proto::mcp::FETCH_PORTS;
+use tetera_proto::egress::{parse_authority, Host, Reason};
+use tetera_proto::mcp::FETCH_PORTS;
 
 /// A URL that passed: the text to request (no fragment) and what the redirect rules compare.
 #[derive(Debug, Clone, PartialEq, Eq)]

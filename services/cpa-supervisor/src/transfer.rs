@@ -65,7 +65,7 @@ fn answer(done: &Path, id: &str, ok: bool, bytes: Option<u64>) {
         v["bytes"] = b.into();
     }
     if std::fs::write(done, v.to_string()).is_err() {
-        eprintln!("askbar-cpa-supervisor: could not write {}", done.display());
+        eprintln!("tetera-cpa-supervisor: could not write {}", done.display());
     }
 }
 
@@ -78,7 +78,7 @@ fn files_in(dir: &Path) -> std::io::Result<Vec<(String, PathBuf)>> {
     for e in std::fs::read_dir(dir)? {
         let e = e?;
         let name = e.file_name().to_string_lossy().into_owned();
-        if e.file_type()?.is_file() && askbar_service::tar::is_plain_name(&name) {
+        if e.file_type()?.is_file() && tetera_service::tar::is_plain_name(&name) {
             out.push((name, e.path()));
         }
     }
@@ -88,12 +88,12 @@ fn files_in(dir: &Path) -> std::io::Result<Vec<(String, PathBuf)>> {
 
 fn export_to(p: &Paths, recipient: &str, now: i64) -> Result<u64, Box<dyn std::error::Error>> {
     let file = std::fs::File::create(&p.export_file)?;
-    let mut enc = askbar_service::backup::encrypt_to(recipient, file)?;
+    let mut enc = tetera_service::backup::encrypt_to(recipient, file)?;
     for (name, path) in files_in(&p.auth)? {
         let size = std::fs::metadata(&path)?.len();
-        askbar_service::tar::write_file(&mut enc, &name, size, &mut std::fs::File::open(&path)?, now)?;
+        tetera_service::tar::write_file(&mut enc, &name, size, &mut std::fs::File::open(&path)?, now)?;
     }
-    askbar_service::tar::write_end(&mut enc)?;
+    tetera_service::tar::write_end(&mut enc)?;
     let file = enc.finish()?;
     file.sync_all()?;
     Ok(file.metadata()?.len())
@@ -107,7 +107,7 @@ pub fn export(p: &Paths, now: i64) -> bool {
     match req["recipient"].as_str().map(|r| export_to(p, r, now)) {
         Some(Ok(bytes)) => answer(&p.export_done, &id, true, Some(bytes)),
         _ => {
-            eprintln!("askbar-cpa-supervisor: the export failed");
+            eprintln!("tetera-cpa-supervisor: the export failed");
             answer(&p.export_done, &id, false, None);
         }
     }
@@ -122,7 +122,7 @@ pub fn import_pending(p: &Paths) -> Option<String> {
 /// Unpacks `import.tar` into the auth directory (the child is stopped by the caller). Empties the archive either way, answers, and returns whether it worked.
 pub fn import(p: &Paths, id: &str) -> bool {
     let ok = (|| -> Option<()> {
-        let files = askbar_service::tar::read(&std::fs::read(&p.import_file).ok()?)?;
+        let files = tetera_service::tar::read(&std::fs::read(&p.import_file).ok()?)?;
         // Plain names with no directory: the archive is the auth directory's own files.
         if files.iter().any(|(n, _)| n.contains('/')) {
             return None;
@@ -138,7 +138,7 @@ pub fn import(p: &Paths, id: &str) -> bool {
     .is_some();
     let _ = std::fs::write(&p.import_file, []); // emptied: the plain archive does not stay on the volume
     if !ok {
-        eprintln!("askbar-cpa-supervisor: the import failed");
+        eprintln!("tetera-cpa-supervisor: the import failed");
     }
     answer(&p.import_done, id, ok, None);
     ok

@@ -13,9 +13,9 @@
 
 use crate::auditor_link::AuditorLink;
 use crate::AdminState;
-use askbar_proto::alerter::{Fields, Kind, Severity};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tetera_proto::alerter::{Fields, Kind, Severity};
 
 /// How often the head is compared.
 pub const CHECK_EVERY: Duration = Duration::from_secs(5 * 60);

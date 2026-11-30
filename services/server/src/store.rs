@@ -9,6 +9,6 @@ pub fn chat_system_prompt(db: &Db) -> rusqlite::Result<String> {
 }
 
 /// A provider by id, as the current snapshot describes it. It holds no key: the gateway does (ADR 0054).
-pub fn provider_meta(db: &Db, id: &str) -> rusqlite::Result<Option<askbar_proto::SnapshotProvider>> {
+pub fn provider_meta(db: &Db, id: &str) -> rusqlite::Result<Option<tetera_proto::SnapshotProvider>> {
     Ok(crate::snapshot::current(db)?.and_then(|s| s.providers.into_iter().find(|p| p.id == id)))
 }

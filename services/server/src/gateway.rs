@@ -6,13 +6,13 @@
 //! (`span`). The server adds its sealed payloads and the turn's finish record to that span. Dropping the stream cancels
 //! the request in flight.
 
-use askbar_proto::gateway::{ChatEvent, ChatRequest};
-use askbar_proto::{Problem, SseParser};
 use futures_util::{Stream, StreamExt};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
+use tetera_proto::gateway::{ChatEvent, ChatRequest};
+use tetera_proto::{Problem, SseParser};
 
 /// The link the server's token for the gateway belongs to, as `bootstrap` names it.
 pub const LINK: &str = "server-model-gateway";
@@ -56,7 +56,7 @@ pub struct GatewayClient {
     http: reqwest::Client,
     base: String,
     token_dir: PathBuf,
-    catalog: std::sync::Mutex<Option<(std::time::Instant, askbar_proto::ModelList)>>,
+    catalog: std::sync::Mutex<Option<(std::time::Instant, tetera_proto::ModelList)>>,
 }
 
 impl GatewayClient {
@@ -71,26 +71,26 @@ impl GatewayClient {
     }
 
     /// The approved models and the default, as the gateway serves them (ADR 0014), kept for `CATALOG_TTL`.
-    pub async fn catalog(&self) -> Result<askbar_proto::ModelList, GatewayError> {
+    pub async fn catalog(&self) -> Result<tetera_proto::ModelList, GatewayError> {
         if let Some((at, list)) = self.catalog.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
             if at.elapsed() < CATALOG_TTL {
                 return Ok(list.clone());
             }
         }
         let token = self.token().ok_or(GatewayError::Rejected)?;
-        let url = format!("{}{}/catalog", self.base, askbar_proto::paths::MODEL_GATEWAY_V1);
+        let url = format!("{}{}/catalog", self.base, tetera_proto::paths::MODEL_GATEWAY_V1);
         let resp =
             self.http.get(url).bearer_auth(token).timeout(Duration::from_secs(5)).send().await.map_err(|_| GatewayError::Unreachable)?;
         let status = resp.status().as_u16();
         if status != 200 {
             let code = resp.json::<Problem>().await.ok().and_then(|p| p.code());
             return Err(match (status, code) {
-                (503, Some(askbar_proto::ErrorCode::NotConfigured)) => GatewayError::NotConfigured,
+                (503, Some(tetera_proto::ErrorCode::NotConfigured)) => GatewayError::NotConfigured,
                 (401 | 403, _) => GatewayError::Rejected,
                 (other, _) => GatewayError::Other(other),
             });
         }
-        let list: askbar_proto::ModelList = resp.json().await.map_err(|_| GatewayError::Other(status))?;
+        let list: tetera_proto::ModelList = resp.json().await.map_err(|_| GatewayError::Other(status))?;
         *self.catalog.lock().unwrap_or_else(|e| e.into_inner()) = Some((std::time::Instant::now(), list.clone()));
         Ok(list)
     }
@@ -105,32 +105,32 @@ impl GatewayClient {
     /// `unreachable`; it names no argument.
     pub async fn approve_quick_search(
         &self,
-        req: &askbar_proto::approval::QuickSearchApprovalRequest,
+        req: &tetera_proto::approval::QuickSearchApprovalRequest,
     ) -> Result<serde_json::Value, String> {
         self.approve("quick-search", req).await
     }
 
     /// The same for one tool call of a research task (plan P5B.5): held to the task's tool-call limit.
-    pub async fn approve_research(&self, req: &askbar_proto::research::ResearchApprovalRequest) -> Result<serde_json::Value, String> {
+    pub async fn approve_research(&self, req: &tetera_proto::research::ResearchApprovalRequest) -> Result<serde_json::Value, String> {
         self.approve("research", req).await
     }
 
     /// The judge's verdict on a research draft (plan P5.13). `Err` is the problem's code, or `unreachable`; the caller treats
     /// every `Err` as a refusal. An answer that is not a verdict is a refusal with `bad_format`, never an approval.
-    pub async fn judge(&self, input: &askbar_proto::research::JudgeInput) -> Result<askbar_proto::research::JudgeOutput, String> {
-        use askbar_proto::research::{JudgeOutput, JudgeReason};
-        let req = askbar_proto::decide::DecideRequest {
-            decision: askbar_proto::decide::Decision::Judge,
+    pub async fn judge(&self, input: &tetera_proto::research::JudgeInput) -> Result<tetera_proto::research::JudgeOutput, String> {
+        use tetera_proto::research::{JudgeOutput, JudgeReason};
+        let req = tetera_proto::decide::DecideRequest {
+            decision: tetera_proto::decide::Decision::Judge,
             input: serde_json::to_value(input).map_err(|_| "gateway_error")?,
             generation_id: Some(input.task_id.clone()),
             user_id: Some(input.user_id.clone()),
         };
         let token = self.token().ok_or("gateway_rejected")?;
-        let url = format!("{}{}/decide", self.base, askbar_proto::paths::MODEL_GATEWAY_V1);
+        let url = format!("{}{}/decide", self.base, tetera_proto::paths::MODEL_GATEWAY_V1);
         let resp =
             self.http.post(url).bearer_auth(token).timeout(Duration::from_secs(120)).json(&req).send().await.map_err(|_| "unreachable")?;
         if resp.status().as_u16() == 200 {
-            let body: Option<askbar_proto::decide::DecideResponse> = resp.json().await.ok();
+            let body: Option<tetera_proto::decide::DecideResponse> = resp.json().await.ok();
             let out = body.and_then(|b| serde_json::from_value::<JudgeOutput>(b.output).ok());
             return Ok(out.unwrap_or(JudgeOutput::Refuse { reason: JudgeReason::BadFormat }));
         }
@@ -139,7 +139,7 @@ impl GatewayClient {
 
     async fn approve(&self, route: &str, req: &impl serde::Serialize) -> Result<serde_json::Value, String> {
         let token = self.token().ok_or("gateway_rejected")?;
-        let url = format!("{}{}/approvals/{route}", self.base, askbar_proto::paths::MODEL_GATEWAY_V1);
+        let url = format!("{}{}/approvals/{route}", self.base, tetera_proto::paths::MODEL_GATEWAY_V1);
         let resp =
             self.http.post(url).bearer_auth(token).timeout(Duration::from_secs(10)).json(req).send().await.map_err(|_| "unreachable")?;
         if resp.status().as_u16() == 200 {
@@ -152,7 +152,7 @@ impl GatewayClient {
     /// connection breaks, which the caller treats as a failure).
     pub async fn chat(&self, req: &ChatRequest) -> Result<impl Stream<Item = ChatEvent> + Send + Unpin, GatewayError> {
         let token = self.token().ok_or(GatewayError::Rejected)?;
-        let url = format!("{}{}/chat", self.base, askbar_proto::paths::MODEL_GATEWAY_V1);
+        let url = format!("{}{}/chat", self.base, tetera_proto::paths::MODEL_GATEWAY_V1);
         let resp = self
             .http
             .post(url)
@@ -167,15 +167,15 @@ impl GatewayClient {
             let problem: Option<Problem> = resp.json().await.ok();
             let period = problem.as_ref().and_then(|p| p.extra.get("period")).and_then(|v| v.as_str()).unwrap_or("daily").to_string();
             return Err(match (status, problem.and_then(|p| p.code())) {
-                (503, Some(askbar_proto::ErrorCode::KillSwitch)) => GatewayError::KillSwitch,
-                (403, Some(askbar_proto::ErrorCode::UserPaused)) => GatewayError::UserPaused,
-                (400, Some(askbar_proto::ErrorCode::ModelNotApproved)) => GatewayError::ModelNotApproved,
-                (429, Some(askbar_proto::ErrorCode::BudgetExceeded)) => GatewayError::BudgetExceeded(period),
-                (503, Some(askbar_proto::ErrorCode::AuditBacklog)) => GatewayError::AuditBacklog,
-                (503, Some(askbar_proto::ErrorCode::NotConfigured)) => GatewayError::NotConfigured,
-                (_, Some(askbar_proto::ErrorCode::PiiBlocked)) => GatewayError::PiiBlocked,
-                (_, Some(askbar_proto::ErrorCode::RoleNotPinned)) => GatewayError::RoleNotPinned,
-                (402, Some(askbar_proto::ErrorCode::TaskTokenCap)) => GatewayError::TaskTokenCap,
+                (503, Some(tetera_proto::ErrorCode::KillSwitch)) => GatewayError::KillSwitch,
+                (403, Some(tetera_proto::ErrorCode::UserPaused)) => GatewayError::UserPaused,
+                (400, Some(tetera_proto::ErrorCode::ModelNotApproved)) => GatewayError::ModelNotApproved,
+                (429, Some(tetera_proto::ErrorCode::BudgetExceeded)) => GatewayError::BudgetExceeded(period),
+                (503, Some(tetera_proto::ErrorCode::AuditBacklog)) => GatewayError::AuditBacklog,
+                (503, Some(tetera_proto::ErrorCode::NotConfigured)) => GatewayError::NotConfigured,
+                (_, Some(tetera_proto::ErrorCode::PiiBlocked)) => GatewayError::PiiBlocked,
+                (_, Some(tetera_proto::ErrorCode::RoleNotPinned)) => GatewayError::RoleNotPinned,
+                (402, Some(tetera_proto::ErrorCode::TaskTokenCap)) => GatewayError::TaskTokenCap,
                 (404, _) => GatewayError::NoSuchProvider,
                 (401 | 403, _) => GatewayError::Rejected,
                 (other, _) => GatewayError::Other(other),
@@ -219,9 +219,9 @@ impl GatewayClient {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use askbar_proto::gateway::{ChatMessage, FailureClass};
     use axum::response::IntoResponse;
     use axum::routing::post;
+    use tetera_proto::gateway::{ChatMessage, FailureClass};
 
     fn request() -> ChatRequest {
         ChatRequest {
@@ -269,8 +269,8 @@ mod tests {
 
     #[tokio::test]
     async fn the_gateways_refusals_have_their_own_errors() {
-        use askbar_proto::http::ApiError;
-        use askbar_proto::ErrorCode;
+        use tetera_proto::http::ApiError;
+        use tetera_proto::ErrorCode;
         let app = axum::Router::new()
             .route("/api/model-gateway/v1/chat", post(|| async { ApiError::new(ErrorCode::AuditBacklog, "busy").retry_after(5) }));
         assert_eq!(client_for(app).await.chat(&request()).await.err(), Some(GatewayError::AuditBacklog));

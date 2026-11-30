@@ -2,14 +2,14 @@
 //! The reference pages in the admin (plan step 7.2): every page is served in the admin's frame with the same CSP as the
 //! other pages, an unknown path is the admin's 404, the menu marks Reference as current, and "Edit on GitHub" points at
 //! the source.
-use askbar_admin::constants::{SOURCE_BRANCH, SOURCE_URL};
-use askbar_admin::{reference, AdminDb, AdminState};
+use tetera_admin::constants::{SOURCE_BRANCH, SOURCE_URL};
+use tetera_admin::{reference, AdminDb, AdminState};
 
 async fn start() -> String {
     let state = AdminState::new(AdminDb::open_in_memory().unwrap());
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", l.local_addr().unwrap());
-    let app = askbar_admin::router(state);
+    let app = tetera_admin::router(state);
     tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
     url
 }

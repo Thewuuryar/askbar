@@ -1,11 +1,6 @@
 //! Shared set-up for the admin tests that need a server, a fake Caddy, or both.
 #![allow(dead_code)]
 
-use askbar_admin::caddy::CaddyLink;
-use askbar_admin::secrets::AdminSecrets;
-use askbar_admin::server_link::ServerLink;
-use askbar_admin::{web, AdminDb, AdminState};
-use askbar_server::AppState;
 use axum::{
     extract::State,
     http::{HeaderMap, StatusCode},
@@ -16,6 +11,11 @@ use reqwest::Method as M;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use tetera_admin::caddy::CaddyLink;
+use tetera_admin::secrets::AdminSecrets;
+use tetera_admin::server_link::ServerLink;
+use tetera_admin::{web, AdminDb, AdminState};
+use tetera_server::AppState;
 
 pub const PW: &str = "first password 123";
 pub const TOKEN: &str = "cf_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
@@ -38,9 +38,9 @@ async fn load(State(f): State<Arc<FakeCaddy>>, headers: HeaderMap, body: String)
 
 pub struct T {
     /// The in-process auditor and gateway the server records to and reads from.
-    pub rig: askbar_server::testing::Rig,
+    pub rig: tetera_server::testing::Rig,
     /// The in-process gateway the admin pushes to and asks for models and provider tests (ADR 0054).
-    pub gateway: Arc<askbar_model_gateway::Gateway>,
+    pub gateway: Arc<tetera_model_gateway::Gateway>,
     pub adm: String,
     pub cookie: String,
     pub http: reqwest::Client,
@@ -73,11 +73,11 @@ pub async fn serve(app: Router) -> String {
 pub async fn start_gateway(
     dir: &std::path::Path,
     up: bool,
-    rig: &askbar_server::testing::Rig,
-) -> (Arc<askbar_model_gateway::Gateway>, Arc<askbar_admin::gateway_link::GatewayLink>) {
+    rig: &tetera_server::testing::Rig,
+) -> (Arc<tetera_model_gateway::Gateway>, Arc<tetera_admin::gateway_link::GatewayLink>) {
     let gw_tokens = dir.join("model-gateway-token");
-    let boot = askbar_service::status::BootId::new();
-    let audit = askbar_service::audit_client::AuditClient::new(&rig.audit_url, rig.gateway_tokens(), "model-gateway-auditor");
+    let boot = tetera_service::status::BootId::new();
+    let audit = tetera_service::audit_client::AuditClient::new(&rig.audit_url, rig.gateway_tokens(), "model-gateway-auditor");
     tokio::spawn(audit.clone().hello_until_done(boot.as_str().to_string()));
     tokio::spawn(audit.clone().drain_forever());
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -85,22 +85,22 @@ pub async fn start_gateway(
         assert!(std::time::Instant::now() < deadline, "the test gateway never said hello to the auditor");
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
-    let restarter = askbar_service::restart::Restarter::for_tests(
+    let restarter = tetera_service::restart::Restarter::for_tests(
         boot.clone(),
         std::time::Duration::ZERO,
         std::time::Duration::from_secs(1),
         || {},
         || {},
     );
-    let gateway = askbar_model_gateway::Gateway::new(audit, boot, restarter);
+    let gateway = tetera_model_gateway::Gateway::new(audit, boot, restarter);
     let url = if up {
-        serve(askbar_model_gateway::admin_router(gateway.clone(), askbar_model_gateway::admin_links(&gw_tokens))).await
+        serve(tetera_model_gateway::admin_router(gateway.clone(), tetera_model_gateway::admin_links(&gw_tokens))).await
     } else {
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         format!("http://{}", l.local_addr().unwrap()) // dropped: nothing listens
     };
-    let token = askbar_admin::gateway_link::read_token(&dir.join("admin-token")).unwrap();
-    (gateway, askbar_admin::gateway_link::GatewayLink::new(&url, token))
+    let token = tetera_admin::gateway_link::read_token(&dir.join("admin-token")).unwrap();
+    (gateway, tetera_admin::gateway_link::GatewayLink::new(&url, token))
 }
 
 /// An admin wired to a real in-process server and a fake Caddy. `caddy_up = false` leaves the
@@ -113,15 +113,15 @@ pub async fn start(caddy_up: bool) -> T {
 pub async fn start_with(caddy_up: bool, with_gateway: bool) -> T {
     let dir = std::env::temp_dir().join(format!("ab-{}", &ulid::Ulid::new().to_string()[16..]));
     std::fs::create_dir_all(&dir).unwrap();
-    let (token_file, hash_file) = askbar_bootstrap::install_for_tests(&dir);
+    let (token_file, hash_file) = tetera_bootstrap::install_for_tests(&dir);
     let token = std::fs::read_to_string(token_file).unwrap();
 
-    let sdb = askbar_server::Db::open_in_memory().unwrap();
+    let sdb = tetera_server::Db::open_in_memory().unwrap();
     sdb.seed_server().unwrap();
     // The server reads an in-process auditor, so tests can put sealed content there and open it (`rig.seed`).
-    let rig = askbar_server::testing::Rig::start().await;
-    let server = rig.attach(AppState::new(sdb, askbar_server::MIN_CLIENT)).await;
-    let server_api_url = serve(askbar_server::server_api::router(server.clone(), hash_file)).await;
+    let rig = tetera_server::testing::Rig::start().await;
+    let server = rig.attach(AppState::new(sdb, tetera_server::MIN_CLIENT)).await;
+    let server_api_url = serve(tetera_server::server_api::router(server.clone(), hash_file)).await;
 
     let fake = Arc::new(FakeCaddy::default());
     let caddy_socket = dir.join("c").join("a.sock");
@@ -144,19 +144,19 @@ pub async fn start_with(caddy_up: bool, with_gateway: bool) -> T {
         admin.gateway.set(gateway_link).ok().unwrap();
     }
     // The Audit pages read the in-process auditor with the admin's read token (ADR 0051).
-    let auditor_token = askbar_admin::auditor_link::read_token(&rig.admin_tokens).unwrap();
-    let auditor_link = askbar_admin::auditor_link::AuditorLink::new(&rig.audit_url, auditor_token);
-    auditor_link.set_restore_token(askbar_admin::auditor_link::read_restore_token(&rig.admin_tokens).unwrap());
+    let auditor_token = tetera_admin::auditor_link::read_token(&rig.admin_tokens).unwrap();
+    let auditor_link = tetera_admin::auditor_link::AuditorLink::new(&rig.audit_url, auditor_token);
+    auditor_link.set_restore_token(tetera_admin::auditor_link::read_restore_token(&rig.admin_tokens).unwrap());
     admin.auditor.set(auditor_link).ok().unwrap();
     // Every change is recorded in the rig's auditor before it is made, as it is in the stack (ADR 0010).
-    let append_token = askbar_admin::actions::append_token(&rig.admin_tokens).unwrap();
-    admin.actions.set(askbar_admin::actions::ActionLog::new(&rig.audit_url, append_token)).ok().unwrap();
+    let append_token = tetera_admin::actions::append_token(&rig.admin_tokens).unwrap();
+    admin.actions.set(tetera_admin::actions::ActionLog::new(&rig.audit_url, append_token)).ok().unwrap();
     admin.set_caddy(CaddyLink { socket: Some(caddy_socket.clone()), secrets_dir: Some(secrets_dir.clone()) });
-    let adm = serve(askbar_admin::router(admin.clone())).await;
+    let adm = serve(tetera_admin::router(admin.clone())).await;
     let http = reqwest::Client::new();
     let r = http
         .post(format!("{adm}/api/admin/v1/session"))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .json(&json!({ "password": PW }))
         .send()
         .await
@@ -170,7 +170,7 @@ impl T {
         let r = self
             .http
             .request(m, format!("{}{path}", self.adm))
-            .header("x-askbar-admin", "1")
+            .header("x-tetera-admin", "1")
             .header("cookie", &self.cookie)
             .json(&body)
             .send()
@@ -184,7 +184,7 @@ impl T {
     }
     pub async fn stored_token(&self) -> Option<Vec<u8>> {
         let db = self.admin.db.lock().await;
-        askbar_admin::network::stored_token(db.conn())
+        tetera_admin::network::stored_token(db.conn())
     }
     pub fn token_file(&self) -> Option<String> {
         std::fs::read_to_string(self.secrets_dir.join("cf_token")).ok()

@@ -8,8 +8,6 @@
 use crate::server_link::{build_snapshot, PushError, ServerLink};
 use crate::web::{err, Failure};
 use crate::AdminState;
-use askbar_proto::http::ApiJson;
-use askbar_proto::DisplaySettings;
 use axum::{
     extract::{Path, State},
     http::{header, StatusCode},
@@ -19,6 +17,8 @@ use axum::{
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use tetera_proto::http::ApiJson;
+use tetera_proto::DisplaySettings;
 
 pub(crate) type St = State<Arc<AdminState>>;
 
@@ -44,7 +44,7 @@ fn offline() -> Failure {
 
 /// The sentence in a problem the server answered with, if the body is one.
 fn server_detail(body: &[u8]) -> Option<String> {
-    serde_json::from_slice::<askbar_proto::Problem>(body).ok().map(|p| p.detail).filter(|d| !d.is_empty())
+    serde_json::from_slice::<tetera_proto::Problem>(body).ok().map(|p| p.detail).filter(|d| !d.is_empty())
 }
 
 fn from_push(e: PushError) -> Failure {
@@ -68,7 +68,7 @@ fn link(state: &AdminState) -> Result<&Arc<ServerLink>, Failure> {
 
 /// Send the server the snapshot. The push is an action of its own (`config_push`): recorded before it is made, and not
 /// made when it cannot be recorded (ADR 0010). The server records the version it applied itself (ADR 0028 rule 5).
-async fn push_snapshot(state: &AdminState, link: &ServerLink, snapshot: &askbar_proto::Snapshot) -> Result<u64, Failure> {
+async fn push_snapshot(state: &AdminState, link: &ServerLink, snapshot: &tetera_proto::Snapshot) -> Result<u64, Failure> {
     let Some(log) = state.actions.get() else { return link.push(snapshot).await.map_err(from_push) };
     let done = log
         .around("config_push", "server", serde_json::json!({ "target": "server" }), link.push(snapshot), |r| match r {
@@ -448,7 +448,7 @@ async fn revoked_ids(state: &AdminState) -> Vec<String> {
 /// The server's clients, with the ones this admin has revoked marked as such.
 async fn clients(state: &AdminState) -> Result<Vec<serde_json::Value>, Failure> {
     let (status, body) = link(state)?
-        .request(reqwest::Method::GET, &askbar_proto::paths::join(askbar_proto::paths::SERVER_V1, "/clients"), None)
+        .request(reqwest::Method::GET, &tetera_proto::paths::join(tetera_proto::paths::SERVER_V1, "/clients"), None)
         .await
         .map_err(from_push)?;
     if status != 200 {
@@ -510,8 +510,8 @@ pub async fn create_key(
     let db = state.db.lock().await;
     match create(db.conn(), &b.name, crate::auth::now()) {
         Ok((row, key)) => Ok((StatusCode::CREATED, Json(CreatedKey { row, key }))),
-        Err(CreateError::Exists) => Err(askbar_proto::http::ApiError::new(
-            askbar_proto::ErrorCode::ApiKeyExists,
+        Err(CreateError::Exists) => Err(tetera_proto::http::ApiError::new(
+            tetera_proto::ErrorCode::ApiKeyExists,
             "An API key already exists. Revoke it before making another.",
         )
         .no_challenge()),
@@ -559,14 +559,14 @@ fn random_code() -> String {
 }
 
 /// The address clients should pair with: the host name when HTTPS with a real certificate is on;
-/// else `ASKBAR_PUBLIC_URL` if it is set; else the address the admin site was opened with (`host`,
+/// else `TETERA_PUBLIC_URL` if it is set; else the address the admin site was opened with (`host`,
 /// the request's `Host` header, which Caddy passes through), over HTTPS with the install's own
 /// certificate.
 pub(crate) fn public_url(conn: &Connection, host: Option<&str>) -> String {
     if let Some(name) = real_host_name(conn) {
         return format!("https://{name}");
     }
-    if let Some(u) = std::env::var("ASKBAR_PUBLIC_URL").ok().filter(|u| !u.trim().is_empty()) {
+    if let Some(u) = std::env::var("TETERA_PUBLIC_URL").ok().filter(|u| !u.trim().is_empty()) {
         return u.trim().trim_end_matches('/').to_string();
     }
     format!("https://{}", host.filter(|h| valid_host(h)).unwrap_or("localhost"))
@@ -613,7 +613,7 @@ fn read_users(c: &Connection) -> rusqlite::Result<Vec<UserRow>> {
 async fn adopt_server_users(state: &AdminState) {
     let Some(link) = state.server.clone() else { return };
     let Ok((200, body)) =
-        link.request(reqwest::Method::GET, &askbar_proto::paths::join(askbar_proto::paths::SERVER_V1, "/users"), None).await
+        link.request(reqwest::Method::GET, &tetera_proto::paths::join(tetera_proto::paths::SERVER_V1, "/users"), None).await
     else {
         return;
     };
@@ -682,7 +682,7 @@ pub async fn delete_user(State(state): St, headers: axum::http::HeaderMap, Path(
     if !known {
         return Err(err(StatusCode::NOT_FOUND, "No such user."));
     }
-    let path = askbar_proto::paths::join(askbar_proto::paths::SERVER_V1, &format!("/users/{user}"));
+    let path = tetera_proto::paths::join(tetera_proto::paths::SERVER_V1, &format!("/users/{user}"));
     match link.request(reqwest::Method::DELETE, &path, None).await {
         Ok((204 | 404, _)) => {}
         Ok((status, _)) => return Err(err(StatusCode::BAD_GATEWAY, &format!("The server answered {status}. Nothing was deleted."))),
@@ -772,7 +772,7 @@ pub async fn create_pairing_key(
         ),
         _ => None,
     };
-    let pairing = askbar_proto::Pairing { url, code, cert_sha256 }.encode();
+    let pairing = tetera_proto::Pairing { url, code, cert_sha256 }.encode();
     Ok(Json(PairingOut { pairing, expires_in: PAIR_CODE_TTL_SECS }))
 }
 
@@ -911,7 +911,7 @@ pub async fn audit_trace(State(state): St, Path(id): Path<String>) -> Result<Jso
 /// Providers the gateway found unusable (bad credentials), from the server.
 pub async fn audit_provider_health(State(state): St) -> Result<Json<serde_json::Value>, Failure> {
     let (status, body) = link(&state)?
-        .request(reqwest::Method::GET, &askbar_proto::paths::join(askbar_proto::paths::SERVER_V1, "/providers/health"), None)
+        .request(reqwest::Method::GET, &tetera_proto::paths::join(tetera_proto::paths::SERVER_V1, "/providers/health"), None)
         .await
         .map_err(from_push)?;
     match status {

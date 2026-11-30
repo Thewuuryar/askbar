@@ -1,15 +1,15 @@
 //! The listeners against a local fake upstream: a fake resolver maps names, a fake connector records the address it was given
 //! and reaches the fake upstream (an echo server) instead.
 
-use askbar_egress_proxy::proxy::Mode;
-use askbar_egress_proxy::{BoxFut, Connector, Proxy, Resolver};
-use askbar_proto::egress::{EgressConfig, Entry, Limits, SourceRules};
-use askbar_service::restart::Restarter;
-use askbar_service::status::BootId;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tetera_egress_proxy::proxy::Mode;
+use tetera_egress_proxy::{BoxFut, Connector, Proxy, Resolver};
+use tetera_proto::egress::{EgressConfig, Entry, Limits, SourceRules};
+use tetera_service::restart::Restarter;
+use tetera_service::status::BootId;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::timeout;
@@ -151,7 +151,7 @@ async fn tunnel(addr: SocketAddr, authority: &str) -> (TcpStream, String) {
 
 fn denied(answer: &str, reason: &str) {
     assert!(answer.starts_with("HTTP/1.1 403"), "{answer}");
-    assert!(answer.contains(&format!("X-Askbar-Egress-Reason: {reason}\r\n")), "{answer}");
+    assert!(answer.contains(&format!("X-Tetera-Egress-Reason: {reason}\r\n")), "{answer}");
     assert!(answer.ends_with("\r\n\r\n"), "a denial has no body: {answer}");
 }
 

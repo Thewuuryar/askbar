@@ -6,7 +6,7 @@ Status: proposed. The decision it needs is written out as an ADR in [Proposed AD
 
 ## Why
 
-Askbar publishes eight images, and a release signs, scans and pins all eight ([ADR 0018](adr/0018-releases-and-migrations.md)). One image makes that one tag, one digest, one SBOM, one scan, one signature and one pull, and shortens `images.yml` and `scripts/release-compose.sh`.
+Tetera publishes eight images, and a release signs, scans and pins all eight ([ADR 0018](adr/0018-releases-and-migrations.md)). One image makes that one tag, one digest, one SBOM, one scan, one signature and one pull, and shortens `images.yml` and `scripts/release-compose.sh`.
 
 Hosts such as Unraid, Synology and one-click installers also run one container far better than a stack of eight. A second run mode serves them, as an opt-in with weaker isolation.
 
@@ -17,12 +17,12 @@ Hosts such as Unraid, Synology and one-click installers also run one container f
 
 ## The image
 
-- **Base:** `debian:bookworm-slim`, as now. It holds every Rust binary, the Caddy binary from the existing `xcaddy` stage, and CLIProxyAPI copied from its pinned upstream image ([ADR 0037](adr/0037-askbar-cpa-image-and-supervisor.md)). CLIProxyAPI is MIT: `scripts/third-party-notices.images.md` and the image's licence labels must cover it.
-- **Users:** every service user is made with the ids it has now: `askbar-admin` 10001, `askbar` (the server) 10002, `askbar-auditor` 10003, `askbar-gateway` (`model-gateway`) 10004, `askbar-alerter` 10005. `bootstrap`, Caddy and `cpa` run as root today (Caddy and `cpa` in group 10001), so they get no user in Mode A.
+- **Base:** `debian:bookworm-slim`, as now. It holds every Rust binary, the Caddy binary from the existing `xcaddy` stage, and CLIProxyAPI copied from its pinned upstream image ([ADR 0037](adr/0037-tetera-cpa-image-and-supervisor.md)). CLIProxyAPI is MIT: `scripts/third-party-notices.images.md` and the image's licence labels must cover it.
+- **Users:** every service user is made with the ids it has now: `tetera-admin` 10001, `tetera` (the server) 10002, `tetera-auditor` 10003, `tetera-gateway` (`model-gateway`) 10004, `tetera-alerter` 10005. `bootstrap`, Caddy and `cpa` run as root today (Caddy and `cpa` in group 10001), so they get no user in Mode A.
 - **Directories:** every data and token directory is created and owned by its uid, with the modes the Dockerfile sets now. Docker seeds a new named volume from the image, and the auditor and alerter rely on that.
 - **No `VOLUME`.** Otherwise every container would get an anonymous volume for every service's paths. Compose declares the volumes.
 - **No `USER`, `ENTRYPOINT` or `HEALTHCHECK`.** Compose sets `user:`, `command:` or `entrypoint:`, and `healthcheck:` for each service.
-- **`ENV`:** the names are distinct today, and only `ASKBAR_CPA_CONFIG_DIR` appears twice (admin and `cpa`, the same value). They still move to Compose, so a container sees only its own service's paths.
+- **`ENV`:** the names are distinct today, and only `TETERA_CPA_CONFIG_DIR` appears twice (admin and `cpa`, the same value). They still move to Compose, so a container sees only its own service's paths.
 - **CA certificates:** the Rust services use `rustls` with built-in roots. Caddy takes its roots from the system today, from the official Alpine-based Caddy image, and CLIProxyAPI probably does too. The shared image needs `ca-certificates`. This is to be checked in step 1.1.
 
 ### What Mode A still shares
@@ -37,7 +37,7 @@ Title: **One image, two run modes.** Source: owner request, 2026-11-13.
 
 ### Context
 
-Askbar builds eight images (`server`, `bootstrap`, `auditor`, `model-gateway`, `alerter`, `admin`, `caddy`, `cpa`). Each needs its own tag, digest, SBOM, scan and signature, and a release file names all eight ([0018](adr/0018-releases-and-migrations.md)). The Rust binaries share one build stage and one base, so the split buys little except the rule that the server image holds no admin code ([0028](adr/0028-service-boundaries-and-config-delivery.md)).
+Tetera builds eight images (`server`, `bootstrap`, `auditor`, `model-gateway`, `alerter`, `admin`, `caddy`, `cpa`). Each needs its own tag, digest, SBOM, scan and signature, and a release file names all eight ([0018](adr/0018-releases-and-migrations.md)). The Rust binaries share one build stage and one base, so the split buys little except the rule that the server image holds no admin code ([0028](adr/0028-service-boundaries-and-config-delivery.md)).
 
 Some hosts, such as Unraid, Synology and one-click installers, run one container well and a Compose stack of eight badly.
 
@@ -45,7 +45,7 @@ What keeps the services apart today is the container: its user ID, volumes, netw
 
 ### Decision
 
-1. **One image.** The build makes a single image, proposed name `askbar`, with every service in it: the Rust binaries, Caddy, and CLIProxyAPI (copied from its pinned upstream image, [0037](adr/0037-askbar-cpa-image-and-supervisor.md)). Every service user and data directory is created in it. The image has no `VOLUME`, `USER`, `ENTRYPOINT` or `HEALTHCHECK`; Compose sets each per service.
+1. **One image.** The build makes a single image, proposed name `tetera`, with every service in it: the Rust binaries, Caddy, and CLIProxyAPI (copied from its pinned upstream image, [0037](adr/0037-tetera-cpa-image-and-supervisor.md)). Every service user and data directory is created in it. The image has no `VOLUME`, `USER`, `ENTRYPOINT` or `HEALTHCHECK`; Compose sets each per service.
 2. **Mode A, separate containers (the default).** `compose.yaml` runs the one image once per service, with its own `command:`, `user:` and `healthcheck:`. Every container name, network, volume, user ID, hardening setting and memory limit stays as it is. Each container runs only its own service's process.
 3. **Mode B, all-in-one (opt-in).** A separate file, `compose.all-in-one.yaml`, runs the same image as one container, with a supervisor as PID 1 that starts each service as its own user and enforces the separation that Docker no longer does. It is a **reduced isolation tier**. The guide says so where it describes it, and the admin site shows the run mode. `compose.yaml` never starts it.
 4. **Mode B rules.** The supervisor drops every capability from each service. Internal links use Unix sockets in per-link groups. Egress is limited by user ID. The settings and checks are [below](#phase-2-mode-b-all-in-one).
@@ -67,7 +67,7 @@ What keeps the services apart today is the container: its user ID, volumes, netw
 - **Mode B, what is lost:** network, mount and PID namespaces and per-service memory limits are replaced by firewall rules, Unix permissions and rlimits. Root in the container, or a kernel escape, reaches every service at once. The table is [below](#what-mode-b-loses).
 - **Rules this conflicts with.** None changes until the owner accepts this ADR:
   - [0028](adr/0028-service-boundaries-and-config-delivery.md) rule 1 ("separate containers, images ... the server image contains no admin code") and the matching hard rule in [AGENTS.md](../AGENTS.md);
-  - [0003](adr/0003-v1-service-layout.md), [0032](adr/0032-container-hardening.md), [0018](adr/0018-releases-and-migrations.md), [0037](adr/0037-askbar-cpa-image-and-supervisor.md), [0006](adr/0006-v1-outbound-access-and-alerts.md), [0016](adr/0016-risk-register.md) and [0038](adr/0038-names-and-new-components-without-a-name-check.md);
+  - [0003](adr/0003-v1-service-layout.md), [0032](adr/0032-container-hardening.md), [0018](adr/0018-releases-and-migrations.md), [0037](adr/0037-tetera-cpa-image-and-supervisor.md), [0006](adr/0006-v1-outbound-access-and-alerts.md), [0016](adr/0016-risk-register.md) and [0038](adr/0038-names-and-new-components-without-a-name-check.md);
   - the component ADRs that name their own image.
 
   The amendments are listed [below](#adr-and-rule-changes).
@@ -85,15 +85,15 @@ What keeps the services apart today is the container: its user ID, volumes, netw
 
 Each step ships alone. Every step brings its tests and docs.
 
-1.1 **Add the Dockerfile target `askbar`** next to the old ones. Done when the image holds each binary, the user and directory listed above, the right owners, and no `VOLUME`, `USER`, `ENTRYPOINT` or `HEALTHCHECK` (a test reads `docker inspect`), and the Caddy and CLIProxyAPI binaries run in it (`caddy version`, CLIProxyAPI's own version flag). The CLIProxyAPI binary's libraries are checked here: if it is not static, it fails here and not in production.
+1.1 **Add the Dockerfile target `tetera`** next to the old ones. Done when the image holds each binary, the user and directory listed above, the right owners, and no `VOLUME`, `USER`, `ENTRYPOINT` or `HEALTHCHECK` (a test reads `docker inspect`), and the Caddy and CLIProxyAPI binaries run in it (`caddy version`, CLIProxyAPI's own version flag). The CLIProxyAPI binary's libraries are checked here: if it is not static, it fails here and not in production.
 
-1.2 **Switch `compose.yaml`.** Each service uses image `askbar` with `command:`, `user:`, `healthcheck:` and its `environment:`. Container names, networks, volumes, `x-hardening` and limits do not change. `compose.staging.yaml` follows. The old targets are removed. Done when `scripts/check-isolation.sh` passes with no check loosened, and `tests/staging-compose.test.sh` passes.
+1.2 **Switch `compose.yaml`.** Each service uses image `tetera` with `command:`, `user:`, `healthcheck:` and its `environment:`. Container names, networks, volumes, `x-hardening` and limits do not change. `compose.staging.yaml` follows. The old targets are removed. Done when `scripts/check-isolation.sh` passes with no check loosened, and `tests/staging-compose.test.sh` passes.
 
 1.3 **Change what the old image split checked.** `scripts/check-isolation.sh` section 5 tests that the server image holds no admin binary; that can no longer be true. Replace it, and say so in the commit ([AGENTS.md](../AGENTS.md): do not loosen a test unless the contract changed). Add, for each container: its main process is its own service's binary, running as its uid, with `CapEff` as today. Done when each container fails the check if started with another service's command.
 
 1.4 **Release.** `.github/workflows/images.yml` builds, scans and signs one image; `scripts/release-compose.sh`, `tests/release-compose.test.sh` and `scripts/third-party-notices.images.md` follow, and the image labels name CLIProxyAPI's MIT licence. Workflow changes need the owner's approval first. Done when a dry run publishes one image with an SBOM and one signature, `compose.release.yaml` names one digest, and `cargo deny` and the npm licence check pass.
 
-1.5 **Migration and guide.** Volume names do not change: a data volume is never renamed. Image names do change, from `askbar-<service>` to `askbar`. The guide ("Using pre-built images") says to run `docker compose pull` and `docker compose up -d`, and names the old images to delete. Done when an install made from the last release upgrades in place with its data, and a person has tried it.
+1.5 **Migration and guide.** Volume names do not change: a data volume is never renamed. Image names do change, from `tetera-<service>` to `tetera`. The guide ("Using pre-built images") says to run `docker compose pull` and `docker compose up -d`, and names the old images to delete. Done when an install made from the last release upgrades in place with its data, and a person has tried it.
 
 Before 1.0 nothing needs migrating ([ADR 0018](adr/0018-releases-and-migrations.md)), so Mode A is cheapest before 1.0. It is not on the v1 ship checklist. Do it before 1.0 only if the owner finds it cheap; otherwise it goes after 1.0 with the other plans ([plan-post-v1.md](plan-post-v1.md)).
 
@@ -101,14 +101,14 @@ Before 1.0 nothing needs migrating ([ADR 0018](adr/0018-releases-and-migrations.
 
 After 1.0. Each item is a step with its check. The checks are in `scripts/check-all-in-one.sh` (step 2.8).
 
-2.1 **A supervisor as PID 1.** Our own Rust supervisor, in the pattern of `cpa-supervisor` ([ADR 0037](adr/0037-askbar-cpa-image-and-supervisor.md)): no new dependency, no port, no token. The alternative is s6-overlay, a new dependency that needs its own licence check ([ADR 0026](adr/0026-dependency-license-check.md)). The owner chooses; this plan recommends our own.
+2.1 **A supervisor as PID 1.** Our own Rust supervisor, in the pattern of `cpa-supervisor` ([ADR 0037](adr/0037-tetera-cpa-image-and-supervisor.md)): no new dependency, no port, no token. The alternative is s6-overlay, a new dependency that needs its own licence check ([ADR 0026](adr/0026-dependency-license-check.md)). The owner chooses; this plan recommends our own.
    - It starts each service as its own uid and gid (`setgid`, then `setuid`), drops every capability from the child, and sets `no_new_privs`.
    - Order: `bootstrap` (one-shot), then the auditor, then `model-gateway`, the server, the alerter and the admin, then Caddy, then `cpa` if it is on.
    - A service that exits is restarted with backoff, so the admin's restart actions keep working ([ADR 0005](adr/0005-no-controller-and-self-restart.md)).
    - The supervisor keeps `SETUID` and `SETGID` for its life, because every restart needs them. It is the trusted base of this mode, so it stays small, opens nothing and parses nothing from a service.
    - Check: each process runs as its uid with `CapEff` 0 (Caddy keeps `NET_BIND_SERVICE`, as in Mode A), and the admin's restart of each service brings it back.
 
-2.2 **Unix sockets for every internal link.** Each socket sits in a directory owned by a group shared by only the two services of that link, so a link's group mirrors today's per-link network. Per-link tokens ([ADR 0004](adr/0004-bootstrap-and-per-link-tokens.md)) stay as a second barrier. Services listen on TCP today (the admin and Caddy's admin API already use sockets), so each listener and caller in `askbar-service` gains a socket form. Caddy proxies to the server and the admin over sockets, and the admin's Caddy configuration names them. Check: the server's uid cannot open the admin's socket; no service listens on a TCP port but Caddy's 80 and 443.
+2.2 **Unix sockets for every internal link.** Each socket sits in a directory owned by a group shared by only the two services of that link, so a link's group mirrors today's per-link network. Per-link tokens ([ADR 0004](adr/0004-bootstrap-and-per-link-tokens.md)) stay as a second barrier. Services listen on TCP today (the admin and Caddy's admin API already use sockets), so each listener and caller in `tetera-service` gains a socket form. Caddy proxies to the server and the admin over sockets, and the admin's Caddy configuration names them. Check: the server's uid cannot open the admin's socket; no service listens on a TCP port but Caddy's 80 and 443.
 
 2.3 **Egress by uid.** At start the supervisor installs `nftables` rules on `meta skuid`: only `model-gateway`, `cpa` and the alerter may leave the host, and Caddy for certificate requests and inbound. The server, auditor, admin and `bootstrap` get no route out ([ADR 0006](adr/0006-v1-outbound-access-and-alerts.md)).
    - The rules need `CAP_NET_ADMIN`. The supervisor drops it, and removes it from its bounding set, before it starts any service.
@@ -165,16 +165,16 @@ The owner must approve these. The files are not edited in this pull request. Eac
 | [0003](adr/0003-v1-service-layout.md) | Decision | Services are one image run as separate containers, or in Mode B as one |
 | [0032](adr/0032-container-hardening.md) | Decision | Mode B's exceptions: `NET_ADMIN`, `SETUID`, `SETGID`, `NET_BIND_SERVICE`, `CHOWN` together, and the supervisor |
 | [0018](adr/0018-releases-and-migrations.md) and `images.yml` | Decision | One image instead of eight, and what the release file names |
-| [0037](adr/0037-askbar-cpa-image-and-supervisor.md) | Decision | No separate `askbar-cpa` image; CLIProxyAPI is copied into the one image |
+| [0037](adr/0037-tetera-cpa-image-and-supervisor.md) | Decision | No separate `tetera-cpa` image; CLIProxyAPI is copied into the one image |
 | [0006](adr/0006-v1-outbound-access-and-alerts.md) | Decision | Mode B limits egress by `nftables` and uid, not by network |
 | [0016](adr/0016-risk-register.md) | Register | Two accepted rows: every binary in every Mode A container; root in the Mode B container |
-| [0038](adr/0038-names-and-new-components-without-a-name-check.md) and the [glossary](architecture.md#glossary) | Description | The image name (`askbar`) and the term "run mode"; the Served by column |
-| [0039](adr/0039-server.md), [0040](adr/0040-admin.md), [0041](adr/0041-caddy.md), [0042](adr/0042-cpa.md), [0049](adr/0049-bootstrap.md), [0051](adr/0051-auditor.md), [0054](adr/0054-model-gateway.md), [0055](adr/0055-alerter.md) | Description | Each names its own image; with the code, each names `askbar` and its `command:` |
+| [0038](adr/0038-names-and-new-components-without-a-name-check.md) and the [glossary](architecture.md#glossary) | Description | The image name (`tetera`) and the term "run mode"; the Served by column |
+| [0039](adr/0039-server.md), [0040](adr/0040-admin.md), [0041](adr/0041-caddy.md), [0042](adr/0042-cpa.md), [0049](adr/0049-bootstrap.md), [0051](adr/0051-auditor.md), [0054](adr/0054-model-gateway.md), [0055](adr/0055-alerter.md) | Description | Each names its own image; with the code, each names `tetera` and its `command:` |
 | [architecture.md](architecture.md), [SECURITY.md](../SECURITY.md), [guide.md](guide.md), [third-party notices](../scripts/third-party-notices.images.md) | Description | Image names, "Why each boundary exists", and the Mode B section |
 
 ## Open questions
 
-- **The image name.** `askbar` is the proposal.
+- **The image name.** `tetera` is the proposal.
 - **The supervisor:** our own Rust one (recommended) or s6-overlay.
 - **When Mode B ships:** after 1.0 (recommended) or before.
 - **Should `cpa` stay a separate optional image?** It would keep a third-party binary out of the main image, at the price of two images. Today `cpa` is optional only at run time.

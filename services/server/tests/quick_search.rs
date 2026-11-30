@@ -2,8 +2,6 @@
 //! front that count what they are asked.
 
 mod common;
-use askbar_proto::{ChatEvent, ChatRequest, SearchSource};
-use askbar_server::{auth, AppState};
 use axum::extract::{Path, State};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
@@ -11,6 +9,8 @@ use axum::{Json, Router};
 use common::{client, serve};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
+use tetera_proto::{ChatEvent, ChatRequest, SearchSource};
+use tetera_server::{auth, AppState};
 
 const MESSAGE: &str = "what is new in rust?";
 const ANSWER: &str = "Rust is fine [1].";
@@ -85,9 +85,9 @@ struct T {
     addr: std::net::SocketAddr,
     state: Arc<AppState>,
     token: String,
-    space: Arc<askbar_server::Space>,
+    space: Arc<tetera_server::Space>,
     fake: Arc<Fake>,
-    rig: &'static askbar_server::testing::Rig,
+    rig: &'static tetera_server::testing::Rig,
 }
 
 /// A server whose user holds `tools`, with the MCP front reachable at `mcp` (`None`: the front is not configured).
@@ -97,12 +97,12 @@ async fn start(tools: &[&'static str], queries: &str, mcp: Option<&str>) -> T {
     *fake.queries.lock().unwrap() = queries.into();
     *fake.page.lock().unwrap() = "alpha  beta\n\tgamma".into();
     let up = serve(fake_app(fake.clone())).await;
-    let db = askbar_server::Db::open_in_memory().unwrap();
+    let db = tetera_server::Db::open_in_memory().unwrap();
     let user = db.seed_server().unwrap();
-    askbar_server::testing::add_provider(&db, askbar_server::testing::provider("p1", "mock", &format!("http://{up}/v1"), "m"));
-    let code = askbar_server::testing::add_pair_code(&db, &user, "t");
-    let rig = askbar_server::testing::Rig::start().await;
-    let mut state = rig.attach(AppState::new(db, askbar_server::MIN_CLIENT)).await;
+    tetera_server::testing::add_provider(&db, tetera_server::testing::provider("p1", "mock", &format!("http://{up}/v1"), "m"));
+    let code = tetera_server::testing::add_pair_code(&db, &user, "t");
+    let rig = tetera_server::testing::Rig::start().await;
+    let mut state = rig.attach(AppState::new(db, tetera_server::MIN_CLIENT)).await;
     rig.set_key("p1", "sk-test");
     rig.sync(&state);
     let mcp_url = mcp.map_or_else(|| format!("http://{up}"), str::to_string);
@@ -110,8 +110,8 @@ async fn start(tools: &[&'static str], queries: &str, mcp: Option<&str>) -> T {
         state = rig.attach_mcp(state, &mcp_url);
     }
     let token = auth::redeem_pair_code(&state.db.lock().unwrap(), &code).unwrap().unwrap();
-    let space = askbar_server::testing::personal_space(&state, &user);
-    let addr = serve(askbar_server::client_router(state.clone())).await;
+    let space = tetera_server::testing::personal_space(&state, &user);
+    let addr = serve(tetera_server::client_router(state.clone())).await;
     T { addr, state, token, space, fake, rig: Box::leak(Box::new(rig)) }
 }
 
@@ -255,7 +255,7 @@ async fn more_queries_than_the_limit_are_cut() {
 #[tokio::test]
 async fn a_refused_approval_does_not_stop_the_reply_and_is_named() {
     let t = start(&["search"], r#"["a","b"]"#, None).await;
-    askbar_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| s.quick_search.searches_per_user_hour = 1);
+    tetera_server::testing::update_snapshot(&t.state.db.lock().unwrap(), |s| s.quick_search.searches_per_user_hour = 1);
     t.rig.sync(&t.state);
     let events = t.chat().await;
     let text = text_of(&events);
@@ -299,7 +299,7 @@ async fn settings_tell_the_client_whether_the_user_may_search() {
     ] {
         let t = start(tools, "[]", mcp).await;
         let url = format!("http://{}/api/client/v1/settings", t.addr);
-        let s: askbar_proto::Settings = client().get(url).bearer_auth(&t.token).send().await.unwrap().json().await.unwrap();
+        let s: tetera_proto::Settings = client().get(url).bearer_auth(&t.token).send().await.unwrap().json().await.unwrap();
         assert_eq!(s.web_search, want, "{tools:?} {mcp:?}");
     }
 }
@@ -326,15 +326,15 @@ async fn while_search_is_off_a_message_is_answered_plain_without_asking_anyone_a
     let t = start(&["search", "fetch"], r#"["a"]"#, None).await;
     let set = |on: bool| {
         let db = t.state.db.lock().unwrap();
-        let mut snap = askbar_server::snapshot::current(&db).unwrap().unwrap();
+        let mut snap = tetera_server::snapshot::current(&db).unwrap().unwrap();
         snap.quick_search_enabled = on;
-        askbar_server::snapshot::apply(&db, &snap).unwrap();
+        tetera_server::snapshot::apply(&db, &snap).unwrap();
         drop(db);
         t.rig.sync(&t.state);
     };
     let settings = || async {
         let url = format!("http://{}/api/client/v1/settings", t.addr);
-        client().get(url).bearer_auth(&t.token).send().await.unwrap().json::<askbar_proto::Settings>().await.unwrap().web_search
+        client().get(url).bearer_auth(&t.token).send().await.unwrap().json::<tetera_proto::Settings>().await.unwrap().web_search
     };
     assert!(settings().await);
     set(false);

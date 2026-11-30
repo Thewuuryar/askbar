@@ -1,18 +1,18 @@
 #![cfg(unix)]
 //! The admin side of the server link, against a real in-process server.
 
-use askbar_admin::server_link::{self, ServerLink};
-use askbar_admin::AdminDb;
-use askbar_server::AppState;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
+use tetera_admin::server_link::{self, ServerLink};
+use tetera_admin::AdminDb;
+use tetera_server::AppState;
 use tokio::sync::Mutex;
 
 fn temp(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("askbar-link-{tag}-{}", ulid::Ulid::new()));
+    let dir = std::env::temp_dir().join(format!("tetera-link-{tag}-{}", ulid::Ulid::new()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -28,7 +28,7 @@ impl Dirs {
 
     /// What bootstrap makes (ADR 0049): the admin's token and the server's hash of it.
     fn install(&self) -> (String, PathBuf) {
-        let (token, hash) = askbar_bootstrap::install_for_tests(&self.root);
+        let (token, hash) = tetera_bootstrap::install_for_tests(&self.root);
         (std::fs::read_to_string(token).unwrap(), hash)
     }
 }
@@ -89,13 +89,13 @@ fn the_old_token_file_is_removed_once() {
 // ------------------------------------------------------------------ the server
 
 fn server_state() -> Arc<AppState> {
-    let db = askbar_server::Db::open_in_memory().unwrap();
+    let db = tetera_server::Db::open_in_memory().unwrap();
     db.seed_server().unwrap();
-    AppState::new(db, askbar_server::MIN_CLIENT)
+    AppState::new(db, tetera_server::MIN_CLIENT)
 }
 
 async fn serve_on(listener: tokio::net::TcpListener, state: Arc<AppState>, hash_file: PathBuf) {
-    let app = askbar_server::server_api::router(state, hash_file);
+    let app = tetera_server::server_api::router(state, hash_file);
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 }
 
@@ -147,7 +147,7 @@ fn the_snapshot_is_built_from_admin_db() {
 fn the_snapshot_carries_the_active_audit_public_key_and_only_that() {
     let db = AdminDb::open_in_memory().unwrap();
     assert_eq!(server_link::build_snapshot(db.conn()).unwrap().audit_public_key, None, "no key made yet");
-    db.insert_audit_key(&askbar_admin::db::AuditKeyRow {
+    db.insert_audit_key(&tetera_admin::db::AuditKeyRow {
         key_id: "0011223344556677".into(),
         public_key: [0xab; 32],
         salt: [9; 16],
@@ -201,7 +201,7 @@ async fn a_push_applies_on_the_server() {
     assert_eq!(v, 1);
     assert!(link.server_online());
     assert_eq!(link.last_version(), 1);
-    let stored = askbar_server::snapshot::current(&state.db.lock().unwrap()).unwrap().unwrap();
+    let stored = tetera_server::snapshot::current(&state.db.lock().unwrap()).unwrap().unwrap();
     assert_eq!((stored.version, stored.providers.len(), stored.audit_retention_days, stored.kill_switch), (1, 1, 14, true));
     assert_eq!(link.push(&server_link::build_snapshot(db.conn()).unwrap()).await.unwrap(), 2, "the server numbers each one");
 }
@@ -247,7 +247,7 @@ async fn pushing_retries_until_the_server_is_up_and_follows_later_changes() {
     let l = tokio::net::TcpListener::bind(addr).await.unwrap();
     serve_on(l, state.clone(), hash_file).await;
     let applied =
-        |want: usize| askbar_server::snapshot::current(&state.db.lock().unwrap()).ok().flatten().is_some_and(|s| s.providers.len() == want);
+        |want: usize| tetera_server::snapshot::current(&state.db.lock().unwrap()).ok().flatten().is_some_and(|s| s.providers.len() == want);
     for _ in 0..80 {
         if applied(1) {
             break;
@@ -292,7 +292,7 @@ async fn the_status_check_asks_for_a_push_when_the_server_is_unconfigured_or_out
     assert_eq!(link.poll().await, Some(false));
 
     // Another admin (or a restore) pushed a different version: this one's is no longer current.
-    askbar_server::testing::update_snapshot(&state.db.lock().unwrap(), |_| {});
+    tetera_server::testing::update_snapshot(&state.db.lock().unwrap(), |_| {});
     assert_eq!(link.poll().await, Some(true), "out of date: push");
     link.push(&snap()).await.unwrap();
     assert_eq!(link.poll().await, Some(false));

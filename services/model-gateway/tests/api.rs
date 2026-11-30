@@ -2,15 +2,6 @@
 //! record before a provider is called, what the server gets back, which token opens which listener, and where
 //! the keys and the provider's words never go.
 
-use askbar_audit::{AuditDb, Recorder};
-use askbar_auditor::{disk::FreeSpace, Auditor, Limits};
-use askbar_model_gateway::{admin_links, admin_router, server_links, server_router, Gateway};
-use askbar_proto::audit::{SpanKind, SpanStart};
-use askbar_proto::gateway::{ChatEvent, ChatMessage, ChatRequest, FailureClass, GatewayConfig, GatewayProvider, Role};
-use askbar_proto::{model_id, AuditKey, CatalogEntry, ModelList, SseParser};
-use askbar_service::audit_client::AuditClient;
-use askbar_service::restart::Restarter;
-use askbar_service::status::BootId;
 use futures_util::StreamExt;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -20,6 +11,15 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tetera_audit::{AuditDb, Recorder};
+use tetera_auditor::{disk::FreeSpace, Auditor, Limits};
+use tetera_model_gateway::{admin_links, admin_router, server_links, server_router, Gateway};
+use tetera_proto::audit::{SpanKind, SpanStart};
+use tetera_proto::gateway::{ChatEvent, ChatMessage, ChatRequest, FailureClass, GatewayConfig, GatewayProvider, Role};
+use tetera_proto::{model_id, AuditKey, CatalogEntry, ModelList, SseParser};
+use tetera_service::audit_client::AuditClient;
+use tetera_service::restart::Restarter;
+use tetera_service::status::BootId;
 
 const AUDIT_SECRET: [u8; 32] = [7; 32];
 const MARKER_KEY: &str = "sk-marker-must-never-leave-memory";
@@ -89,7 +89,7 @@ impl Drop for Rig {
 
 fn audit_key() -> AuditKey {
     let public = *crypto_box::SecretKey::from(AUDIT_SECRET).public_key().as_bytes();
-    AuditKey { key_id: askbar_model_gateway::seal::key_id(&public), public_key: public.iter().map(|b| format!("{b:02x}")).collect() }
+    AuditKey { key_id: tetera_model_gateway::seal::key_id(&public), public_key: public.iter().map(|b| format!("{b:02x}")).collect() }
 }
 
 async fn serve(app: axum::Router) -> String {
@@ -114,7 +114,7 @@ async fn rig_slow(delay_ms: Arc<AtomicU64>) -> Rig {
 }
 
 async fn rig_full(auditor_up: bool, delay_ms: Option<Arc<AtomicU64>>) -> Rig {
-    let dir = std::env::temp_dir().join(format!("askbar-gateway-{}", ulid::Ulid::new()));
+    let dir = std::env::temp_dir().join(format!("tetera-gateway-{}", ulid::Ulid::new()));
     let audit_tokens = dir.join("audit/tokens");
     let gw_tokens = dir.join("gw/tokens");
     std::fs::create_dir_all(audit_tokens.join("accept")).unwrap();
@@ -135,7 +135,7 @@ async fn rig_full(auditor_up: bool, delay_ms: Option<Arc<AtomicU64>>) -> Rig {
     let free_space: FreeSpace = Arc::new(move || Some(f.load(Ordering::Relaxed)));
     let auditor = Auditor::new(recorder, limits, free_space);
     let audit_url = if auditor_up {
-        let real = serve(askbar_auditor::router(auditor.clone(), askbar_auditor::links(&audit_tokens))).await;
+        let real = serve(tetera_auditor::router(auditor.clone(), tetera_auditor::links(&audit_tokens))).await;
         match delay_ms {
             Some(d) => slow_proxy(real, d).await,
             None => real,
@@ -153,7 +153,7 @@ async fn rig_full(auditor_up: bool, delay_ms: Option<Arc<AtomicU64>>) -> Rig {
         Restarter::for_tests(boot.clone(), Duration::ZERO, Duration::from_secs(1), || {}, move || e.store(true, Ordering::SeqCst));
     let gw = Gateway::new(client.clone(), boot.clone(), restarter);
     // The budget is read from the auditor on request here (`refresh_usage`), so a test says when the gateway knows.
-    gw.set_usage_reader(askbar_model_gateway::usage::Reader::new(&audit_url, gw_tokens.clone()));
+    gw.set_usage_reader(tetera_model_gateway::usage::Reader::new(&audit_url, gw_tokens.clone()));
     tokio::spawn(client.clone().hello_until_done(boot.as_str().to_string()));
     tokio::spawn(client.drain_forever());
     let server = serve(server_router(gw.clone(), server_links(&gw_tokens))).await;
@@ -233,7 +233,7 @@ fn config(rig: &Rig, version: u64, models: &[(&str, &str)]) -> GatewayConfig {
         catalog: models.iter().map(|(id, m)| CatalogEntry { provider_id: (*id).into(), model: (*m).into() }).collect(),
         default_model: models.first().map(|(id, m)| model_id(id, m)),
         approval_key: None,
-        approval_ttl_secs: askbar_proto::DEFAULT_APPROVAL_TTL_SECS,
+        approval_ttl_secs: tetera_proto::DEFAULT_APPROVAL_TTL_SECS,
     }
 }
 
@@ -293,11 +293,11 @@ impl Rig {
         stmt.query_map([], |r| {
             Ok((0..n)
                 .map(|i| match r.get_ref(i).unwrap() {
-                    askbar_audit::rusqlite::types::ValueRef::Null => Value::Null,
-                    askbar_audit::rusqlite::types::ValueRef::Integer(v) => json!(v),
-                    askbar_audit::rusqlite::types::ValueRef::Real(v) => json!(v),
-                    askbar_audit::rusqlite::types::ValueRef::Text(t) => json!(String::from_utf8_lossy(t)),
-                    askbar_audit::rusqlite::types::ValueRef::Blob(b) => json!(format!("blob:{}", b.len())),
+                    tetera_audit::rusqlite::types::ValueRef::Null => Value::Null,
+                    tetera_audit::rusqlite::types::ValueRef::Integer(v) => json!(v),
+                    tetera_audit::rusqlite::types::ValueRef::Real(v) => json!(v),
+                    tetera_audit::rusqlite::types::ValueRef::Text(t) => json!(String::from_utf8_lossy(t)),
+                    tetera_audit::rusqlite::types::ValueRef::Blob(b) => json!(format!("blob:{}", b.len())),
                 })
                 .collect())
         })
@@ -578,7 +578,7 @@ async fn the_provider_request_is_sealed_on_the_attempt_and_a_step_under_it_is_st
     rig.gw.audit().open(&step).await.unwrap();
     let rows = rig.rows("SELECT kind, parent_id IS NOT NULL FROM spans WHERE id = 'step-1'");
     assert_eq!(rows, vec![vec![json!("step"), json!(1)]]);
-    assert!(askbar_audit::chain::verify(&rig.auditor.recorder.reader().unwrap()).unwrap().ok);
+    assert!(tetera_audit::chain::verify(&rig.auditor.recorder.reader().unwrap()).unwrap().ok);
 
     // No span's attributes, the step's included, carry the request's words; nor does the status.
     let attrs = rig.rows("SELECT attrs_json FROM spans WHERE trace_id = 'gen-pr'");
@@ -671,14 +671,14 @@ async fn the_approval_key_is_held_after_a_push_that_carries_it_and_appears_nowhe
     rig.push(&c).await;
     assert!(rig.gw.approval_key().is_none(), "a push without one holds none");
     c.version = 2;
-    c.approval_key = Some(askbar_proto::gateway::ApprovalSigningKey { version: 3, pkcs8: APPROVAL.into() });
+    c.approval_key = Some(tetera_proto::gateway::ApprovalSigningKey { version: 3, pkcs8: APPROVAL.into() });
     let pushed = rig.push(&c).await;
     let mut seen = pushed.text().await.unwrap();
     assert_eq!(rig.gw.approval_key().map(|k| k.version), Some(3));
     let status = rig.http.get(format!("{}/api/model-gateway/v1/status", rig.admin)).bearer_auth(ADM).send().await.unwrap();
     seen.push_str(&status.text().await.unwrap());
     seen.push_str(&format!("{:?}", rig.rows("SELECT * FROM admin_actions")));
-    c.approval_key = Some(askbar_proto::gateway::ApprovalSigningKey { version: 4, pkcs8: String::new() });
+    c.approval_key = Some(tetera_proto::gateway::ApprovalSigningKey { version: 4, pkcs8: String::new() });
     assert_eq!(rig.push(&c).await.status(), 400, "an empty key is refused");
     assert!(!seen.contains(APPROVAL), "{seen}");
 }
@@ -853,7 +853,7 @@ async fn the_redact_step_holds_numbers_only_and_the_sealed_request_holds_what_th
             assert_eq!((&pii["replaced"], &pii["restored"]), (&json!(3), &json!(1)), "{pii}");
             assert!(!body.contains("ann.lee") && !body.contains("7946"), "{body}");
             assert!(body.contains("\u{27e6}EMAIL_1\u{27e7} or \u{27e6}PHONE_1\u{27e7}"), "{body}");
-            assert!(body.contains(askbar_model_gateway::pii::PLACEHOLDER_NOTE.split('\u{27e6}').next().unwrap()), "{body}");
+            assert!(body.contains(tetera_model_gateway::pii::PLACEHOLDER_NOTE.split('\u{27e6}').next().unwrap()), "{body}");
         } else {
             // detect_only: the keys are absent, and the provider got the text as typed.
             assert!(pii.get("replaced").is_none() && pii.get("restored").is_none(), "{pii}");
@@ -1111,7 +1111,7 @@ async fn a_paused_user_is_refused_and_everyone_else_is_not() {
 async fn a_budget_is_held_against_what_the_gateway_served_and_a_subscription_is_never_counted() {
     let rig = rig().await;
     let mut cfg = config(&rig, 1, &[("p", "m"), ("flat", "m")]);
-    cfg.providers[1].billing = askbar_proto::Billing::Subscription;
+    cfg.providers[1].billing = tetera_proto::Billing::Subscription;
     cfg.budget.daily_tokens = Some(100);
     assert_eq!(rig.push(&cfg).await.status(), 200);
 
@@ -1147,10 +1147,10 @@ async fn a_budget_is_held_against_what_the_gateway_served_and_a_subscription_is_
 
 #[tokio::test]
 async fn a_restart_cannot_reset_a_budget_because_the_auditor_remembers_what_was_used() {
-    use askbar_audit::{Record, SpanFinish, SpanStart};
+    use tetera_audit::{Record, SpanFinish, SpanStart};
     let rig = rig().await;
     // The auditor already holds a turn that used 100 tokens today (what an earlier run of the gateway served).
-    let now = askbar_service::audit_client::now_parts().0;
+    let now = tetera_service::audit_client::now_parts().0;
     let start = SpanStart {
         id: "earlier-turn".into(),
         trace_id: "earlier".into(),
@@ -1442,10 +1442,10 @@ async fn a_test_waits_for_the_auditor_like_any_model_call_and_an_unknown_provide
 
 #[tokio::test]
 async fn approvals_are_signed_fresh_and_leak_nothing_and_fail_closed_without_a_key() {
-    use askbar_model_gateway::approval::{approve, ApproveError};
-    use askbar_proto::approval::{Provenance, ToolAction};
-    use askbar_service::approval::{generate_keypair, verify, OneTimeIds};
     use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+    use tetera_model_gateway::approval::{approve, ApproveError};
+    use tetera_proto::approval::{Provenance, ToolAction};
+    use tetera_service::approval::{generate_keypair, verify, OneTimeIds};
     struct Any;
     impl OneTimeIds for Any {
         fn consume(&self, _: &str, _: i64) -> bool {
@@ -1467,9 +1467,9 @@ async fn approvals_are_signed_fresh_and_leak_nothing_and_fail_closed_without_a_k
     let (pkcs8, public) = generate_keypair().unwrap();
     let b64 = URL_SAFE_NO_PAD.encode(&pkcs8);
     c.version = 2;
-    c.approval_key = Some(askbar_proto::gateway::ApprovalSigningKey { version: 1, pkcs8: b64.clone() });
+    c.approval_key = Some(tetera_proto::gateway::ApprovalSigningKey { version: 1, pkcs8: b64.clone() });
     rig.push(&c).await;
-    let now = askbar_service::audit_client::now_parts().0;
+    let now = tetera_service::audit_client::now_parts().0;
     let (a, attrs) = approve(&rig.gw, &action("https://a.example"), "t", "u").unwrap();
     let (b, _) = approve(&rig.gw, &action("https://a.example"), "t", "u").unwrap();
     let (other, _) = approve(&rig.gw, &action("https://b.example"), "t", "u").unwrap();
@@ -1486,11 +1486,11 @@ async fn approvals_are_signed_fresh_and_leak_nothing_and_fail_closed_without_a_k
     c.version = 3;
     c.approval_ttl_secs = 0;
     assert_eq!(rig.push(&c).await.status(), 400, "a TTL out of bounds is refused");
-    c.approval_ttl_secs = askbar_proto::DEFAULT_APPROVAL_TTL_SECS;
-    c.quick_search.max_queries = askbar_proto::quick_search::MAX_QUERIES + 1;
+    c.approval_ttl_secs = tetera_proto::DEFAULT_APPROVAL_TTL_SECS;
+    c.quick_search.max_queries = tetera_proto::quick_search::MAX_QUERIES + 1;
     assert_eq!(rig.push(&c).await.status(), 400, "a quick search limit out of bounds is refused");
     c.quick_search = Default::default();
-    c.task_limits.token_cap = askbar_proto::research::MIN_TOKEN_CAP - 1;
+    c.task_limits.token_cap = tetera_proto::research::MIN_TOKEN_CAP - 1;
     assert_eq!(rig.push(&c).await.status(), 400, "a task limit out of bounds is refused");
 }
 
@@ -1502,9 +1502,9 @@ const QS_MARKER: &str = "marker-secret-query-text";
 async fn qs_rig(auditor_up: bool, tweak: impl FnOnce(&mut GatewayConfig)) -> (Rig, Vec<u8>) {
     use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
     let rig = rig_with(auditor_up).await;
-    let (pkcs8, public) = askbar_service::approval::generate_keypair().unwrap();
+    let (pkcs8, public) = tetera_service::approval::generate_keypair().unwrap();
     let mut c = config(&rig, 1, &[("p", "m")]);
-    c.approval_key = Some(askbar_proto::gateway::ApprovalSigningKey { version: 1, pkcs8: URL_SAFE_NO_PAD.encode(pkcs8) });
+    c.approval_key = Some(tetera_proto::gateway::ApprovalSigningKey { version: 1, pkcs8: URL_SAFE_NO_PAD.encode(pkcs8) });
     tweak(&mut c);
     assert_eq!(rig.push(&c).await.status(), 200);
     (rig, public)
@@ -1605,8 +1605,8 @@ async fn quick_search_turned_off_is_refused_with_its_own_code_and_a_gate_span_wi
 
 #[tokio::test]
 async fn a_quick_search_approval_verifies_at_the_mcp_front_and_leaves_no_text() {
-    use askbar_proto::approval::{Approval, Provenance, ToolAction};
-    use askbar_service::approval::{verify, OneTimeIds};
+    use tetera_proto::approval::{Approval, Provenance, ToolAction};
+    use tetera_service::approval::{verify, OneTimeIds};
     struct Any;
     impl OneTimeIds for Any {
         fn consume(&self, _: &str, _: i64) -> bool {
@@ -1614,7 +1614,7 @@ async fn a_quick_search_approval_verifies_at_the_mcp_front_and_leaves_no_text() 
         }
     }
     let (rig, public) = qs_rig(true, |_| {}).await;
-    let now = askbar_service::audit_client::now_parts().0;
+    let now = tetera_service::audit_client::now_parts().0;
     for (tool, args) in
         [("search", json!({"query": QS_MARKER})), ("fetch", json!({"url": format!("https://Docs.Example:443/{QS_MARKER}?q=1")}))]
     {
@@ -1713,17 +1713,17 @@ async fn a_task_at_its_cap_is_refused_with_no_call_and_other_roles_and_tasks_are
 #[tokio::test]
 async fn reserve_tool_call_refuses_past_the_pushed_limit_and_uses_the_default_before_a_push() {
     let rig = rig().await;
-    for _ in 0..askbar_proto::research::DEFAULT_TOOL_CALLS {
+    for _ in 0..tetera_proto::research::DEFAULT_TOOL_CALLS {
         assert!(rig.gw.reserve_tool_call("t").is_ok());
     }
-    assert_eq!(rig.gw.reserve_tool_call("t"), Err(askbar_proto::ErrorCode::TaskToolCalls));
+    assert_eq!(rig.gw.reserve_tool_call("t"), Err(tetera_proto::ErrorCode::TaskToolCalls));
     rig.gw.release_tool_call("t");
     assert!(rig.gw.reserve_tool_call("t").is_ok());
     let mut cfg = config(&rig, 1, &[("p", "m")]);
     cfg.task_limits.tool_calls = 1;
     assert_eq!(rig.push(&cfg).await.status(), 200);
     assert!(rig.gw.reserve_tool_call("u").is_ok());
-    assert_eq!(rig.gw.reserve_tool_call("u"), Err(askbar_proto::ErrorCode::TaskToolCalls));
+    assert_eq!(rig.gw.reserve_tool_call("u"), Err(tetera_proto::ErrorCode::TaskToolCalls));
     assert!(rig.gw.reserve_tool_call("v").is_ok(), "tasks do not share");
 }
 
@@ -1785,8 +1785,8 @@ async fn research_is_refused_when_off_paused_or_killed_and_by_decide_too() {
 
 #[tokio::test]
 async fn a_research_approval_verifies_at_the_mcp_front_and_leaves_no_text() {
-    use askbar_proto::approval::{Approval, Provenance, ToolAction};
-    use askbar_service::approval::{verify, OneTimeIds};
+    use tetera_proto::approval::{Approval, Provenance, ToolAction};
+    use tetera_service::approval::{verify, OneTimeIds};
     struct Any;
     impl OneTimeIds for Any {
         fn consume(&self, _: &str, _: i64) -> bool {
@@ -1794,7 +1794,7 @@ async fn a_research_approval_verifies_at_the_mcp_front_and_leaves_no_text() {
         }
     }
     let (rig, public) = qs_rig(true, |_| {}).await;
-    let now = askbar_service::audit_client::now_parts().0;
+    let now = tetera_service::audit_client::now_parts().0;
     for (tool, args) in
         [("search", json!({"query": QS_MARKER})), ("fetch", json!({"url": format!("https://Docs.Example:443/{QS_MARKER}?q=1")}))]
     {

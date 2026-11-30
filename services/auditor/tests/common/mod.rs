@@ -4,14 +4,14 @@
 
 #![allow(dead_code)] // each test file uses a different part of this
 
-use askbar_audit::{AuditDb, Recorder};
-use askbar_auditor::rules::Alerts;
-use askbar_auditor::{disk::FreeSpace, Auditor, Limits};
-use askbar_proto::alerter::{Event, Fields, Kind, Severity};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use tetera_audit::{AuditDb, Recorder};
+use tetera_auditor::rules::Alerts;
+use tetera_auditor::{disk::FreeSpace, Auditor, Limits};
+use tetera_proto::alerter::{Event, Fields, Kind, Severity};
 
 /// What the rules sent, in order.
 #[derive(Default)]
@@ -63,7 +63,7 @@ pub async fn start_on(dir: PathBuf, limits: Limits, links: &[&str], alerts: bool
     let sent = Arc::new(Collector::default());
     let auditor = Auditor::new(recorder, limits, free_space);
     let auditor = if alerts { auditor.with_alerts(sent.clone()) } else { auditor };
-    let app = askbar_auditor::router(auditor.clone(), askbar_auditor::links(&dir.join("tokens")));
+    let app = tetera_auditor::router(auditor.clone(), tetera_auditor::links(&dir.join("tokens")));
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", l.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(l, app).await.unwrap() });

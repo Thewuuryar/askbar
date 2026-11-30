@@ -8,12 +8,12 @@ Related plans: [PII detection and redaction](plan-pii-redaction.md), which build
 
 ## Summary
 
-Askbar cannot tell today when a provider drops part of the context. `model-gateway` parses usage but never fills `StreamReport.finish_reason` (`services/model-gateway/src/llm.rs`, set to `None` near line 435 and never read in `decode_event`), so a reply cut at the output limit, or refused for an over-long context, looks like a normal reply. The server limits history by turns (`history_turns`), not by tokens. OpenAI-compatible local servers such as Ollama drop the oldest messages to fit their context and still answer with HTTP 200. The server and gateway know only the provider kind (`openai` or `anthropic`), so Ollama can't be found by kind. A limit set on the provider is the fix.
+Tetera cannot tell today when a provider drops part of the context. `model-gateway` parses usage but never fills `StreamReport.finish_reason` (`services/model-gateway/src/llm.rs`, set to `None` near line 435 and never read in `decode_event`), so a reply cut at the output limit, or refused for an over-long context, looks like a normal reply. The server limits history by turns (`history_turns`), not by tokens. OpenAI-compatible local servers such as Ollama drop the oldest messages to fit their context and still answer with HTTP 200. The server and gateway know only the provider kind (`openai` or `anthropic`), so Ollama can't be found by kind. A limit set on the provider is the fix.
 
 This plan adds three small layers, cheapest first:
 
 1. **Deterministic checks (no extra model tokens):** record the provider's raw stop reason; compare the input tokens the provider reports with the gateway's estimate of what it sent.
-2. **One context limit per provider,** set in the admin UI. The server trims the oldest turns to fit, so Askbar drops context on purpose rather than the provider by accident.
+2. **One context limit per provider,** set in the admin UI. The server trims the oldest turns to fit, so Tetera drops context on purpose rather than the provider by accident.
 3. **An echo canary:** the gateway plants two random markers, one in the system message and one in the oldest message, and asks the model to repeat them at the end of its reply. The gateway strips them from the stream. If the first survives and the second doesn't, the front of the context was dropped. It runs only when the request is near the provider's limit.
 
 A canary is a tripwire, not a guarantee. Long-context studies (RULER, NoLiMa, Chroma's Context Rot) show models lose the use of context well before the advertised window is full. That is why the help text for the limit says the effective limit is usually lower than the advertised one.
@@ -26,7 +26,7 @@ Everything else is under [Later](#later).
 | --- | --- |
 | Where | `model-gateway` plants, checks and strips canaries. The server, clients and history never see them |
 | Stop reason | `finish_reason` stays the provider's raw string (`Option<String>`), recorded on the attempt span. No enum. Values that matter: `length`, `max_tokens`, `model_context_window_exceeded` |
-| Truncation check | Reported input tokens below `TRUNCATION_RATIO` (0.6) × the estimate from `sent_chars` means `context.truncated`. The constant lives in askbar-proto with its bounds; it is not a setting. Skipped when usage is estimated or the estimate is under `MIN_TRUNCATION_CHECK_TOKENS` (200) |
+| Truncation check | Reported input tokens below `TRUNCATION_RATIO` (0.6) × the estimate from `sent_chars` means `context.truncated`. The constant lives in tetera-proto with its bounds; it is not a setting. Skipped when usage is estimated or the estimate is under `MIN_TRUNCATION_CHECK_TOKENS` (200) |
 | Context limit | One nullable `context_tokens` per provider row ("Context limit" in the UI), next to `max_tokens` and with the same plumbing. Not per catalog model: `CatalogEntry` is only `{provider_id, model}` and a provider already carries one `model` |
 | Trimming | The server drops the oldest turns after `last_turns` until the estimate fits `context_tokens − max_tokens`; no limit set means today's behaviour |
 | Canary setting | One `canary_enabled: bool` (default true) in `GatewayConfig` |
@@ -37,17 +37,17 @@ Everything else is under [Later](#later).
 | Outcomes | `ok`, `front_lost`, `absent` (inconclusive: the model ignored the instruction), `skipped` (output limit cut the marker). Always recorded. A canary never fails a finished reply |
 | Audit | A `step` span named `canary`, written by `model-gateway` under the attempt ([audit viewer](plan-audit-viewer.md) AV2.1, which lands in track 1). `attrs.canary = {planted, outcome, instruction_version}`: booleans and counts, never the nonces. The record shows that the model saw extra text, because the server's sealed request does not contain it |
 | Alerts | Only `ContextTruncated`, on `front_lost` or `truncated`. `absent` never alerts |
-| Naming | "Canary" or "marker", never "canary token": in Askbar a token is a bearer secret ([glossary](architecture.md#glossary)) |
+| Naming | "Canary" or "marker", never "canary token": in Tetera a token is a bearer secret ([glossary](architecture.md#glossary)) |
 
 ## Config
 
-In `crates/askbar-proto/src/gateway.rs`, a `#[serde(default)]` field pushed through the existing `PUT /config`. The config version hash covers it.
+In `crates/tetera-proto/src/gateway.rs`, a `#[serde(default)]` field pushed through the existing `PUT /config`. The config version hash covers it.
 
 ```rust
 pub canary_enabled: bool,      // default true
 ```
 
-In `crates/askbar-proto/src/lib.rs`, named constants with their bounds:
+In `crates/tetera-proto/src/lib.rs`, named constants with their bounds:
 
 ```rust
 pub const TRUNCATION_RATIO: f32 = 0.6;
@@ -69,7 +69,7 @@ Every change is an admin action record, as today.
 
 ## Alerts
 
-One new `Kind` in `crates/askbar-proto/src/alerter.rs`: `ContextTruncated`. `fed_of` in `services/auditor/src/rules.rs` maps only `AdminAction`, `Hello` and turn `Start`, so alerting on finish attributes needs a new `Fed` path for span finish and step records. For rate limits, check `services/alerter/src/limits.rs` first: it already allows one delivery per derived key per hour and 20 an hour in all, and the key is built from typed fields, so see whether a model or provider field fits before adding anything custom.
+One new `Kind` in `crates/tetera-proto/src/alerter.rs`: `ContextTruncated`. `fed_of` in `services/auditor/src/rules.rs` maps only `AdminAction`, `Hello` and turn `Start`, so alerting on finish attributes needs a new `Fed` path for span finish and step records. For rate limits, check `services/alerter/src/limits.rs` first: it already allows one delivery per derived key per hour and 20 an hour in all, and the key is built from typed fields, so see whether a model or provider field fits before adding anything custom.
 
 ## Owner gates
 
@@ -103,14 +103,14 @@ One new `Kind` in `crates/askbar-proto/src/alerter.rs`: `ContextTruncated`. `fed
   Do: set `finish_reason` in `decode_event` from OpenAI `choices[].finish_reason` and Anthropic `message_delta.delta.stop_reason`, as the raw string. No enum.
   Accept: unit tests for `stop`, `length`, `end_turn`, `max_tokens`, `model_context_window_exceeded` and a missing reason; the attempt span's `finish_reason` is no longer null in `tests/streaming.rs`.
 - [x] **C1.2** `feat(model-gateway): compare reported input tokens with the estimate` · sonnet · after C1.1
-  Files: `services/model-gateway/src/{lib,llm}.rs`, `crates/askbar-proto/src/lib.rs`, `tests/e2e/mock_llm.py`, `tests/e2e/mock_llm_test.py`, tests.
+  Files: `services/model-gateway/src/{lib,llm}.rs`, `crates/tetera-proto/src/lib.rs`, `tests/e2e/mock_llm.py`, `tests/e2e/mock_llm_test.py`, tests.
   Do: estimate input tokens from `sent_chars` (already computed in `stream_chat_report`); after the reply set, on the attempt span, `attrs.context = {estimated_in, reported_in, truncated, stop}`. `truncated` uses `TRUNCATION_RATIO`. Skip when usage is itself estimated. Add a mock-LLM mode that drops the oldest messages to a size and reports the smaller input count, like Ollama ([ADR 0043](adr/0043-mock-llm.md)).
   Accept: a mock-LLM test in truncation mode gives `truncated: true`; a normal reply gives `false`; nothing changes in routing or the reply.
 
 ### Phase 2: provider context limit and trimming
 
 - [x] **C2.1** `feat(admin): add a context limit to providers` · sonnet · after C1.1
-  Files: `crates/askbar-proto/src/lib.rs`, `services/admin/src/{db,admin_api,gateway_link,server_link}.rs`, `services/admin/src/ui/templates/providers.html`, `services/admin/src/ui/app.js`, `docs/openapi/admin.v1.yaml`, admin browser test.
+  Files: `crates/tetera-proto/src/lib.rs`, `services/admin/src/{db,admin_api,gateway_link,server_link}.rs`, `services/admin/src/ui/templates/providers.html`, `services/admin/src/ui/app.js`, `docs/openapi/admin.v1.yaml`, admin browser test.
   Do: `context_tokens: Option<u32>` on `SnapshotProvider`, the gateway provider config and the provider row, with the same plumbing as `max_tokens`: an admin db migration adding a nullable column, the snapshot and the gateway config. A "Context limit" field in the providers form, with the help text that the effective limit is usually lower than advertised. Bounds next to the field.
   Accept: old config JSON parses unchanged; the OpenAPI test passes; a push carries the value; the field saves and reloads in the browser test.
 - [x] **C2.2** `feat(server): trim history to the provider's context limit` · sonnet · after C2.1
@@ -121,11 +121,11 @@ One new `Kind` in `crates/askbar-proto/src/alerter.rs`: `ContextTruncated`. `fed
 ### Phase 3: echo canary
 
 - [x] **C3.1** `feat(model-gateway): plant and check the context canary` · sonnet · after C2.1 and PII-P2.2
-  Files: `crates/askbar-proto/src/gateway.rs`, `services/model-gateway/src/{lib,filter,canary}.rs`, tests.
+  Files: `crates/tetera-proto/src/gateway.rs`, `services/model-gateway/src/{lib,filter,canary}.rs`, tests.
   Do: add `canary_enabled` and `CANARY_TRIGGER_PCT`. When enabled, a limit is set and the estimate is at or above the trigger, plant A and B and the instruction. Extend the PII filter struct to hold back and strip marker text. Write `attrs.canary = {planted, outcome, instruction_version}` on a `canary` step span under the attempt (AV2.1).
   Accept: property tests split markers at every byte boundary and the client never receives a partial marker; mock-LLM tests for each outcome; no canary when no limit is set or below 70%; nonces appear in no log or attribute (a test greps for them).
 - [x] **C3.2** `feat(auditor): alert on truncated context` · sonnet · after C3.1 and AV2.1
-  Files: `crates/askbar-proto/src/alerter.rs`, `services/auditor/src/{rules,lib}.rs`, tests.
+  Files: `crates/tetera-proto/src/alerter.rs`, `services/auditor/src/{rules,lib}.rs`, tests.
   Do: add a new `Fed` path for span finish and step records, since `fed_of` maps only `AdminAction`, `Hello` and turn `Start`; raise `ContextTruncated` on `front_lost` or `context.truncated`. Check `services/alerter/src/limits.rs` first and reuse its limits if they fit.
   Accept: `front_lost` or `truncated` raises one alert within the limits; `absent` does not alert.
 - [x] **C3.3** `feat(ui): context canary checkbox` · haiku · after C3.1

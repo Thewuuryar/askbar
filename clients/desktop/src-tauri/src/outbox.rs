@@ -34,7 +34,7 @@ pub struct Outbox {
 
 /// Where the outbox file goes by default.
 pub fn default_path() -> PathBuf {
-    dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("askbar").join("outbox.json")
+    dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("tetera").join("outbox.json")
 }
 
 fn now() -> i64 {
@@ -132,7 +132,7 @@ mod tests {
     use super::*;
 
     fn temp_path(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("askbar-outbox-{name}-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("tetera-outbox-{name}-{}", uuid::Uuid::new_v4()));
         dir.join("outbox.json")
     }
 

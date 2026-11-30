@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Askbar are documented in this file. This one covers the changes since 0.6.0, the version of the crates before the release candidate. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Askbar adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+All notable changes to Tetera are documented in this file. This one covers the changes since 0.6.0, the version of the crates before the release candidate. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Tetera adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.0.0-rc.1] - 2026-11-13
 
@@ -63,4 +63,4 @@ All notable changes to Askbar are documented in this file. This one covers the c
 - The server has no outbound route, and provider keys are held only by the model gateway, pushed there from the admin site.
 - Caddy's x/net dependency is raised to a fixed version.
 
-[1.0.0-rc.1]: https://github.com/Thewuuryar/askbar/compare/904626f...v1.0.0-rc.1
+[1.0.0-rc.1]: https://github.com/Thewuuryar/tetera/compare/904626f...v1.0.0-rc.1

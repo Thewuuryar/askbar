@@ -6,7 +6,6 @@
 use crate::error::ApiError;
 use crate::AppState;
 use crate::Db;
-use askbar_proto::problem::ErrorCode;
 use axum::{
     extract::{Request, State},
     http::header,
@@ -19,6 +18,7 @@ use rusqlite::{params, OptionalExtension};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
+use tetera_proto::problem::ErrorCode;
 
 /// Inserted into request extensions by `require_client_token`.
 #[derive(Clone, Debug)]
@@ -56,7 +56,7 @@ pub fn redeem_pair_code(db: &Db, code: &str) -> rusqlite::Result<Option<String>>
             let own = db
                 .conn()
                 .query_row("SELECT user_id, client_name, expires_at FROM client_pair_codes WHERE hash = ?1", [&h], |r| {
-                    Ok(askbar_proto::SnapshotPairCode {
+                    Ok(tetera_proto::SnapshotPairCode {
                         hash: h.clone(),
                         user_id: r.get(0)?,
                         client_name: r.get(1)?,

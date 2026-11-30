@@ -1,5 +1,5 @@
 # The desktop client is its own workspace (ADR 0033): its dependencies and system libraries stay out of
-# the services' build. It shares only crates/askbar-proto, and uses services/server in its tests.
+# the services' build. It shares only crates/tetera-proto, and uses services/server in its tests.
 [workspace]
 members = ["src-tauri"]
 resolver = "2"

@@ -1,15 +1,15 @@
 //! Every error the server's HTTP APIs answer with: `application/problem+json` (RFC 9457).
-//! The type lives in `askbar_proto::http` (the admin uses it too); the tests that need a real
+//! The type lives in `tetera_proto::http` (the admin uses it too); the tests that need a real
 //! listener live here.
 
-pub use askbar_proto::http::*;
+pub use tetera_proto::http::*;
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use askbar_proto::problem::{ErrorCode, Problem, CONTENT_TYPE};
     use axum::http::{header, StatusCode};
     use axum::{routing::post, Router};
+    use tetera_proto::problem::{ErrorCode, Problem, CONTENT_TYPE};
 
     async fn serve() -> String {
         async fn echo(ApiJson(v): ApiJson<serde_json::Value>) -> ApiJson<serde_json::Value> {

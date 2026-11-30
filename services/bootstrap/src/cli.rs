@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::io::{Result, Write};
 use std::path::Path;
 
-pub const USAGE: &str = "usage: askbar-bootstrap [list | rotate [--service <name> | <link>]]";
+pub const USAGE: &str = "usage: tetera-bootstrap [list | rotate [--service <name> | <link>]]";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Target {
@@ -97,7 +97,7 @@ pub fn main_with(args: &[String]) -> std::result::Result<(), String> {
     let cmd = parse(args)?;
     // Development only (`scripts/smoke.sh`, the browser tests): the volumes are under this directory and
     // belong to the user running this, since only root can give files to another uid.
-    let ctx = match std::env::var("ASKBAR_BOOTSTRAP_ROOT").ok().filter(|r| !r.is_empty()) {
+    let ctx = match std::env::var("TETERA_BOOTSTRAP_ROOT").ok().filter(|r| !r.is_empty()) {
         Some(root) => Ctx::current_user(Path::new(&root)).map_err(|e| e.to_string())?,
         None => Ctx::container(),
     };
@@ -126,7 +126,7 @@ mod tests {
 
     fn temp() -> std::path::PathBuf {
         let d =
-            std::env::temp_dir().join(format!("askbar-bootstrap-cli-{}-{}", std::process::id(), crate::write::new_token("t_").unwrap()));
+            std::env::temp_dir().join(format!("tetera-bootstrap-cli-{}-{}", std::process::id(), crate::write::new_token("t_").unwrap()));
         std::fs::create_dir_all(&d).unwrap();
         d
     }

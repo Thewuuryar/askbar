@@ -91,21 +91,21 @@ A tag push then shows *Waiting* under **Actions**. Open the run → *Review depl
 
 After `images.yml`'s first run on `main` has pushed the edge images. The images stay **private for now**.
 
-- [ ] Go to `https://github.com/Thewuuryar?tab=packages`. There is one package for each image: `askbar-bootstrap`, `-server`, `-admin`, `-auditor`, `-model-gateway`, `-alerter`, `-caddy` and `-cpa`.
+- [ ] Go to `https://github.com/Thewuuryar?tab=packages`. There is one package for each image: `tetera-bootstrap`, `-server`, `-admin`, `-auditor`, `-model-gateway`, `-alerter`, `-caddy` and `-cpa`.
 - [ ] For each one: open it → **Package settings**.
-   - **Manage Actions access:** `Thewuuryar/askbar` is listed with the *Write* role. It is added for you when the repo's workflow creates the package; if it is missing, *Add Repository*.
+   - **Manage Actions access:** `Thewuuryar/tetera` is listed with the *Write* role. It is added for you when the repo's workflow creates the package; if it is missing, *Add Repository*.
    - **Inherit access from source repository:** on.
 - [ ] Check that a pull works once signed in (a GitHub token with `read:packages`):
 
    ```sh
    docker login ghcr.io -u <your-github-user>
-   docker pull ghcr.io/thewuuryar/askbar-server:main
+   docker pull ghcr.io/thewuuryar/tetera-server:main
    ```
 
 - [ ] **Later, only if you decide to make the images public:** for each package, **Danger Zone → Change visibility → Public** (type the package name to confirm). A public package can't be made private again, so do this only once you've checked the first images. Then check that a pull works without signing in, and delete the `docker login` lines from this page and the upgrade steps in these notes:
 
    ```sh
-   docker logout ghcr.io && docker pull ghcr.io/thewuuryar/askbar-server:main
+   docker logout ghcr.io && docker pull ghcr.io/thewuuryar/tetera-server:main
    ```
 
 ### F. Security

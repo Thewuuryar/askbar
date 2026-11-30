@@ -1,4 +1,4 @@
-//! The quick search and MCP front limits the administrator may change (plan P8.6d). Ranges come from `askbar-proto`, defaults
+//! The quick search and MCP front limits the administrator may change (plan P8.6d). Ranges come from `tetera-proto`, defaults
 //! from `constants.rs`; an override is a `limit.<name>` row in `settings`, and a limit without one runs on its default. A change
 //! goes to the server in the snapshot (refused there, nothing is kept) and to the gateway and the front by their links.
 //! Audited as `limits/set` (names with old and new numbers), refused when the record cannot be appended.
@@ -6,15 +6,15 @@
 use crate::constants::*;
 use crate::web::Failure;
 use crate::AdminState;
-use askbar_proto::http::{ApiError, ApiJson};
-use askbar_proto::quick_search::{self as qs, QuickSearchLimits};
-use askbar_proto::research::{self as rs, TaskLimits};
-use askbar_proto::{mcp, ErrorCode};
 use axum::{extract::State, Json};
 use rusqlite::{params, Connection};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use tetera_proto::http::{ApiError, ApiJson};
+use tetera_proto::quick_search::{self as qs, QuickSearchLimits};
+use tetera_proto::research::{self as rs, TaskLimits};
+use tetera_proto::{mcp, ErrorCode};
 
 pub struct Limit {
     pub name: &'static str,

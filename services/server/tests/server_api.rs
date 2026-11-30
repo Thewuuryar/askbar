@@ -1,4 +1,4 @@
-use askbar_server::{server_api, AppState};
+use tetera_server::{server_api, AppState};
 mod common;
 use common::{hex, serve, MockLlm};
 
@@ -24,9 +24,9 @@ async fn start(write_hash: bool) -> T {
     if write_hash {
         std::fs::write(&hash_file, format!("{}\n", hex(TOKEN))).unwrap();
     }
-    let db = askbar_server::Db::open_in_memory().unwrap();
+    let db = tetera_server::Db::open_in_memory().unwrap();
     db.seed_server().unwrap();
-    let state = AppState::new(db, askbar_server::MIN_CLIENT);
+    let state = AppState::new(db, tetera_server::MIN_CLIENT);
     let url = format!("http://{}", serve(server_api::router(state, hash_file.clone())).await);
     T { url, hash_file, dir, http: reqwest::Client::new() }
 }
@@ -111,11 +111,11 @@ fn a_name_must_resolve_to_exactly_one_address() {
 
 // ---------------------------------------------------------------- snapshot
 
-use askbar_proto::{Budget, DisplaySettings, Snapshot, SnapshotPairCode, SnapshotProvider};
 use serde_json::json;
+use tetera_proto::{Budget, DisplaySettings, Snapshot, SnapshotPairCode, SnapshotProvider};
 
 fn provider(id: &str) -> SnapshotProvider {
-    SnapshotProvider { max_tokens: Some(100), ..askbar_server::testing::provider(id, &format!("name-{id}"), "http://x/v1", "m") }
+    SnapshotProvider { max_tokens: Some(100), ..tetera_server::testing::provider(id, &format!("name-{id}"), "http://x/v1", "m") }
 }
 
 fn snapshot() -> Snapshot {
@@ -128,7 +128,7 @@ fn snapshot() -> Snapshot {
         system_prompt: Some("Be brief.".into()),
         display: DisplaySettings::default(),
         user_display_defaults: [("u1".to_string(), DisplaySettings { width: 900, ..Default::default() })].into(),
-        users: vec![askbar_proto::SnapshotUser { id: "u1".into(), name: "owner".into() }],
+        users: vec![tetera_proto::SnapshotUser { id: "u1".into(), name: "owner".into() }],
         pair_codes: vec![SnapshotPairCode {
             hash: "ab".repeat(32),
             user_id: "u1".into(),
@@ -154,7 +154,7 @@ fn snapshot() -> Snapshot {
 struct S {
     t: T,
     state: std::sync::Arc<AppState>,
-    rig: askbar_server::testing::Rig,
+    rig: tetera_server::testing::Rig,
 }
 
 async fn start_with_state() -> S {
@@ -167,11 +167,11 @@ async fn start_state(with_rig: bool) -> S {
     std::fs::create_dir_all(&dir).unwrap();
     let hash_file = dir.join("token.sha256");
     std::fs::write(&hash_file, hex(TOKEN)).unwrap();
-    let db = askbar_server::Db::open_in_memory().unwrap();
+    let db = tetera_server::Db::open_in_memory().unwrap();
     db.seed_server().unwrap();
     // Replies go through an in-process gateway and auditor (ADR 0054).
-    let rig = askbar_server::testing::Rig::start().await;
-    let state = AppState::new(db, askbar_server::MIN_CLIENT);
+    let rig = tetera_server::testing::Rig::start().await;
+    let state = AppState::new(db, tetera_server::MIN_CLIENT);
     let state = if with_rig { rig.attach(state).await } else { state };
     let url = format!("http://{}", serve(server_api::router(state.clone(), hash_file.clone())).await);
     S { t: T { url, hash_file, dir, http: reqwest::Client::new() }, state, rig }
@@ -191,11 +191,11 @@ impl S {
 #[tokio::test]
 async fn a_pushed_snapshot_is_stored_and_the_version_goes_up() {
     let s = start_with_state().await;
-    assert!(askbar_server::snapshot::current(&s.state.db.lock().unwrap()).unwrap().is_none(), "nothing before the first push");
+    assert!(tetera_server::snapshot::current(&s.state.db.lock().unwrap()).unwrap().is_none(), "nothing before the first push");
 
     let (st, body) = s.put(&serde_json::to_value(snapshot()).unwrap(), Some(TOKEN)).await;
     assert_eq!((st, &body["version"]), (200, &json!(1)));
-    let stored = askbar_server::snapshot::current(&s.state.db.lock().unwrap()).unwrap().unwrap();
+    let stored = tetera_server::snapshot::current(&s.state.db.lock().unwrap()).unwrap().unwrap();
     assert_eq!(stored, Snapshot { version: 1, ..snapshot() }, "stored as sent, with the server's version");
     // The server records the version it now runs, with its own token (ADR 0028 rule 5).
     let rows = s.rig.wait_rows("SELECT service, category, action, outcome, detail_json FROM admin_actions").await;
@@ -210,7 +210,7 @@ async fn a_pushed_snapshot_is_stored_and_the_version_goes_up() {
     next.providers.pop();
     let (st, body) = s.put(&serde_json::to_value(next).unwrap(), Some(TOKEN)).await;
     assert_eq!((st, &body["version"]), (200, &json!(2)));
-    let stored = askbar_server::snapshot::current(&s.state.db.lock().unwrap()).unwrap().unwrap();
+    let stored = tetera_server::snapshot::current(&s.state.db.lock().unwrap()).unwrap().unwrap();
     assert_eq!((stored.version, stored.kill_switch, stored.providers.len()), (2, true, 1));
     let rows: i64 = s.state.db.lock().unwrap().conn().query_row("SELECT COUNT(*) FROM config_snapshot", [], |r| r.get(0)).unwrap();
     assert_eq!(rows, 1, "one snapshot, replaced in place");
@@ -252,7 +252,7 @@ async fn restart_answers_202_with_the_boot_id_then_stops_and_needs_the_token() {
     let (stopped, exited) =
         (std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)), std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
     let (st, ex) = (stopped.clone(), exited.clone());
-    let _ = s.state.restarter.set(askbar_service::restart::Restarter::for_tests(
+    let _ = s.state.restarter.set(tetera_service::restart::Restarter::for_tests(
         s.state.boot_id.clone(),
         std::time::Duration::ZERO,
         std::time::Duration::from_secs(1),
@@ -282,7 +282,7 @@ async fn retention_below_seven_days_is_rejected_and_changes_nothing() {
     }
     let (st, _) = s.put(&serde_json::to_value(Snapshot { audit_retention_days: 7, ..snapshot() }).unwrap(), Some(TOKEN)).await;
     assert_eq!(st, 200, "7 is the minimum and is accepted");
-    let stored = askbar_server::snapshot::current(&s.state.db.lock().unwrap()).unwrap().unwrap();
+    let stored = tetera_server::snapshot::current(&s.state.db.lock().unwrap()).unwrap().unwrap();
     assert_eq!((stored.version, stored.kill_switch), (2, false), "the rejected pushes left no trace");
 }
 
@@ -304,7 +304,7 @@ async fn other_invalid_snapshots_are_rejected_and_the_endpoint_needs_the_token()
 
     assert_eq!(s.put(&serde_json::to_value(snapshot()).unwrap(), None).await.0, 401);
     assert_eq!(s.put(&serde_json::to_value(snapshot()).unwrap(), Some("wrong")).await.0, 401);
-    assert!(askbar_server::snapshot::current(&s.state.db.lock().unwrap()).unwrap().is_none(), "nothing was stored");
+    assert!(tetera_server::snapshot::current(&s.state.db.lock().unwrap()).unwrap().is_none(), "nothing was stored");
 }
 
 const KEY: &str = "sk-live-VERY-SECRET-123";
@@ -335,8 +335,8 @@ async fn clients_and_usage_are_listed_over_the_server_api() {
         let db = s.state.db.lock().unwrap();
         let user: String = db.conn().query_row("SELECT id FROM users", [], |r| r.get(0)).unwrap();
         for name in ["Work laptop", "Phone"] {
-            let code = askbar_server::testing::add_pair_code_expiring(&db, &user, name, 600);
-            askbar_server::auth::redeem_pair_code(&db, &code).unwrap().unwrap();
+            let code = tetera_server::testing::add_pair_code_expiring(&db, &user, name, 600);
+            tetera_server::auth::redeem_pair_code(&db, &code).unwrap().unwrap();
         }
         db.conn().execute("UPDATE clients SET revoked_at = 5 WHERE name = 'Phone'", []).unwrap();
         db.conn()
@@ -345,7 +345,7 @@ async fn clients_and_usage_are_listed_over_the_server_api() {
         user
     };
     {
-        let space = askbar_server::testing::personal_space(&s.state, &user);
+        let space = tetera_server::testing::personal_space(&s.state, &user);
         let db = space.lock();
         let c = db.create_conversation(&user, "chat").unwrap();
         db.add_message(&user, &c, "user", "hi").unwrap();
@@ -381,9 +381,9 @@ async fn clients_and_usage_are_listed_over_the_server_api() {
 }
 
 /// A backup key made quickly (the work factor is low), and what a test needs to open what is encrypted to it.
-fn backup_key() -> (askbar_service::backup::Key, age::x25519::Identity) {
-    let key = askbar_service::backup::generate_with("a backup passphrase of its own", 10).unwrap();
-    let identity = askbar_service::backup::unlock(&key.protected, "a backup passphrase of its own").unwrap();
+fn backup_key() -> (tetera_service::backup::Key, age::x25519::Identity) {
+    let key = tetera_service::backup::generate_with("a backup passphrase of its own", 10).unwrap();
+    let identity = tetera_service::backup::unlock(&key.protected, "a backup passphrase of its own").unwrap();
     (key, identity)
 }
 
@@ -409,7 +409,7 @@ async fn the_export_is_encrypted_to_the_backup_key_streamed_and_holds_all_the_da
     let code_hash = "ab".repeat(32); // the snapshot lists this pair-code hash
     let space_id = {
         let user: String = s.state.db.lock().unwrap().conn().query_row("SELECT id FROM users", [], |r| r.get(0)).unwrap();
-        let space = askbar_server::testing::personal_space(&s.state, &user);
+        let space = tetera_server::testing::personal_space(&s.state, &user);
         let c = space.lock().create_conversation(&user, "kept conversation").unwrap();
         space.lock().add_message(&user, &c, "user", "question one").unwrap();
         let db = s.state.db.lock().unwrap();
@@ -420,8 +420,8 @@ async fn the_export_is_encrypted_to_the_backup_key_streamed_and_holds_all_the_da
                 [&user],
             )
             .unwrap();
-        let auth = askbar_server::auth::ClientAuth { user_id: user.clone(), client_id: "C1".into() };
-        askbar_server::auth::new_client_pair_code(&db, &auth, "phone").unwrap().expect("a code");
+        let auth = tetera_server::auth::ClientAuth { user_id: user.clone(), client_id: "C1".into() };
+        tetera_server::auth::new_client_pair_code(&db, &auth, "phone").unwrap().expect("a code");
         space.id.clone()
     };
     let client_code_hash: String =
@@ -430,7 +430,7 @@ async fn the_export_is_encrypted_to_the_backup_key_streamed_and_holds_all_the_da
     let r = s.export().await;
     assert_eq!(r.status(), 200);
     assert_eq!(r.headers()["content-type"], "application/octet-stream");
-    assert!(r.headers()["content-disposition"].to_str().unwrap().contains("askbar-server-backup-"));
+    assert!(r.headers()["content-disposition"].to_str().unwrap().contains("tetera-server-backup-"));
     assert!(r.headers().get("content-length").is_none(), "streamed: the length is not known until it ends");
     let sealed = r.bytes().await.unwrap();
 
@@ -450,8 +450,8 @@ async fn the_export_is_encrypted_to_the_backup_key_streamed_and_holds_all_the_da
     assert!(sealed.starts_with(b"age-encryption.org/v1\n"), "an age file, so the age tool opens it");
 
     // With the key it opens to the tar of the control database and one file per space (ADR 0009 mechanism 4).
-    let tar = askbar_service::backup::decrypt(&identity, &sealed).expect("the key opens it");
-    let files = askbar_service::tar::read(&tar).expect("a tar");
+    let tar = tetera_service::backup::decrypt(&identity, &sealed).expect("the key opens it");
+    let files = tetera_service::tar::read(&tar).expect("a tar");
     let mut expected = vec!["control.db".to_string()];
     expected.extend(s.state.db.lock().unwrap().space_ids().unwrap().iter().map(|id| format!("spaces/{id}.db")));
     assert_eq!(files.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>(), expected);
@@ -479,7 +479,7 @@ async fn the_export_is_encrypted_to_the_backup_key_streamed_and_holds_all_the_da
     assert_eq!(doc["backup_public_key"], key.recipient.as_str());
     let _ = std::fs::remove_dir_all(&dir);
     // The live database is untouched by taking a backup.
-    assert_eq!(askbar_server::snapshot::current(&s.state.db.lock().unwrap()).unwrap().unwrap().pair_codes.len(), 1);
+    assert_eq!(tetera_server::snapshot::current(&s.state.db.lock().unwrap()).unwrap().unwrap().pair_codes.len(), 1);
 }
 
 #[tokio::test]
@@ -543,7 +543,7 @@ async fn a_big_space_is_streamed_without_the_response_waiting_for_the_whole_expo
     let (key, identity) = backup_key();
     s.push_with_key("http://x/v1", Some(&key.recipient)).await;
     let user: String = s.state.db.lock().unwrap().conn().query_row("SELECT id FROM users", [], |r| r.get(0)).unwrap();
-    let space = askbar_server::testing::personal_space(&s.state, &user);
+    let space = tetera_server::testing::personal_space(&s.state, &user);
     let c = space.lock().create_conversation(&user, "big").unwrap();
     let text = "a long message that repeats ".repeat(400);
     for _ in 0..300 {
@@ -557,7 +557,7 @@ async fn a_big_space_is_streamed_without_the_response_waiting_for_the_whole_expo
         sealed.extend_from_slice(&chunk);
     }
     assert!(chunks > 4, "it came in pieces, not in one: {chunks}");
-    let files = askbar_service::tar::read(&askbar_service::backup::decrypt(&identity, &sealed).unwrap()).unwrap();
+    let files = tetera_service::tar::read(&tetera_service::backup::decrypt(&identity, &sealed).unwrap()).unwrap();
     assert!(files.iter().any(|(n, d)| n.starts_with("spaces/") && d.len() > 1_000_000), "the large space is in it");
 }
 
@@ -594,22 +594,22 @@ async fn a_generation_with_the_mocks_usage_adds_to_the_overview_totals() {
     let s = start_with_state().await;
     let (user, client) = {
         let db = s.state.db.lock().unwrap();
-        askbar_server::testing::add_provider(
+        tetera_server::testing::add_provider(
             &db,
-            askbar_server::testing::provider("p1", "mock", &format!("http://127.0.0.1:{port}/v1"), "m"),
+            tetera_server::testing::provider("p1", "mock", &format!("http://127.0.0.1:{port}/v1"), "m"),
         );
         let user: String = db.conn().query_row("SELECT id FROM users", [], |r| r.get(0)).unwrap();
-        let code = askbar_server::testing::add_pair_code(&db, &user, "laptop");
-        askbar_server::auth::redeem_pair_code(&db, &code).unwrap().unwrap();
+        let code = tetera_server::testing::add_pair_code(&db, &user, "laptop");
+        tetera_server::auth::redeem_pair_code(&db, &code).unwrap().unwrap();
         let client: String = db.conn().query_row("SELECT id FROM clients", [], |r| r.get(0)).unwrap();
         (user, client)
     };
     s.rig.set_key("p1", "sk-test");
     s.rig.sync(&s.state); // the gateway gets the provider and its key
-    let sub = askbar_server::generation::submit(
+    let sub = tetera_server::generation::submit(
         &s.state,
-        askbar_server::generation::Submit {
-            space: askbar_server::testing::personal_space(&s.state, &user),
+        tetera_server::generation::Submit {
+            space: tetera_server::testing::personal_space(&s.state, &user),
             user_id: user,
             client_id: client,
             conversation_id: None,
@@ -643,7 +643,7 @@ async fn server_api_failures_are_problems_with_a_code_and_a_sentence() {
     let check = |r: reqwest::Response, status: u16, code: &'static str| async move {
         assert_eq!(r.status().as_u16(), status, "{code}");
         assert_eq!(r.headers()["content-type"], "application/problem+json", "{code}");
-        let p: askbar_proto::Problem = r.json().await.unwrap();
+        let p: tetera_proto::Problem = r.json().await.unwrap();
         assert_eq!((p.error.as_str(), p.status), (code, status));
         assert!(!p.detail.is_empty(), "{code}: a sentence for a person");
     };
@@ -681,7 +681,7 @@ async fn server_api_failures_are_problems_with_a_code_and_a_sentence() {
         .await
         .unwrap();
     assert_eq!(r.status(), 400);
-    let p: askbar_proto::Problem = r.json().await.unwrap();
+    let p: tetera_proto::Problem = r.json().await.unwrap();
     assert_eq!(p.error, "bad_request");
     assert!(p.detail.contains("at least 7"), "{}", p.detail);
     // A route that is not there, such as the old way to set a provider key (the server holds none, ADR 0054).
@@ -706,9 +706,9 @@ async fn deleting_a_user_removes_their_space_file_clients_and_row_and_leaves_eve
     std::fs::create_dir_all(&dir).unwrap();
     let hash_file = dir.join("token.sha256");
     std::fs::write(&hash_file, hex(TOKEN)).unwrap();
-    let db = askbar_server::Db::open_in_memory().unwrap();
+    let db = tetera_server::Db::open_in_memory().unwrap();
     db.seed_server().unwrap();
-    let state = AppState::new(db, askbar_server::MIN_CLIENT).with_spaces(askbar_server::Spaces::on_disk(dir.join("spaces")));
+    let state = AppState::new(db, tetera_server::MIN_CLIENT).with_spaces(tetera_server::Spaces::on_disk(dir.join("spaces")));
     std::fs::create_dir_all(dir.join("spaces")).unwrap();
     let (gone, kept, gone_token, kept_token, gone_space, kept_space) = {
         let db = state.db.lock().unwrap();
@@ -716,8 +716,8 @@ async fn deleting_a_user_removes_their_space_file_clients_and_row_and_leaves_eve
         let kept = ulid::Ulid::new().to_string();
         db.conn().execute("INSERT INTO users (id, name, created_at) VALUES (?1, 'Other', 0)", [&kept]).unwrap();
         let token = |user: &str| {
-            let code = askbar_server::testing::add_pair_code_expiring(&db, user, "laptop", 600);
-            askbar_server::auth::redeem_pair_code(&db, &code).unwrap().unwrap()
+            let code = tetera_server::testing::add_pair_code_expiring(&db, user, "laptop", 600);
+            tetera_server::auth::redeem_pair_code(&db, &code).unwrap().unwrap()
         };
         let (gone_token, kept_token) = (token(&gone), token(&kept));
         let (gone_space, kept_space) = (db.ensure_personal_space(&gone).unwrap(), db.ensure_personal_space(&kept).unwrap());
@@ -735,14 +735,14 @@ async fn deleting_a_user_removes_their_space_file_clients_and_row_and_leaves_eve
     assert!(file(&gone_space).exists() && file(&kept_space).exists());
 
     let url = format!("http://{}", serve(server_api::router(state.clone(), hash_file.clone())).await);
-    let client_url = format!("http://{}", serve(askbar_server::client_router(state.clone())).await);
+    let client_url = format!("http://{}", serve(tetera_server::client_router(state.clone())).await);
     let http = reqwest::Client::new();
     let list = |token: String, space: String| {
         let (http, client_url) = (http.clone(), client_url.clone());
         async move {
             http.get(format!("{client_url}/api/client/v1/spaces/{space}/conversations"))
                 .bearer_auth(token)
-                .header("x-askbar-client-version", askbar_server::MIN_CLIENT)
+                .header("x-tetera-client-version", tetera_server::MIN_CLIENT)
                 .send()
                 .await
                 .unwrap()

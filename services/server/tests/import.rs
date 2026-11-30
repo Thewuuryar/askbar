@@ -1,10 +1,10 @@
 //! The server's restore (ADR 0013): what an export made goes into an empty install, all or nothing, with no restart; a used install, a
 //! backup from a newer release and a backup that is not whole are each refused and change nothing.
 
-use askbar_server::{server_api, AppState, Db, Spaces};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 use std::sync::Arc;
+use tetera_server::{server_api, AppState, Db, Spaces};
 
 const TOKEN: &str = "mgt_this-is-the-raw-server-token";
 const PASS: &str = "a backup passphrase of its own";
@@ -31,7 +31,7 @@ async fn start() -> Srv {
     std::fs::write(&hash_file, hash).unwrap();
     let db = Db::open(&dir.join("control.db")).unwrap();
     db.seed_server().unwrap();
-    let state = AppState::new(db, askbar_server::MIN_CLIENT).with_spaces(Spaces::on_disk(dir.join("spaces")));
+    let state = AppState::new(db, tetera_server::MIN_CLIENT).with_spaces(Spaces::on_disk(dir.join("spaces")));
     state.spaces.open_all(&state.db.lock().unwrap()).unwrap();
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", l.local_addr().unwrap());
@@ -48,7 +48,7 @@ impl Srv {
     /// A conversation in the owner's space, so the install is used.
     fn write_history(&self, title: &str, text: &str) {
         let user = self.owner();
-        let space = askbar_server::testing::personal_space(&self.state, &user);
+        let space = tetera_server::testing::personal_space(&self.state, &user);
         let c = space.lock().create_conversation(&user, title).unwrap();
         space.lock().add_message(&user, &c, "user", text).unwrap();
     }
@@ -58,11 +58,11 @@ impl Srv {
     }
 
     /// The server's export, opened with the key: the plain tar `POST /imports` takes.
-    async fn plain_export(&self, key: &askbar_service::backup::Key) -> Vec<u8> {
-        askbar_server::testing::update_snapshot(&self.state.db.lock().unwrap(), |s| s.backup_public_key = Some(key.recipient.clone()));
+    async fn plain_export(&self, key: &tetera_service::backup::Key) -> Vec<u8> {
+        tetera_server::testing::update_snapshot(&self.state.db.lock().unwrap(), |s| s.backup_public_key = Some(key.recipient.clone()));
         let sealed = self.post("/exports", vec![]).await.bytes().await.unwrap();
-        let identity = askbar_service::backup::unlock(&key.protected, PASS).unwrap();
-        askbar_service::backup::decrypt(&identity, &sealed).unwrap()
+        let identity = tetera_service::backup::unlock(&key.protected, PASS).unwrap();
+        tetera_service::backup::decrypt(&identity, &sealed).unwrap()
     }
 
     fn leftovers(&self) -> usize {
@@ -97,7 +97,7 @@ async fn problem(r: reqwest::Response) -> (u16, String) {
 #[tokio::test]
 async fn an_export_restores_into_an_empty_server_without_a_restart() {
     let source = start().await;
-    let key = askbar_service::backup::generate_with(PASS, 10).unwrap();
+    let key = tetera_service::backup::generate_with(PASS, 10).unwrap();
     source.write_history("kept conversation", "question one");
     let owner = source.owner();
     source
@@ -118,7 +118,7 @@ async fn an_export_restores_into_an_empty_server_without_a_restart() {
     assert_eq!(target.owner(), source.owner());
     let one = |sql: &str| target.state.db.lock().unwrap().conn().query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
     assert_eq!(one("SELECT COUNT(*) FROM clients WHERE hash = 'token-hash-marker'"), 1);
-    let space = askbar_server::testing::personal_space(&target.state, &target.owner());
+    let space = tetera_server::testing::personal_space(&target.state, &target.owner());
     let titles: Vec<String> = space.lock().list_conversations().unwrap().into_iter().map(|c| c.title).collect();
     assert_eq!(titles, ["kept conversation"]);
     assert_eq!(target.space_files(), source.space_files());
@@ -131,14 +131,14 @@ async fn an_export_restores_into_an_empty_server_without_a_restart() {
 #[tokio::test]
 async fn a_used_install_refuses_before_reading_anything_and_changes_nothing() {
     let source = start().await;
-    let key = askbar_service::backup::generate_with(PASS, 10).unwrap();
+    let key = tetera_service::backup::generate_with(PASS, 10).unwrap();
     let tar = source.plain_export(&key).await;
     let target = start().await;
     target.write_history("mine", "do not lose me");
     let before = target.owner();
     assert_eq!(problem(target.post("/imports", tar.clone()).await).await, (409, "not_empty".into()));
     assert_eq!(target.owner(), before);
-    let space = askbar_server::testing::personal_space(&target.state, &before);
+    let space = tetera_server::testing::personal_space(&target.state, &before);
     assert_eq!(space.lock().list_conversations().unwrap().len(), 1);
     // A second person, or a client, makes it used as well.
     let target = start().await;
@@ -150,7 +150,7 @@ async fn a_used_install_refuses_before_reading_anything_and_changes_nothing() {
 #[tokio::test]
 async fn a_backup_from_a_newer_release_or_one_that_is_not_whole_is_refused_and_changes_nothing() {
     let source = start().await;
-    let key = askbar_service::backup::generate_with(PASS, 10).unwrap();
+    let key = tetera_service::backup::generate_with(PASS, 10).unwrap();
     let tar = source.plain_export(&key).await;
     let target = start().await;
     let (owner, files) = (target.owner(), target.space_files());
@@ -163,27 +163,27 @@ async fn a_backup_from_a_newer_release_or_one_that_is_not_whole_is_refused_and_c
         unchanged(&target);
     }
     // A control database from a newer release (a higher schema version).
-    let mut entries = askbar_service::tar::read(&tar).unwrap();
+    let mut entries = tetera_service::tar::read(&tar).unwrap();
     let scratch = target.dir.join("edit.db");
     std::fs::write(&scratch, &entries[0].1).unwrap();
     rusqlite::Connection::open(&scratch).unwrap().execute_batch("PRAGMA user_version = 999").unwrap();
     entries[0].1 = std::fs::read(&scratch).unwrap();
     let mut newer = Vec::new();
     for (n, d) in &entries {
-        askbar_service::tar::append(&mut newer, n, d, 0);
+        tetera_service::tar::append(&mut newer, n, d, 0);
     }
-    askbar_service::tar::finish(&mut newer);
+    tetera_service::tar::finish(&mut newer);
     assert_eq!(problem(target.post("/imports", newer).await).await, (409, "backup_newer_release".into()));
     unchanged(&target);
     // A file that is not ours, a missing space, and an extra one.
     let build = |f: &dyn Fn(&mut Files)| {
-        let mut e = askbar_service::tar::read(&tar).unwrap();
+        let mut e = tetera_service::tar::read(&tar).unwrap();
         f(&mut e);
         let mut t = Vec::new();
         for (n, d) in &e {
-            askbar_service::tar::append(&mut t, n, d, 0);
+            tetera_service::tar::append(&mut t, n, d, 0);
         }
-        askbar_service::tar::finish(&mut t);
+        tetera_service::tar::finish(&mut t);
         t
     };
     for (what, bad) in [

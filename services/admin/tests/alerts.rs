@@ -3,7 +3,6 @@
 //! the alerter takes it; and no topic, token or server address is returned, logged or kept in the clear.
 
 mod common;
-use askbar_admin::alerter_link::{AlerterLink, Sync};
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post, put};
@@ -12,6 +11,7 @@ use common::{serve, T};
 use reqwest::Method as M;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
+use tetera_admin::alerter_link::{AlerterLink, Sync};
 
 const TOPIC: &str = "marker-topic-8d3f";
 const TOKEN: &str = "marker-token-52ab";
@@ -240,7 +240,7 @@ async fn the_banner_says_not_set_up_then_ok_then_failing_after_half_an_hour() {
     let (t, fake, link) = rig().await;
     let alerts = |t: &T| {
         let t = t.admin.clone();
-        async move { askbar_admin::alerts::view(&t).await.banner }
+        async move { tetera_admin::alerts::view(&t).await.banner }
     };
     link.sync(&t.admin).await;
     assert_eq!(alerts(&t).await, "not_set_up", "no channel is set up");
@@ -250,7 +250,7 @@ async fn the_banner_says_not_set_up_then_ok_then_failing_after_half_an_hour() {
     link.sync(&t.admin).await;
     assert_eq!(alerts(&t).await, "ok");
     // Delivery has been failing since the last time it worked, an hour ago.
-    let now = askbar_admin::auth::now();
+    let now = tetera_admin::auth::now();
     *fake.last_ok.lock().unwrap() = Some(now - 3600);
     *fake.last_failed.lock().unwrap() = Some(now - 5);
     link.sync(&t.admin).await;
@@ -286,7 +286,7 @@ const MAIL_TO: &str = "marker-owner@marker-host.example";
 
 fn email() -> Value {
     json!({ "email": { "host": MAIL_HOST, "port": 587, "tls": "starttls", "user": MAIL_USER, "password": MAIL_PASSWORD,
-                       "from": "askbar@marker-host.example", "to": MAIL_TO } })
+                       "from": "tetera@marker-host.example", "to": MAIL_TO } })
 }
 
 #[tokio::test]
@@ -312,7 +312,7 @@ async fn email_settings_go_to_the_alerter_are_saved_encrypted_and_no_answer_retu
                 Ok((0..5).map(|i| r.get::<_, Vec<u8>>(i).unwrap()).collect())
             })
             .unwrap();
-        for (blob, plain) in row.iter().zip([MAIL_HOST, MAIL_USER, MAIL_PASSWORD, "askbar@marker-host.example", MAIL_TO]) {
+        for (blob, plain) in row.iter().zip([MAIL_HOST, MAIL_USER, MAIL_PASSWORD, "tetera@marker-host.example", MAIL_TO]) {
             assert!(!blob.windows(plain.len()).any(|w| w == plain.as_bytes()), "{plain} is in the clear");
             assert_eq!(t.admin.secrets.decrypt(blob).as_deref(), Some(plain));
         }
@@ -396,15 +396,15 @@ async fn the_alerters_card_says_when_a_newer_release_is_available_and_nothing_el
         list["services"].as_array().unwrap().iter().find(|s| s["name"] == "alerter").unwrap()["status"].as_str().unwrap().to_string()
     };
     let (_, list) = t.call(M::GET, "/api/admin/v1/services", json!(null)).await;
-    assert!(!card(&list).contains("Askbar "), "no release answer: nothing about releases: {}", card(&list));
+    assert!(!card(&list).contains("Tetera "), "no release answer: nothing about releases: {}", card(&list));
     *fake.releases.lock().unwrap() =
         Some(json!({ "current": "0.6.0", "latest": "1.2.0", "newer": true, "checked_at": 5, "failed_at": null }));
     let (_, list) = t.call(M::GET, "/api/admin/v1/services", json!(null)).await;
-    assert!(card(&list).contains("Askbar 1.2.0 is available; this install runs 0.6.0."), "{}", card(&list));
+    assert!(card(&list).contains("Tetera 1.2.0 is available; this install runs 0.6.0."), "{}", card(&list));
     *fake.releases.lock().unwrap() =
         Some(json!({ "current": "0.6.0", "latest": "0.6.0", "newer": false, "checked_at": 5, "failed_at": null }));
     let (_, list) = t.call(M::GET, "/api/admin/v1/services", json!(null)).await;
-    assert!(card(&list).contains("Askbar is up to date (0.6.0)."), "{}", card(&list));
+    assert!(card(&list).contains("Tetera is up to date (0.6.0)."), "{}", card(&list));
     *fake.releases.lock().unwrap() =
         Some(json!({ "current": "0.6.0", "latest": null, "newer": false, "checked_at": null, "failed_at": 9 }));
     let (_, list) = t.call(M::GET, "/api/admin/v1/services", json!(null)).await;

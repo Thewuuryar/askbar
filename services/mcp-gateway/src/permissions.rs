@@ -1,9 +1,9 @@
 //! Per-user tool permissions from the pushed config. Off by default (ADR 0019): a user with no entry holds nothing, and
 //! a tool in `denied` is refused even if `allowed` lists it (deny wins).
 
-use askbar_proto::mcp::{MAX_PERMISSION_USERS, MAX_PERMISSION_USER_LEN, TOOLS};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use tetera_proto::mcp::{MAX_PERMISSION_USERS, MAX_PERMISSION_USER_LEN, TOOLS};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

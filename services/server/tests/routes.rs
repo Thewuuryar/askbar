@@ -1,8 +1,8 @@
 //! The route tables the server records while it builds its routers are the routers: every entry
 //! answers (a 401 or a 400 counts, a 404 or 405 does not), and an unregistered method is a 405.
-use askbar_server::routes::{client_routes, server_routes, RouteEntry};
-use askbar_server::AppState;
 use std::collections::BTreeSet;
+use tetera_server::routes::{client_routes, server_routes, RouteEntry};
+use tetera_server::AppState;
 
 fn concrete(path: &str) -> String {
     let mut out = String::new();
@@ -29,9 +29,9 @@ async fn serve(app: axum::Router) -> String {
 }
 
 fn state() -> std::sync::Arc<AppState> {
-    let db = askbar_server::Db::open_in_memory().unwrap();
+    let db = tetera_server::Db::open_in_memory().unwrap();
     db.seed_server().unwrap();
-    AppState::new(db, askbar_server::MIN_CLIENT)
+    AppState::new(db, tetera_server::MIN_CLIENT)
 }
 
 fn assert_unique_under(table: &[RouteEntry], prefix: &str, also: &[&str]) {
@@ -70,13 +70,13 @@ fn the_tables_list_each_api_under_its_own_prefix_and_nothing_else() {
 
 #[tokio::test]
 async fn every_client_route_answers_and_a_method_that_is_not_registered_is_a_405() {
-    let url = serve(askbar_server::client_router(state())).await;
+    let url = serve(tetera_server::client_router(state())).await;
     let http = reqwest::Client::new();
     let table = client_routes();
     for r in table.iter().filter(|r| r.method != "ANY") {
         let method = reqwest::Method::from_bytes(r.method.as_bytes()).unwrap();
         let res =
-            http.request(method, format!("{url}{}", concrete(&r.path))).header("x-askbar-client-version", "0.6.0").send().await.unwrap();
+            http.request(method, format!("{url}{}", concrete(&r.path))).header("x-tetera-client-version", "0.6.0").send().await.unwrap();
         let s = res.status().as_u16();
         assert!(s != 404 && s != 405, "{} {} answered {s}", r.method, r.path);
     }
@@ -86,17 +86,17 @@ async fn every_client_route_answers_and_a_method_that_is_not_registered_is_a_405
     }
     let paths: BTreeSet<&str> = table.iter().filter(|r| r.method != "ANY").map(|r| r.path.as_str()).collect();
     for p in paths {
-        let res = http.patch(format!("{url}{}", concrete(p))).header("x-askbar-client-version", "0.6.0").send().await.unwrap();
+        let res = http.patch(format!("{url}{}", concrete(p))).header("x-tetera-client-version", "0.6.0").send().await.unwrap();
         assert!(res.status() == 405 || res.status() == 401, "PATCH {p} answered {}", res.status());
     }
 }
 
 #[tokio::test]
 async fn every_server_route_answers_behind_its_token_check() {
-    let dir = std::env::temp_dir().join(format!("askbar-routes-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tetera-routes-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("token.sha256"), "0".repeat(64)).unwrap();
-    let url = serve(askbar_server::server_api::router(state(), dir.join("token.sha256"))).await;
+    let url = serve(tetera_server::server_api::router(state(), dir.join("token.sha256"))).await;
     let http = reqwest::Client::new();
     for r in server_routes() {
         let method = reqwest::Method::from_bytes(r.method.as_bytes()).unwrap();

@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use std::sync::Arc;
 
 /// In the error when the server's certificate is not the pinned one; `is_pin_mismatch` looks for it.
-const MISMATCH: &str = "askbar: the server's certificate is not the one this app was paired with";
+const MISMATCH: &str = "tetera: the server's certificate is not the one this app was paired with";
 
 /// An HTTP client builder that trusts only the certificate with this SHA-256 when `pin` is set, and
 /// the usual public roots when it is not.
@@ -99,7 +99,7 @@ pub mod tests {
     /// A one-route HTTPS server with its own certificate: answers every request with 200. Returns its
     /// address and the certificate's SHA-256.
     pub async fn self_signed_server() -> (String, String) {
-        let made = rcgen::generate_simple_self_signed(vec!["askbar.internal".to_string()]).unwrap();
+        let made = rcgen::generate_simple_self_signed(vec!["tetera.internal".to_string()]).unwrap();
         let fp = sha256_hex(made.cert.der());
         let key = PrivateKeyDer::Pkcs8(made.signing_key.serialize_der().into());
         let config = rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))

@@ -10,7 +10,7 @@
 #     statement: in a package the image does not run; the base image's fix is waiting for Debian's next point release
 #     expired_at: 2026-12-31
 vulnerabilities:
-  # The `cpa` image is CLIProxyAPI's own (eceasy/cli-proxy-api, pinned by digest in the Dockerfile) with our supervisor added: Askbar can
+  # The `cpa` image is CLIProxyAPI's own (eceasy/cli-proxy-api, pinned by digest in the Dockerfile) with our supervisor added: Tetera can
   # change neither its Debian packages nor its Go binary, only move the pin when upstream releases a fix (Renovate proposes it).
   # Each is a month's ignore, to look again when the date comes.
   - id: CVE-2026-109518

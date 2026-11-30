@@ -7,7 +7,7 @@
 #   scripts/smoke.sh --url https://...    test a running stack instead
 #
 # With --url the script does not own the stack, so it cannot create a pair code
-# or a provider: pass --pairing "askbar-pair:..." (from the admin page) or it
+# or a provider: pass --pairing "tetera-pair:..." (from the admin page) or it
 # asks for one. The stack must already have a provider.
 #
 # Needs bash, curl and python3. Exits 1 if any step FAILs.
@@ -16,7 +16,7 @@ set -u
 cd "$(dirname "$0")/.."
 
 URL=""
-PAIRING="${ASKBAR_SMOKE_PAIRING:-}"
+PAIRING="${TETERA_SMOKE_PAIRING:-}"
 CLIENT_VERSION="0.6.0"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -61,24 +61,24 @@ wait_for_url() { # url seconds
 LOCAL=0
 if [ -z "$URL" ]; then
   LOCAL=1
-  BIN="${ASKBAR_SERVER_BIN:-target/debug/askbar-server}"
-  if [ ! -x "$BIN" ]; then cargo build -q -p askbar-server || { fail "build the server"; exit 1; }; fi
-  ABIN="${ASKBAR_ADMIN_BIN:-target/debug/askbar-admin}"
-  if [ ! -x "$ABIN" ]; then cargo build -q -p askbar-admin || { fail "build the admin"; exit 1; }; fi
-  BBIN="${ASKBAR_BOOTSTRAP_BIN:-target/debug/askbar-bootstrap}"
-  if [ ! -x "$BBIN" ]; then cargo build -q -p askbar-bootstrap || { fail "build bootstrap"; exit 1; }; fi
-  AUBIN="${ASKBAR_AUDITOR_BIN:-target/debug/askbar-auditor}"
-  if [ ! -x "$AUBIN" ]; then cargo build -q -p askbar-auditor || { fail "build the auditor"; exit 1; }; fi
-  GBIN="${ASKBAR_GATEWAY_BIN:-target/debug/askbar-model-gateway}"
-  if [ ! -x "$GBIN" ]; then cargo build -q -p askbar-model-gateway || { fail "build the gateway"; exit 1; }; fi
-  ALBIN="${ASKBAR_ALERTER_BIN:-target/debug/askbar-alerter}"
-  if [ ! -x "$ALBIN" ]; then cargo build -q -p askbar-alerter || { fail "build the alerter"; exit 1; }; fi
-  EBIN="${ASKBAR_EGRESS_PROXY_BIN:-target/debug/askbar-egress-proxy}"
-  if [ ! -x "$EBIN" ]; then cargo build -q -p askbar-egress-proxy || { fail "build the egress proxy"; exit 1; }; fi
-  MBIN="${ASKBAR_MCP_GATEWAY_BIN:-target/debug/askbar-mcp-gateway}"
-  if [ ! -x "$MBIN" ]; then cargo build -q -p askbar-mcp-gateway || { fail "build the MCP gateway's front"; exit 1; }; fi
-  SBIN="${ASKBAR_SIGN_APPROVAL_BIN:-target/debug/examples/sign_approval}"
-  if [ ! -x "$SBIN" ]; then cargo build -q -p askbar-service --features approval --example sign_approval || { fail "build the approval signer"; exit 1; }; fi
+  BIN="${TETERA_SERVER_BIN:-target/debug/tetera-server}"
+  if [ ! -x "$BIN" ]; then cargo build -q -p tetera-server || { fail "build the server"; exit 1; }; fi
+  ABIN="${TETERA_ADMIN_BIN:-target/debug/tetera-admin}"
+  if [ ! -x "$ABIN" ]; then cargo build -q -p tetera-admin || { fail "build the admin"; exit 1; }; fi
+  BBIN="${TETERA_BOOTSTRAP_BIN:-target/debug/tetera-bootstrap}"
+  if [ ! -x "$BBIN" ]; then cargo build -q -p tetera-bootstrap || { fail "build bootstrap"; exit 1; }; fi
+  AUBIN="${TETERA_AUDITOR_BIN:-target/debug/tetera-auditor}"
+  if [ ! -x "$AUBIN" ]; then cargo build -q -p tetera-auditor || { fail "build the auditor"; exit 1; }; fi
+  GBIN="${TETERA_GATEWAY_BIN:-target/debug/tetera-model-gateway}"
+  if [ ! -x "$GBIN" ]; then cargo build -q -p tetera-model-gateway || { fail "build the gateway"; exit 1; }; fi
+  ALBIN="${TETERA_ALERTER_BIN:-target/debug/tetera-alerter}"
+  if [ ! -x "$ALBIN" ]; then cargo build -q -p tetera-alerter || { fail "build the alerter"; exit 1; }; fi
+  EBIN="${TETERA_EGRESS_PROXY_BIN:-target/debug/tetera-egress-proxy}"
+  if [ ! -x "$EBIN" ]; then cargo build -q -p tetera-egress-proxy || { fail "build the egress proxy"; exit 1; }; fi
+  MBIN="${TETERA_MCP_GATEWAY_BIN:-target/debug/tetera-mcp-gateway}"
+  if [ ! -x "$MBIN" ]; then cargo build -q -p tetera-mcp-gateway || { fail "build the MCP gateway's front"; exit 1; }; fi
+  SBIN="${TETERA_SIGN_APPROVAL_BIN:-target/debug/examples/sign_approval}"
+  if [ ! -x "$SBIN" ]; then cargo build -q -p tetera-service --features approval --example sign_approval || { fail "build the approval signer"; exit 1; }; fi
   MCP_SERVER_PORT=$(free_port); MCP_ADMIN_PORT=$(free_port); SEARX_PORT=$(free_port)
   API_PORT=$(free_port); SERVER_API_PORT=$(free_port); MOCK_PORT=$(free_port)
   AUDIT_PORT=$(free_port); GW_SERVER_PORT=$(free_port); GW_ADMIN_PORT=$(free_port)
@@ -88,40 +88,40 @@ if [ -z "$URL" ]; then
   SOCK="$WORK/admin-run/admin.sock"
   mkdir -p "$WORK/data" "$WORK/admin-run" "$WORK/audit" "$WORK/alerter-data"
   # The tokens come from bootstrap, as in the stack (ADR 0049); here its volumes are plain directories.
-  ASKBAR_BOOTSTRAP_ROOT="$WORK/credentials" "$BBIN" >/dev/null || { fail "bootstrap makes the tokens"; exit 1; }
+  TETERA_BOOTSTRAP_ROOT="$WORK/credentials" "$BBIN" >/dev/null || { fail "bootstrap makes the tokens"; exit 1; }
   python3 -u tests/e2e/mock_llm.py "$MOCK_PORT" >/dev/null 2>&1 & PIDS+=($!)
   # The auditor and the gateway (ADR 0051, ADR 0054): every reply is recorded before a provider is called.
-  ASKBAR_AUDIT_API_ADDR="127.0.0.1:$AUDIT_PORT" ASKBAR_AUDIT_DIR="$WORK/audit" ASKBAR_AUDITOR_TOKEN_DIR="$WORK/credentials/auditor-token" \
+  TETERA_AUDIT_API_ADDR="127.0.0.1:$AUDIT_PORT" TETERA_AUDIT_DIR="$WORK/audit" TETERA_AUDITOR_TOKEN_DIR="$WORK/credentials/auditor-token" \
     "$AUBIN" >"$WORK/auditor.log" 2>&1 & PIDS+=($!)
-  ASKBAR_GATEWAY_SERVER_ADDR="127.0.0.1:$GW_SERVER_PORT" ASKBAR_GATEWAY_ADMIN_ADDR="127.0.0.1:$GW_ADMIN_PORT" \
-    ASKBAR_GATEWAY_TOKEN_DIR="$WORK/credentials/model-gateway-token" ASKBAR_AUDIT_API_URL="http://127.0.0.1:$AUDIT_PORT" \
+  TETERA_GATEWAY_SERVER_ADDR="127.0.0.1:$GW_SERVER_PORT" TETERA_GATEWAY_ADMIN_ADDR="127.0.0.1:$GW_ADMIN_PORT" \
+    TETERA_GATEWAY_TOKEN_DIR="$WORK/credentials/model-gateway-token" TETERA_AUDIT_API_URL="http://127.0.0.1:$AUDIT_PORT" \
     "$GBIN" >"$WORK/gateway.log" 2>&1 & PIDS+=($!)
   # The alerter (ADR 0055) and a stand-in ntfy server it delivers to. The admin gives it its settings once they are entered.
   python3 -u tests/e2e/ntfy_sink.py "$NTFY_PORT" >/dev/null 2>&1 & PIDS+=($!)
   # No release check: smoke makes no request to the internet.
-  ASKBAR_ALERTER_RELEASES_URL=off ASKBAR_ALERTER_AUDITOR_ADDR="127.0.0.1:$AL_AUDITOR_PORT" ASKBAR_ALERTER_ADMIN_ADDR="127.0.0.1:$AL_ADMIN_PORT" \
-    ASKBAR_ALERTER_TOKEN_DIR="$WORK/credentials/alerter-token" ASKBAR_ALERTER_DATA_DIR="$WORK/alerter-data" ASKBAR_AUDIT_API_URL="http://127.0.0.1:$AUDIT_PORT" \
+  TETERA_ALERTER_RELEASES_URL=off TETERA_ALERTER_AUDITOR_ADDR="127.0.0.1:$AL_AUDITOR_PORT" TETERA_ALERTER_ADMIN_ADDR="127.0.0.1:$AL_ADMIN_PORT" \
+    TETERA_ALERTER_TOKEN_DIR="$WORK/credentials/alerter-token" TETERA_ALERTER_DATA_DIR="$WORK/alerter-data" TETERA_AUDIT_API_URL="http://127.0.0.1:$AUDIT_PORT" \
     "$ALBIN" >"$WORK/alerter.log" 2>&1 & PIDS+=($!)
   # The egress proxy (ADR 0056): it denies everything until the admin pushes the allowlists.
-  ASKBAR_EGRESS_PROXY_TOKEN_DIR="$WORK/credentials/egress-proxy-token" ASKBAR_EGRESS_PROXY_ADMIN_ADDR="127.0.0.1:$EG_ADMIN_PORT" \
-    ASKBAR_EGRESS_PROXY_SOURCES="model-gateway=127.0.0.1:$EG_GW_PORT,cpa=127.0.0.1:$EG_CPA_PORT,alerter=127.0.0.1:$EG_AL_PORT" \
-    ASKBAR_EGRESS_PROXY_RELAYS="" "$EBIN" >"$WORK/egress-proxy.log" 2>&1 & PIDS+=($!)
+  TETERA_EGRESS_PROXY_TOKEN_DIR="$WORK/credentials/egress-proxy-token" TETERA_EGRESS_PROXY_ADMIN_ADDR="127.0.0.1:$EG_ADMIN_PORT" \
+    TETERA_EGRESS_PROXY_SOURCES="model-gateway=127.0.0.1:$EG_GW_PORT,cpa=127.0.0.1:$EG_CPA_PORT,alerter=127.0.0.1:$EG_AL_PORT" \
+    TETERA_EGRESS_PROXY_RELAYS="" "$EBIN" >"$WORK/egress-proxy.log" 2>&1 & PIDS+=($!)
   # The MCP gateway's front (ADR 0057): it refuses every call until the admin pushes its config. `search` goes to a stand-in searxng.
   python3 -u tests/e2e/searxng_mock.py "$SEARX_PORT" >/dev/null 2>&1 & PIDS+=($!)
-  ASKBAR_SEARXNG_ADDR="127.0.0.1:$SEARX_PORT" ASKBAR_MCP_GATEWAY_SERVER_ADDR="127.0.0.1:$MCP_SERVER_PORT" ASKBAR_MCP_GATEWAY_ADMIN_ADDR="127.0.0.1:$MCP_ADMIN_PORT" \
-    ASKBAR_MCP_GATEWAY_TOKEN_DIR="$WORK/credentials/mcp-gateway-token" ASKBAR_AUDIT_API_URL="http://127.0.0.1:$AUDIT_PORT" \
+  TETERA_SEARXNG_ADDR="127.0.0.1:$SEARX_PORT" TETERA_MCP_GATEWAY_SERVER_ADDR="127.0.0.1:$MCP_SERVER_PORT" TETERA_MCP_GATEWAY_ADMIN_ADDR="127.0.0.1:$MCP_ADMIN_PORT" \
+    TETERA_MCP_GATEWAY_TOKEN_DIR="$WORK/credentials/mcp-gateway-token" TETERA_AUDIT_API_URL="http://127.0.0.1:$AUDIT_PORT" \
     "$MBIN" >"$WORK/mcp-gateway.log" 2>&1 & PIDS+=($!)
   # The admin service: its own database and secrets, a unix socket and no TCP port.
-  ASKBAR_ADMIN_SOCKET="$SOCK" ASKBAR_ADMIN_DATA_DIR="$WORK/admin-data" ASKBAR_ADMIN_SECRETS_DIR="$WORK/admin-secrets" \
-    ASKBAR_ADMIN_TOKEN_DIR="$WORK/credentials/admin-token" ASKBAR_SERVER_API_URL="http://127.0.0.1:$SERVER_API_PORT" ASKBAR_PUBLIC_URL="$URL" \
-    ASKBAR_GATEWAY_URL="http://127.0.0.1:$GW_ADMIN_PORT" ASKBAR_ALERTER_URL="http://127.0.0.1:$AL_ADMIN_PORT" ASKBAR_EGRESS_PROXY_URL="http://127.0.0.1:$EG_ADMIN_PORT" ASKBAR_MCP_GATEWAY_URL="http://127.0.0.1:$MCP_ADMIN_PORT" ASKBAR_AUDIT_API_URL="http://127.0.0.1:$AUDIT_PORT" "$ABIN" >"$WORK/admin.log" 2>&1 & PIDS+=($!)
+  TETERA_ADMIN_SOCKET="$SOCK" TETERA_ADMIN_DATA_DIR="$WORK/admin-data" TETERA_ADMIN_SECRETS_DIR="$WORK/admin-secrets" \
+    TETERA_ADMIN_TOKEN_DIR="$WORK/credentials/admin-token" TETERA_SERVER_API_URL="http://127.0.0.1:$SERVER_API_PORT" TETERA_PUBLIC_URL="$URL" \
+    TETERA_GATEWAY_URL="http://127.0.0.1:$GW_ADMIN_PORT" TETERA_ALERTER_URL="http://127.0.0.1:$AL_ADMIN_PORT" TETERA_EGRESS_PROXY_URL="http://127.0.0.1:$EG_ADMIN_PORT" TETERA_MCP_GATEWAY_URL="http://127.0.0.1:$MCP_ADMIN_PORT" TETERA_AUDIT_API_URL="http://127.0.0.1:$AUDIT_PORT" "$ABIN" >"$WORK/admin.log" 2>&1 & PIDS+=($!)
   for _ in $(seq 100); do [ -S "$SOCK" ] && break; sleep 0.1; done
   # The server: the API, and a server listener that only the admin's token opens.
-  ASKBAR_CLIENT_API_ADDR="127.0.0.1:$API_PORT" \
-    ASKBAR_SERVER_API_ADDR="127.0.0.1:$SERVER_API_PORT" ASKBAR_SERVER_TOKEN_HASH_FILE="$WORK/credentials/server-token/accept/admin-server.sha256" \
-    ASKBAR_DATA_DIR="$WORK/data" ASKBAR_SERVER_TOKEN_DIR="$WORK/credentials/server-token" \
-    ASKBAR_GATEWAY_URL="http://127.0.0.1:$GW_SERVER_PORT" ASKBAR_AUDIT_API_URL="http://127.0.0.1:$AUDIT_PORT" \
-    ASKBAR_MCP_GATEWAY_URL="http://127.0.0.1:$MCP_SERVER_PORT" ASKBAR_PUBLIC_URL="$URL" "$BIN" >"$WORK/server.log" 2>&1 & PIDS+=($!)
+  TETERA_CLIENT_API_ADDR="127.0.0.1:$API_PORT" \
+    TETERA_SERVER_API_ADDR="127.0.0.1:$SERVER_API_PORT" TETERA_SERVER_TOKEN_HASH_FILE="$WORK/credentials/server-token/accept/admin-server.sha256" \
+    TETERA_DATA_DIR="$WORK/data" TETERA_SERVER_TOKEN_DIR="$WORK/credentials/server-token" \
+    TETERA_GATEWAY_URL="http://127.0.0.1:$GW_SERVER_PORT" TETERA_AUDIT_API_URL="http://127.0.0.1:$AUDIT_PORT" \
+    TETERA_MCP_GATEWAY_URL="http://127.0.0.1:$MCP_SERVER_PORT" TETERA_PUBLIC_URL="$URL" "$BIN" >"$WORK/server.log" 2>&1 & PIDS+=($!)
 fi
 URL="${URL%/}"
 
@@ -138,7 +138,7 @@ if [ $LOCAL = 1 ]; then
   # localhost, not a made-up host name: curl keeps the admin's `__Secure-` cookie (Secure) only from a
   # secure origin, and it counts http://localhost as one, as browsers do.
   admin() { # method path [json]
-    curl -fsS --unix-socket "$SOCK" -X "$1" -H 'x-askbar-admin: 1' -H 'content-type: application/json' -b "$WORK/jar" -c "$WORK/jar" \
+    curl -fsS --unix-socket "$SOCK" -X "$1" -H 'x-tetera-admin: 1' -H 'content-type: application/json' -b "$WORK/jar" -c "$WORK/jar" \
       ${3:+-d "$3"} "http://localhost$2"
   }
   # First run (ADR 0007): sign in with the published login, change it, then everything else opens.
@@ -185,30 +185,30 @@ TOKEN=""
 if [ -n "$PAIRING" ]; then
   CODE=$(py 'import base64,json,sys
 s=sys.argv[1]
-assert s.startswith("askbar-pair:")
-b=s[len("askbar-pair:"):]
+assert s.startswith("tetera-pair:")
+b=s[len("tetera-pair:"):]
 d=json.loads(base64.urlsafe_b64decode(b+"="*(-len(b)%4)))
 print(d["code"])' "$PAIRING" 2>/dev/null)
-  if [ -n "$CODE" ] && curl -fsS -X POST -H "x-askbar-client-version: $CLIENT_VERSION" -H 'content-type: application/json' \
+  if [ -n "$CODE" ] && curl -fsS -X POST -H "x-tetera-client-version: $CLIENT_VERSION" -H 'content-type: application/json' \
       -d "{\"code\":\"$CODE\"}" "$URL/api/client/v1/pairings" >"$WORK/token.json" 2>/dev/null; then
     TOKEN=$(json "$WORK/token.json" 'd["token"]')
   fi
 fi
 if [ -n "$TOKEN" ]; then pass "pair a test client"; else fail "pair a test client"; fi
-api() { curl -sS -H "authorization: Bearer $TOKEN" -H "x-askbar-client-version: $CLIENT_VERSION" "$@"; }
+api() { curl -sS -H "authorization: Bearer $TOKEN" -H "x-tetera-client-version: $CLIENT_VERSION" "$@"; }
 
 if [ -n "$TOKEN" ]; then
   # 5. The token works; an unrelated one does not.
   [ "$(api -o /dev/null -w '%{http_code}' "$URL/api/client/v1/me")" = "204" ] && pass "the client token is accepted" || fail "the client token is accepted"
-  [ "$(curl -sS -o /dev/null -w '%{http_code}' -H 'authorization: Bearer nope' -H "x-askbar-client-version: $CLIENT_VERSION" "$URL/api/client/v1/me")" = "401" ] \
+  [ "$(curl -sS -o /dev/null -w '%{http_code}' -H 'authorization: Bearer nope' -H "x-tetera-client-version: $CLIENT_VERSION" "$URL/api/client/v1/me")" = "401" ] \
     && pass "a wrong token is refused" || fail "a wrong token is refused"
 
   # 5b. Pair another app of the same user from this one (ADR 0008): its own code, used once.
   if api -X POST -H 'content-type: application/json' -d '{"name":"smoke second app"}' "$URL/api/client/v1/me/pairing-keys" >"$WORK/key2.json" 2>/dev/null \
      && CODE2=$(json "$WORK/key2.json" 'd["code"]') && [ -n "$CODE2" ] \
-     && curl -fsS -X POST -H "x-askbar-client-version: $CLIENT_VERSION" -H 'content-type: application/json' -d "{\"code\":\"$CODE2\"}" "$URL/api/client/v1/pairings" >"$WORK/token2.json" 2>/dev/null \
+     && curl -fsS -X POST -H "x-tetera-client-version: $CLIENT_VERSION" -H 'content-type: application/json' -d "{\"code\":\"$CODE2\"}" "$URL/api/client/v1/pairings" >"$WORK/token2.json" 2>/dev/null \
      && TOKEN2=$(json "$WORK/token2.json" 'd["token"]') \
-     && [ "$(curl -sS -o /dev/null -w '%{http_code}' -H "authorization: Bearer $TOKEN2" -H "x-askbar-client-version: $CLIENT_VERSION" "$URL/api/client/v1/me")" = "204" ]; then
+     && [ "$(curl -sS -o /dev/null -w '%{http_code}' -H "authorization: Bearer $TOKEN2" -H "x-tetera-client-version: $CLIENT_VERSION" "$URL/api/client/v1/me")" = "204" ]; then
     pass "a paired app pairs another app of its user"
   else
     fail "a paired app pairs another app of its user"
@@ -238,7 +238,7 @@ if [ -n "$TOKEN" ]; then
     fail "a model nobody approved is refused (model_not_approved)" "$(cat "$WORK/unapproved.code" 2>/dev/null) $(head -c 200 "$WORK/unapproved.json" 2>/dev/null)"
   fi
   if [ $LOCAL = 1 ]; then
-    if [ -f "$WORK/data/control.db" ] && [ -f "$WORK/data/spaces/$SPACE.db" ] && [ ! -e "$WORK/data/askbar.db" ]; then
+    if [ -f "$WORK/data/control.db" ] && [ -f "$WORK/data/spaces/$SPACE.db" ] && [ ! -e "$WORK/data/tetera.db" ]; then
       pass "the server keeps control.db and one file per space"
     else
       fail "the server keeps control.db and one file per space" "$(ls -R "$WORK/data" 2>/dev/null | tr '\n' ' ')"
@@ -264,7 +264,7 @@ print("ok" if ok else "bad", conv, len(text))' "$WORK/chat.sse" 2>/dev/null)
   if [ "$CHAT_OK" = "ok" ]; then pass "chat streams meta, deltas and done ($CHAT_LEN characters)"; else fail "chat streams meta, deltas and done"; fi
 
   # 7b. Three replies at once (plan step 7.2): they all finish, and the time to the first text is printed. A measurement here, with the
-  # mock model's own time in it; the gate, which subtracts it, is `cargo test -p askbar-server --test load`.
+  # mock model's own time in it; the gate, which subtracts it, is `cargo test -p tetera-server --test load`.
   if LOADOUT=$(python3 -I tests/e2e/load_scenario.py "$URL" --token "$TOKEN" --rounds 4 2>&1); then
     pass "three replies at once all finish: $LOADOUT"
   else
@@ -305,7 +305,7 @@ fi
 # 10b. The shapes the APIs promise: the old prefix says "update", a refusal is a problem, and (local) an admin API key works.
 OLD=$(curl -sS -o "$WORK/old.json" -w '%{http_code}' "$URL/api/v1/health" 2>/dev/null || true)
 if [ "$OLD" = "426" ] && [ "$(json "$WORK/old.json" "d['error']")" = "client_too_old" ]; then pass "the old /api/v1 prefix answers 426 client_too_old"; else fail "the old /api/v1 prefix answers 426" "got $OLD"; fi
-NOPE=$(curl -sS -o "$WORK/nope.json" -w '%{http_code}' -H "x-askbar-client-version: $CLIENT_VERSION" "$URL/api/server/v1/health" 2>/dev/null || true)
+NOPE=$(curl -sS -o "$WORK/nope.json" -w '%{http_code}' -H "x-tetera-client-version: $CLIENT_VERSION" "$URL/api/server/v1/health" 2>/dev/null || true)
 if [ "$NOPE" = "404" ] && [ "$(json "$WORK/nope.json" "d['error']")" = "not_found" ]; then pass "the server API is not served on the client listener (404 problem)"; else fail "the server API is not served on the client listener" "got $NOPE"; fi
 if [ $LOCAL = 1 ]; then
   if admin POST /api/admin/v1/keys '{"name":"smoke test"}' >"$WORK/key.json" 2>/dev/null; then
@@ -329,7 +329,7 @@ if [ $LOCAL = 1 ]; then
     fail "a test alert reports that it was delivered" "$(cat "$WORK/alerts-test.json" 2>/dev/null)"
   fi
   curl -fsS "http://127.0.0.1:$NTFY_PORT/_seen" >"$WORK/ntfy-seen.json" 2>/dev/null || echo '[]' >"$WORK/ntfy-seen.json"
-  if [ "$(json "$WORK/ntfy-seen.json" "d[0]['title'] == 'Askbar test alert' and d[0]['authorization'] == 'Bearer smoke-token-77' and d[0]['path'] == '/smoke-topic-77'")" = "True" ]; then
+  if [ "$(json "$WORK/ntfy-seen.json" "d[0]['title'] == 'Tetera test alert' and d[0]['authorization'] == 'Bearer smoke-token-77' and d[0]['path'] == '/smoke-topic-77'")" = "True" ]; then
     pass "the stand-in ntfy server received the test alert, on the topic, with the token"
   else
     fail "the stand-in ntfy server received the test alert" "$(cat "$WORK/ntfy-seen.json")"
@@ -372,7 +372,7 @@ if [ $LOCAL = 1 ] && [ -n "${TOKEN:-}" ]; then
   MCP_TOK=$(cat "$WORK/credentials/server-token/call/server-mcp-gateway.token" 2>/dev/null)
   qs_tools() { curl -fsS -H "Authorization: Bearer $MCP_TOK" "http://127.0.0.1:$MCP_SERVER_PORT/api/mcp-gateway/v1/tools?user=$1" 2>/dev/null; }
   qs_chat() { # token text out: a chat with web_search on, as a client sends it
-    curl -sS -N --max-time 60 -X POST -H "authorization: Bearer $1" -H "x-askbar-client-version: $CLIENT_VERSION" -H 'content-type: application/json' \
+    curl -sS -N --max-time 60 -X POST -H "authorization: Bearer $1" -H "x-tetera-client-version: $CLIENT_VERSION" -H 'content-type: application/json' \
       -d "{\"model\":\"$MODEL\",\"text\":\"$2\",\"web_search\":true}" "$SP/chat" >"$3" 2>/dev/null
   }
   qs_trace() { curl -fsS -H "Authorization: Bearer $(cat "$WORK/credentials/admin-token/call/admin-auditor-read.token")" "http://127.0.0.1:$AUDIT_PORT/api/audit/v1/traces/$1" 2>/dev/null; }
@@ -414,10 +414,10 @@ print("ok" if ok else "bad", meta["conversation_id"], meta["generation_id"])' "$
   if admin POST /api/admin/v1/users '{"name":"smoke no-search user"}' >"$WORK/user2.json" \
      && admin POST "/api/admin/v1/users/$(json "$WORK/user2.json" 'd["id"]')/pairing-keys" '{"name":"smoke no-search client"}' >"$WORK/pair2.json"; then
     CODE3=$(py 'import base64,json,sys
-b=sys.argv[1][len("askbar-pair:"):]
+b=sys.argv[1][len("tetera-pair:"):]
 print(json.loads(base64.urlsafe_b64decode(b+"="*(-len(b)%4)))["code"])' "$(json "$WORK/pair2.json" 'd["pairing"]')")
-    TOKEN3=$(curl -fsS -X POST -H "x-askbar-client-version: $CLIENT_VERSION" -H 'content-type: application/json' -d "{\"code\":\"$CODE3\"}" "$URL/api/client/v1/pairings" | py 'import json,sys; print(json.load(sys.stdin)["token"])')
-    curl -fsS -H "authorization: Bearer $TOKEN3" -H "x-askbar-client-version: $CLIENT_VERSION" "$URL/api/client/v1/spaces" >"$WORK/spaces3.json"
+    TOKEN3=$(curl -fsS -X POST -H "x-tetera-client-version: $CLIENT_VERSION" -H 'content-type: application/json' -d "{\"code\":\"$CODE3\"}" "$URL/api/client/v1/pairings" | py 'import json,sys; print(json.load(sys.stdin)["token"])')
+    curl -fsS -H "authorization: Bearer $TOKEN3" -H "x-tetera-client-version: $CLIENT_VERSION" "$URL/api/client/v1/spaces" >"$WORK/spaces3.json"
     SP3="$URL/api/client/v1/spaces/$(json "$WORK/spaces3.json" 'next(s["id"] for s in d if s["kind"]=="personal")')"
     SP_SAVE="$SP"; SP="$SP3"
     qs_chat "$TOKEN3" "smoke w55 no permission question" "$WORK/qs2.sse"
@@ -446,7 +446,7 @@ fi
 # Here: the split, query and search stages, the failed fetches, the plain note, the audit spans, the cap, research off, no permission.
 if [ $LOCAL = 1 ] && [ -n "${MCP_TOK:-}" ]; then
   rs_chat() { # token text out: a chat with research on, as a client sends it
-    curl -sS -N --max-time 90 -X POST -H "authorization: Bearer $1" -H "x-askbar-client-version: $CLIENT_VERSION" -H 'content-type: application/json' \
+    curl -sS -N --max-time 90 -X POST -H "authorization: Bearer $1" -H "x-tetera-client-version: $CLIENT_VERSION" -H 'content-type: application/json' \
       -d "{\"model\":\"$MODEL\",\"text\":\"$2\",\"research\":true}" "$SP/chat" >"$3" 2>/dev/null
   }
   rs_read() { # sse file: "stages|event names|generation id|text" of the reply (the text last: it may hold a |)

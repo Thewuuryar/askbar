@@ -2,8 +2,8 @@
 //! of what the model echoed. The marker text lives in memory for one attempt; it is never logged, recorded or put in an
 //! error. The span carries only `planted`, `outcome` and `instruction_version`. The reply filter in `pii` strips the echo.
 
-use askbar_proto::gateway::{normalize, ChatMessage};
 use crypto_box::aead::{rand_core::RngCore, OsRng};
+use tetera_proto::gateway::{normalize, ChatMessage};
 
 /// Bump when `INSTRUCTION` changes in a way that could change how often models obey it.
 pub const INSTRUCTION_VERSION: u32 = 1;
@@ -18,7 +18,7 @@ pub struct Canary {
 
 /// Whether a request of `estimated_in` tokens is near enough to the limit (and a limit is set) to plant a canary.
 pub fn due(enabled: bool, estimated_in: u64, context_tokens: Option<u32>) -> bool {
-    enabled && context_tokens.is_some_and(|c| estimated_in * 100 >= u64::from(askbar_proto::CANARY_TRIGGER_PCT) * u64::from(c))
+    enabled && context_tokens.is_some_and(|c| estimated_in * 100 >= u64::from(tetera_proto::CANARY_TRIGGER_PCT) * u64::from(c))
 }
 
 /// The request with marker A in the system message and marker B at the start of the oldest message, after redaction so

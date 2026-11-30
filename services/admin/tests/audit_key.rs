@@ -10,18 +10,18 @@ use serde_json::json;
 
 /// The keypair for `passphrase` and `salt`: (secret, public).
 fn derive_keypair(passphrase: &str, salt: &[u8; 16]) -> ([u8; 32], [u8; 32]) {
-    let kp = askbar_admin::audit_key::derive(passphrase, salt, askbar_admin::audit_key::KdfParams::CURRENT).unwrap();
+    let kp = tetera_admin::audit_key::derive(passphrase, salt, tetera_admin::audit_key::KdfParams::CURRENT).unwrap();
     (kp.secret.to_bytes(), kp.public_bytes())
 }
 
 /// What the server does with content: seal it to a public key.
 fn server_seal(public_key: &[u8; 32], plaintext: &[u8]) -> Vec<u8> {
-    askbar_server::seal::seal(public_key, plaintext).unwrap().bytes
+    tetera_server::seal::seal(public_key, plaintext).unwrap().bytes
 }
 
 /// What the admin does to read it: open a sealed box with the secret key.
 fn admin_open(secret_key: &[u8; 32], sealed: &[u8]) -> Option<Vec<u8>> {
-    askbar_admin::audit_key::open_sealed(&crypto_box::SecretKey::from(*secret_key), sealed)
+    tetera_admin::audit_key::open_sealed(&crypto_box::SecretKey::from(*secret_key), sealed)
 }
 
 #[test]
@@ -74,9 +74,9 @@ async fn the_audit_key_setup_checks_the_passphrase_makes_one_key_and_refuses_a_s
     // What was kept is public: the key id matches the stored public key, and nothing holds the passphrase.
     let row = t.admin.db.lock().await.active_audit_key().unwrap().unwrap();
     assert_eq!(row.key_id, key_id);
-    assert_eq!(askbar_admin::audit_key::key_id(&row.public_key), key_id);
-    assert_eq!(row.argon_params, askbar_admin::audit_key::KdfParams::CURRENT.to_text());
-    let again = askbar_admin::audit_key::derive(good, &row.salt, askbar_admin::audit_key::KdfParams::CURRENT).unwrap();
+    assert_eq!(tetera_admin::audit_key::key_id(&row.public_key), key_id);
+    assert_eq!(row.argon_params, tetera_admin::audit_key::KdfParams::CURRENT.to_text());
+    let again = tetera_admin::audit_key::derive(good, &row.salt, tetera_admin::audit_key::KdfParams::CURRENT).unwrap();
     assert_eq!(again.public_bytes(), row.public_key, "the passphrase and the salt give back the same public key");
     let dump: Vec<u8> = {
         let db = t.admin.db.lock().await;
@@ -86,7 +86,7 @@ async fn the_audit_key_setup_checks_the_passphrase_makes_one_key_and_refuses_a_s
     assert!(!String::from_utf8_lossy(&dump).contains(good));
 
     // The public half reached the server in the snapshot; nothing else of the key did.
-    let pushed = askbar_server::snapshot::current(&t.server.db.lock().unwrap())
+    let pushed = tetera_server::snapshot::current(&t.server.db.lock().unwrap())
         .unwrap()
         .unwrap()
         .audit_public_key
@@ -104,7 +104,7 @@ async fn the_audit_key_setup_checks_the_passphrase_makes_one_key_and_refuses_a_s
     let r = t
         .http
         .put(format!("{}/api/admin/v1/setup/audit-key", t.adm))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .json(&json!({ "passphrase": good, "confirm": good }))
         .send()
         .await
@@ -119,17 +119,17 @@ const PASS: &str = "a passphrase long enough to use";
 /// A trace on the server with a sealed reply, after the admin made its key from `PASS`.
 /// Returns the span id that holds the payload and the text sealed into it.
 async fn server_with_sealed_reply(t: &T) -> (String, String) {
-    use askbar_server::audit::Kind;
+    use tetera_server::audit::Kind;
     let (st, _) = t.call(M::PUT, "/api/admin/v1/setup/audit-key", json!({ "passphrase": PASS, "confirm": PASS })).await;
     assert_eq!(st, 200);
     // The server seals with the public key the admin pushed in the snapshot.
-    let key = askbar_server::snapshot::current(&t.server.db.lock().unwrap()).unwrap().unwrap().audit_public_key.unwrap();
-    let public = askbar_server::snapshot::parse_hex(&key.public_key).unwrap();
+    let key = tetera_server::snapshot::current(&t.server.db.lock().unwrap()).unwrap().unwrap().audit_public_key.unwrap();
+    let public = tetera_server::snapshot::parse_hex(&key.public_key).unwrap();
     let text = "The reply the server sealed and cannot read.";
     // A turn span, as the gateway opens it (the server may open gates only), with the reply sealed on it.
     let span = t
         .rig
-        .seed("trace-1", Kind::Turn, "chat", Some(("reply", askbar_server::seal::seal(&public, text.as_bytes()).unwrap())), true)
+        .seed("trace-1", Kind::Turn, "chat", Some(("reply", tetera_server::seal::seal(&public, text.as_bytes()).unwrap())), true)
         .await;
     (span, text.to_string())
 }
@@ -202,7 +202,7 @@ async fn a_wrong_passphrase_is_403_is_recorded_and_opens_nothing() {
     let r = t
         .http
         .post(format!("{}/api/admin/v1/audit/session", t.adm))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .header("cookie", &t.cookie)
         .json(&json!({ "passphrase": wrong }))
         .send()
@@ -234,7 +234,7 @@ async fn five_wrong_passphrases_lock_unsealing_out_even_for_the_right_one_and_un
     let r = t
         .http
         .post(format!("{}/api/admin/v1/session", t.adm))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .json(&json!({ "password": common::PW }))
         .send()
         .await
@@ -250,7 +250,7 @@ async fn five_wrong_passphrases_lock_unsealing_out_even_for_the_right_one_and_un
 
 #[tokio::test]
 async fn a_span_with_nothing_sealed_opens_to_an_empty_list_without_an_access_record() {
-    use askbar_server::audit::Kind;
+    use tetera_server::audit::Kind;
     let t = common::start(true).await;
     server_with_sealed_reply(&t).await;
     unseal(&t, PASS).await;
@@ -262,7 +262,7 @@ async fn a_span_with_nothing_sealed_opens_to_an_empty_list_without_an_access_rec
 
 #[tokio::test]
 async fn rotation_adds_a_key_retires_the_old_one_and_each_passphrase_opens_what_its_own_key_sealed() {
-    use askbar_server::audit::Kind;
+    use tetera_server::audit::Kind;
     let t = common::start(true).await;
     let (old_span, old_text) = server_with_sealed_reply(&t).await;
     let old_key = t.admin.db.lock().await.active_audit_key().unwrap().unwrap();
@@ -292,15 +292,15 @@ async fn rotation_adds_a_key_retires_the_old_one_and_each_passphrase_opens_what_
     assert!(db.audit_key(&old_key.key_id).unwrap().unwrap().retired_at.is_some());
     drop(db);
     // The server was pushed the new public key; it seals with that from now on.
-    let pushed = askbar_server::snapshot::current(&t.server.db.lock().unwrap()).unwrap().unwrap().audit_public_key.unwrap();
+    let pushed = tetera_server::snapshot::current(&t.server.db.lock().unwrap()).unwrap().unwrap().audit_public_key.unwrap();
     assert_eq!(pushed.key_id, new_id);
 
     // New content is sealed with the new key. Old content stays sealed with the old one.
-    let public = askbar_server::snapshot::parse_hex(&pushed.public_key).unwrap();
+    let public = tetera_server::snapshot::parse_hex(&pushed.public_key).unwrap();
     let new_text = "A reply sealed after the rotation.";
     let new_span = t
         .rig
-        .seed("trace-9", Kind::Turn, "chat", Some(("reply", askbar_server::seal::seal(&public, new_text.as_bytes()).unwrap())), false)
+        .seed("trace-9", Kind::Turn, "chat", Some(("reply", tetera_server::seal::seal(&public, new_text.as_bytes()).unwrap())), false)
         .await;
 
     // The new passphrase opens a session that holds the new key only: the old content names the key it needs.
@@ -422,7 +422,7 @@ async fn the_settings_show_the_active_key_id_and_keep_the_retention_between_7_an
     let (_, s) = t.call(M::GET, "/api/admin/v1/settings", json!({})).await;
     assert_eq!(s["audit_key_id"], active.as_str());
 
-    let disp = serde_json::to_value(askbar_proto::DisplaySettings::default()).unwrap();
+    let disp = serde_json::to_value(tetera_proto::DisplaySettings::default()).unwrap();
     let save = |days: serde_json::Value| json!({ "system_prompt": "x", "display": disp, "audit_retention_days": days });
     for (days, status) in [(7, 204), (90, 204), (3650, 204), (6, 400), (0, 400), (3651, 400)] {
         assert_eq!(t.call(M::PUT, "/api/admin/v1/settings", save(json!(days))).await.0, status, "{days}");
@@ -432,7 +432,7 @@ async fn the_settings_show_the_active_key_id_and_keep_the_retention_between_7_an
     let (_, s) = t.call(M::GET, "/api/admin/v1/settings", json!({})).await;
     assert_eq!(s["audit_retention_days"], 3650, "refused values changed nothing; the last accepted one stands");
     assert_eq!(
-        askbar_server::snapshot::current(&t.server.db.lock().unwrap()).unwrap().unwrap().audit_retention_days,
+        tetera_server::snapshot::current(&t.server.db.lock().unwrap()).unwrap().unwrap().audit_retention_days,
         3650,
         "and the server has it"
     );

@@ -3,7 +3,6 @@
 //! first); and no key is returned, logged or kept in the clear.
 
 mod common;
-use askbar_admin::gateway_link::{build_config, version_of, GatewayLink, Sync};
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, put};
@@ -12,6 +11,7 @@ use common::{serve, T};
 use reqwest::Method as M;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
+use tetera_admin::gateway_link::{build_config, version_of, GatewayLink, Sync};
 
 const KEY: &str = "sk-marker-key-in-the-admin";
 const PASS: &str = "a long enough passphrase for tests";
@@ -304,13 +304,13 @@ async fn the_context_canary_switch_is_on_by_default_pushed_on_change_and_audited
     assert_eq!(read().await, json!(true), "on by default");
     assert!(matches!(link.sync(&t.admin).await, Sync::Pushed(_)));
     assert_eq!(pushed().await, json!(true));
-    let body = json!({ "system_prompt": "p", "display": askbar_proto::DisplaySettings::default(), "canary_enabled": false });
+    let body = json!({ "system_prompt": "p", "display": tetera_proto::DisplaySettings::default(), "canary_enabled": false });
     assert_eq!(t.call(M::PUT, "/api/admin/v1/settings", body).await.0, 204);
     assert_eq!(read().await, json!(false));
     assert!(matches!(link.sync(&t.admin).await, Sync::Pushed(_)));
     assert_eq!(pushed().await, json!(false));
     // A save that leaves it out keeps it.
-    let keep = json!({ "system_prompt": "p2", "display": askbar_proto::DisplaySettings::default() });
+    let keep = json!({ "system_prompt": "p2", "display": tetera_proto::DisplaySettings::default() });
     assert_eq!(t.call(M::PUT, "/api/admin/v1/settings", keep).await.0, 204);
     assert_eq!(read().await, json!(false));
     let rows = t.rig.rows("SELECT detail_json FROM admin_actions WHERE category = 'settings' AND outcome = 'done'");

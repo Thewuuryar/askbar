@@ -1,10 +1,10 @@
 //! The supervisor against a stand-in child: a shell loop that logs each start and each SIGTERM.
 
-use askbar_cpa_supervisor::{run, Settings};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tetera_cpa_supervisor::{run, Settings};
 
 struct T {
     dir: PathBuf,
@@ -26,12 +26,12 @@ impl Drop for T {
 
 /// `script` gets `$LOG`. Timings are short so the tests run in seconds.
 fn start(script: &str, grace: Duration) -> T {
-    let dir = std::env::temp_dir().join(format!("askbar-sup-{}-{}", std::process::id(), Instant::now().elapsed().as_nanos() ^ rand_u64()));
+    let dir = std::env::temp_dir().join(format!("tetera-sup-{}-{}", std::process::id(), Instant::now().elapsed().as_nanos() ^ rand_u64()));
     std::fs::create_dir_all(&dir).unwrap();
     let log = dir.join("log");
     std::fs::write(dir.join("config.yaml"), "port: 1\n").unwrap();
     let mut s = Settings::for_dir(dir.to_str().unwrap(), vec!["sh".into(), "-c".into(), script.replace("$LOG", log.to_str().unwrap())]);
-    s.transfer = askbar_cpa_supervisor::transfer::Paths::for_dirs(&dir, &dir.join("auth"));
+    s.transfer = tetera_cpa_supervisor::transfer::Paths::for_dirs(&dir, &dir.join("auth"));
     s.poll = Duration::from_millis(50);
     s.min_gap = Duration::from_millis(400);
     s.grace = grace;
@@ -147,7 +147,7 @@ fn wait_done(t: &T, path: &std::path::Path, id: &str) -> serde_json::Value {
 
 #[test]
 fn an_export_is_the_auth_files_encrypted_to_the_key_and_the_child_is_not_restarted() {
-    use askbar_service::{backup, tar};
+    use tetera_service::{backup, tar};
     let t = start(LOOP, Duration::from_secs(2));
     t.wait_for("the first start", |t| t.starts() == 1);
     let p = &t.settings.transfer;
@@ -198,8 +198,8 @@ fn an_import_unpacks_the_files_restarts_the_child_and_removes_the_archive() {
     std::fs::create_dir_all(&p.auth).unwrap();
     std::fs::write(p.auth.join("old.json"), "old").unwrap();
     let mut archive = Vec::new();
-    askbar_service::tar::append(&mut archive, "claude-a.json", br#"{"token":"first"}"#, 0);
-    askbar_service::tar::finish(&mut archive);
+    tetera_service::tar::append(&mut archive, "claude-a.json", br#"{"token":"first"}"#, 0);
+    tetera_service::tar::finish(&mut archive);
     std::fs::write(&p.import_file, &archive).unwrap();
     std::fs::write(&p.import_request, r#"{"id":"i1"}"#).unwrap();
     assert_eq!(wait_done(&t, &p.import_done, "i1")["ok"], true);
@@ -217,8 +217,8 @@ fn a_bad_import_changes_nothing_and_says_so() {
     std::fs::create_dir_all(&p.auth).unwrap();
     std::fs::write(p.auth.join("keep.json"), "keep").unwrap();
     let mut archive = Vec::new();
-    askbar_service::tar::append(&mut archive, "sub/x.json", b"{}", 0); // a directory part: not an auth file
-    askbar_service::tar::finish(&mut archive);
+    tetera_service::tar::append(&mut archive, "sub/x.json", b"{}", 0); // a directory part: not an auth file
+    tetera_service::tar::finish(&mut archive);
     std::fs::write(&p.import_file, &archive).unwrap();
     std::fs::write(&p.import_request, r#"{"id":"i2"}"#).unwrap();
     assert_eq!(wait_done(&t, &p.import_done, "i2")["ok"], false);

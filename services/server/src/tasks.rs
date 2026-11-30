@@ -108,7 +108,7 @@ mod tests {
 
     #[test]
     fn a_running_task_reads_interrupted_after_a_restart() {
-        let dir = std::env::temp_dir().join(format!("askbar-tasks-{}", new_id()));
+        let dir = std::env::temp_dir().join(format!("tetera-tasks-{}", new_id()));
         let path = dir.join("s.db");
         let (t, s);
         {

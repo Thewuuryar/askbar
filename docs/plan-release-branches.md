@@ -52,7 +52,7 @@ Only the latest minor version gets fixes. When 1.1.0 ships, 1.0.x is no longer p
 2. **No database migration in a patch.** A 1.0.x migration would take the same number as a 1.1 one, and migrations are only ever appended. Solve the problem without one, or it is not a patch.
 3. **The API stays additive** (an existing rule), so 1.1 on `main` does not break a 1.0 client.
 4. **Versions.** `release/1.0` carries 1.0.x: a `chore: version 1.0.N` commit before each tag. `main` becomes 1.1.0 in the pull request that cuts the first 1.1 rc.
-5. **Keep the stacks apart.** Run the rc on the staging stack ([the guide](guide.md#staging-a-release): port 8443, `./data-staging`, project `askbar-staging`). Run 1.1 development from a `main` checkout with its own `DATA_DIR` and `-p` project name. Never point a `main` build at the rc's data.
+5. **Keep the stacks apart.** Run the rc on the staging stack ([the guide](guide.md#staging-a-release): port 8443, `./data-staging`, project `tetera-staging`). Run 1.1 development from a `main` checkout with its own `DATA_DIR` and `-p` project name. Never point a `main` build at the rc's data.
 6. **Notes and changelog come first.** A release tag needs `docs/releases/<tag>.md` and `docs/releases/changelog/CHANGELOG-<tag>.md`, or the release job fails. Write them in a pull request into the branch the tag is on, then copy them to `main`.
 
 Work on both lines at once. Pausing features until 1.0.x is finished is worth it only if the 1.0 bug list is long.
@@ -103,8 +103,8 @@ Before relying on the setup for `v1.0.0`, run it once with a harmless fix. The o
 Starting point: `v1.0.0` is released from `release/1.0`. `main` is on its way to 1.1. Two things are in flight: bug #130 ("the backup page shows the wrong date", a patch) and feature #131 ("export a conversation", for 1.1). Optionally keep one checkout for each line:
 
 ```bash
-git clone <repo> askbar && cd askbar          # main: the 1.1 line
-git worktree add ../askbar-1.0 release/1.0     # a second folder on release/1.0
+git clone <repo> tetera && cd tetera          # main: the 1.1 line
+git worktree add ../tetera-1.0 release/1.0     # a second folder on release/1.0
 ```
 
 ### A. The patch, released as 1.0.1
@@ -118,7 +118,7 @@ git worktree add ../askbar-1.0 release/1.0     # a second folder on release/1.0
    ```
 2. **Backport.** Copy the squashed commit's SHA from `main`'s history.
    ```bash
-   cd ../askbar-1.0
+   cd ../tetera-1.0
    git fetch origin
    git switch -c fix/backup-date-1.0 origin/release/1.0
    git cherry-pick -x <sha>                     # resolve a conflict if there is one, then git cherry-pick --continue

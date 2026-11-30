@@ -2,23 +2,23 @@
 //! address and its own router. The client API and this one share no routes.
 //!
 //! Every request carries `Authorization: Bearer <token>`, checked per link by
-//! `askbar_service::links`: the server never holds the token, only its SHA-256, which the
+//! `tetera_service::links`: the server never holds the token, only its SHA-256, which the
 //! admin service writes to a file the server mounts read-only. The file is read on every
 //! request, so a replaced hash takes effect at once, and if it is missing or unreadable every
 //! request is refused (fail closed).
 
 use crate::error::{ApiError, ApiJson};
 use crate::AppState;
-use askbar_proto::problem::ErrorCode;
-use askbar_proto::Snapshot;
 use axum::{extract::State, http::StatusCode, middleware, response::Response, Json, Router};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
+use tetera_proto::problem::ErrorCode;
+use tetera_proto::Snapshot;
 
 /// Where the SHA-256 (hex) of the admin's token is: the one `bootstrap` made for the `admin-server` link.
 pub fn token_hash_path() -> PathBuf {
-    std::env::var("ASKBAR_SERVER_TOKEN_HASH_FILE")
+    std::env::var("TETERA_SERVER_TOKEN_HASH_FILE")
         .ok()
         .filter(|p| !p.trim().is_empty())
         .map(PathBuf::from)
@@ -41,7 +41,7 @@ pub fn check_token_hash_file(path: &std::path::Path) -> Result<(), String> {
     Err(format!("{} is missing: bootstrap makes it. Run `docker compose up -d`, which runs bootstrap first", path.display()))
 }
 
-/// The server listener's address from `ASKBAR_SERVER_API_ADDR`: `host:port` or `ip:port`. A host
+/// The server listener's address from `TETERA_SERVER_API_ADDR`: `host:port` or `ip:port`. A host
 /// name is resolved once, at start-up, and must give exactly one address. In Compose it is an
 /// alias that exists only on the `server-api` network, so it resolves to the server's own address
 /// there and the listener is on that network alone, with no address written down. Never a
@@ -54,7 +54,7 @@ pub fn parse_addr(raw: &str) -> Result<SocketAddr, String> {
         Err(_) => raw
             .to_socket_addrs()
             .map_err(|e| {
-                format!("ASKBAR_SERVER_API_ADDR is not an address this server can resolve: {raw} ({e}; example: server-api-host:8082)")
+                format!("TETERA_SERVER_API_ADDR is not an address this server can resolve: {raw} ({e}; example: server-api-host:8082)")
             })?
             .collect(),
     };
@@ -70,9 +70,9 @@ pub fn one_addr(raw: &str, mut addrs: Vec<SocketAddr>) -> Result<SocketAddr, Str
     addrs.dedup();
     match addrs.as_slice() {
         [addr] => Ok(*addr),
-        [] => Err(format!("ASKBAR_SERVER_API_ADDR resolved to no address: {raw}")),
+        [] => Err(format!("TETERA_SERVER_API_ADDR resolved to no address: {raw}")),
         many => Err(format!(
-            "ASKBAR_SERVER_API_ADDR must resolve to one address, but {raw} gives {}: the server API must listen on one network",
+            "TETERA_SERVER_API_ADDR must resolve to one address, but {raw} gives {}: the server API must listen on one network",
             many.iter().map(|a| a.ip().to_string()).collect::<Vec<_>>().join(", ")
         )),
     }
@@ -82,7 +82,7 @@ pub fn one_addr(raw: &str, mut addrs: Vec<SocketAddr>) -> Result<SocketAddr, Str
 pub fn check_not_wildcard(addr: &SocketAddr) -> Result<(), String> {
     if addr.ip().is_unspecified() {
         return Err(format!(
-            "ASKBAR_SERVER_API_ADDR must be one specific address, not {}: the server API must not listen on every network",
+            "TETERA_SERVER_API_ADDR must be one specific address, not {}: the server API must not listen on every network",
             addr.ip()
         ));
     }
@@ -92,8 +92,8 @@ pub fn check_not_wildcard(addr: &SocketAddr) -> Result<(), String> {
 /// The links that may call the server API (ADR 0004): today only the admin, on every route of
 /// this listener (a path that is no route is then a 404). Each later caller gets its own link and
 /// only its own routes here.
-pub fn links(hash_file: PathBuf) -> askbar_service::links::Links {
-    use askbar_service::links::{Allow, Link, Links};
+pub fn links(hash_file: PathBuf) -> tetera_service::links::Links {
+    use tetera_service::links::{Allow, Link, Links};
     Links::new(vec![Link { caller: "admin", hash_file, allow: vec![Allow::any("/**")] }]).named("server")
 }
 
@@ -220,13 +220,13 @@ async fn status(State(state): State<Arc<AppState>>) -> Result<Json<serde_json::V
         let db = state.db.lock().unwrap_or_else(|e| e.into_inner());
         crate::snapshot::current(&db).map_err(|_| ApiError::code(ErrorCode::Internal))?.map(|s| s.version)
     };
-    Ok(Json(askbar_service::status::body(version, &state.boot_id)))
+    Ok(Json(tetera_service::status::body(version, &state.boot_id)))
 }
 
 /// `POST /restart` (ADR 0005): answer, save running replies, exit; Docker starts the server again.
 async fn restart(State(state): State<Arc<AppState>>) -> Result<(StatusCode, Json<serde_json::Value>), ApiError> {
     let r = state.restarter.get().cloned().ok_or_else(|| ApiError::new(ErrorCode::Internal, "Restart is not set up in this process."))?;
-    askbar_service::restart::handler(State(r)).await
+    tetera_service::restart::handler(State(r)).await
 }
 
 /// The database as a download, with provider keys, the Cloudflare token, the admin password
@@ -243,13 +243,13 @@ async fn import(State(state): State<Arc<AppState>>, body: axum::body::Body) -> R
 /// All of the server API's routes, with the list of what was registered (see `routes`).
 pub fn routes() -> crate::routes::Routes {
     use crate::routes::Routes;
-    // Every route is under `/api/server/v1` (askbar_proto::paths::SERVER_V1).
-    let v1 = |rest: &str| askbar_proto::paths::join(askbar_proto::paths::SERVER_V1, rest);
+    // Every route is under `/api/server/v1` (tetera_proto::paths::SERVER_V1).
+    let v1 = |rest: &str| tetera_proto::paths::join(tetera_proto::paths::SERVER_V1, rest);
     Routes::new()
-        .get(&v1(askbar_service::routes::HEALTH), || async { StatusCode::OK })
-        .get(&v1(askbar_service::routes::STATUS), status)
-        .put(&v1(askbar_service::routes::CONFIG), put_snapshot)
-        .post(&v1(askbar_service::routes::RESTART), restart)
+        .get(&v1(tetera_service::routes::HEALTH), || async { StatusCode::OK })
+        .get(&v1(tetera_service::routes::STATUS), status)
+        .put(&v1(tetera_service::routes::CONFIG), put_snapshot)
+        .post(&v1(tetera_service::routes::RESTART), restart)
         .get(&v1("/providers/health"), providers_health)
         .get(&v1("/users"), list_users)
         .delete(&v1("/users/{id}"), delete_user)
@@ -266,6 +266,6 @@ pub fn router(state: Arc<AppState>, hash_file: PathBuf) -> Router {
     router
         .fallback(crate::error::not_found)
         .method_not_allowed_fallback(crate::error::method_not_allowed)
-        .layer(middleware::from_fn_with_state(links(hash_file), askbar_service::links::require))
+        .layer(middleware::from_fn_with_state(links(hash_file), tetera_service::links::require))
         .with_state(state)
 }

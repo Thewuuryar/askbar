@@ -47,7 +47,7 @@ Docs only. Ends with G1.
   Do: new order; the design's V2 sentence; replace the diagram with the design's.
   Accept: mermaid parses (docs check).
 - [ ] **P0.17** no commit: update the claude.ai project doc `architecture-goals-and-features.md` · owner · after G1
-  Do: the orchestrator has no access to the claude.ai project; the owner asks a claude.ai chat in the "Askbar AI" project to apply the design's four bullets (Clients, Server, Admin, Later), then ticks this box.
+  Do: the orchestrator has no access to the claude.ai project; the owner asks a claude.ai chat in the "Tetera AI" project to apply the design's four bullets (Clients, Server, Admin, Later), then ticks this box.
   Accept: only after the ADR is accepted.
 
 Phase end: open the PR, mark every decision amendment for approval, stop at G1.

@@ -1,4 +1,4 @@
-//! Askbar server: the client API and, on its own listener, the server API the admin service uses.
+//! Tetera server: the client API and, on its own listener, the server API the admin service uses.
 
 pub mod audit;
 pub mod auth;
@@ -10,7 +10,7 @@ pub mod error;
 pub mod gateway;
 pub mod generation;
 pub mod import;
-pub use askbar_service::ids;
+pub use tetera_service::ids;
 pub mod llm;
 pub mod quick_search;
 mod research;
@@ -24,8 +24,6 @@ pub mod tasks;
 #[doc(hidden)]
 pub mod testing;
 
-use askbar_proto::problem::ErrorCode;
-use askbar_proto::{Health, PairRequest, PairResponse};
 use axum::{
     extract::{Request, State},
     http::StatusCode,
@@ -38,6 +36,8 @@ pub use db::{make_title, Db, DbError};
 use error::{ApiError, ApiJson};
 pub use space::{ConversationSummary, Generation, ReplyBy, SearchHit, Space, SpaceStore, Spaces, StoredMessage};
 use std::sync::{Arc, Mutex};
+use tetera_proto::problem::ErrorCode;
+use tetera_proto::{Health, PairRequest, PairResponse};
 
 pub const API_VERSION: u32 = 1;
 pub const MIN_CLIENT: &str = "0.6.0";
@@ -62,9 +62,9 @@ pub struct AppState {
     generation_timeout_override: Mutex<Option<std::time::Duration>>,
     /// New on every start of the process, so the admin can tell a restart from a long silence
     /// (`GET /api/server/v1/status`, ADR 0028).
-    pub boot_id: askbar_service::status::BootId,
+    pub boot_id: tetera_service::status::BootId,
     /// What `POST /api/server/v1/restart` does; set once by `main` (tests set their own or none).
-    pub restarter: std::sync::OnceLock<askbar_service::restart::Restarter>,
+    pub restarter: std::sync::OnceLock<tetera_service::restart::Restarter>,
 }
 
 impl AppState {
@@ -78,7 +78,7 @@ impl AppState {
             gateway: None,
             mcp: None,
             generation_timeout_override: Mutex::new(None),
-            boot_id: askbar_service::status::BootId::new(),
+            boot_id: tetera_service::status::BootId::new(),
             restarter: Default::default(),
         })
     }
@@ -128,8 +128,8 @@ impl AppState {
 /// All of the client API's routes, with the list of what was registered (see `routes`).
 pub fn client_routes(state: &Arc<AppState>) -> routes::Routes {
     use routes::Routes;
-    // Every route is under `/api/client/v1` (askbar_proto::paths::CLIENT_V1).
-    let v1 = |rest: &str| askbar_proto::paths::join(askbar_proto::paths::CLIENT_V1, rest);
+    // Every route is under `/api/client/v1` (tetera_proto::paths::CLIENT_V1).
+    let v1 = |rest: &str| tetera_proto::paths::join(tetera_proto::paths::CLIENT_V1, rest);
     let token = || middleware::from_fn_with_state(state.clone(), auth::require_client_token);
     let version = || middleware::from_fn_with_state(state.clone(), require_client_version);
     // Everything that needs a client token.
@@ -162,13 +162,13 @@ pub fn client_routes(state: &Arc<AppState>) -> routes::Routes {
     let gated = Routes::new()
         .post(&v1("/pairings"), pair)
         .merge(protected)
-        .guarded(|r| r.route_layer(middleware::from_fn_with_state(gate, askbar_service::configured::require)))
+        .guarded(|r| r.route_layer(middleware::from_fn_with_state(gate, tetera_service::configured::require)))
         .guarded(|r| r.route_layer(version()));
     Routes::new()
         .get(&v1("/health"), health)
         // The first generation of the API lived at /api/v1. It serves nothing now; every request there, of any
         // method and with or without a token, is told to update the app.
-        .any(&askbar_proto::paths::join(askbar_proto::paths::TOMBSTONE_V1, "/{*rest}"), update_the_app)
+        .any(&tetera_proto::paths::join(tetera_proto::paths::TOMBSTONE_V1, "/{*rest}"), update_the_app)
         .merge(gated)
 }
 
@@ -185,9 +185,9 @@ pub fn client_router(state: Arc<AppState>) -> Router {
 /// Open once a configuration has been stored: it is kept in `control.db`, so a restart stays
 /// configured, and only a server that has never been sent one (a fresh volume) is closed. Health
 /// and the old prefix are outside the gated routes, so no path needs to be left open here.
-fn configured_gate(state: &Arc<AppState>) -> askbar_service::configured::Gate {
+fn configured_gate(state: &Arc<AppState>) -> tetera_service::configured::Gate {
     let s = state.clone();
-    askbar_service::configured::Gate::new(move || snapshot::exists(&s.db.lock().unwrap_or_else(|e| e.into_inner())), |_| false)
+    tetera_service::configured::Gate::new(move || snapshot::exists(&s.db.lock().unwrap_or_else(|e| e.into_inner())), |_| false)
 }
 
 /// Every client API answer is JSON or the documented event stream; no browser may guess it is HTML
@@ -207,11 +207,11 @@ async fn update_the_app(State(state): State<Arc<AppState>>) -> ApiError {
 async fn require_client_version(State(state): State<Arc<AppState>>, req: Request, next: Next) -> Result<Response, ApiError> {
     let sent = req
         .headers()
-        .get(askbar_proto::CLIENT_VERSION_HEADER)
+        .get(tetera_proto::CLIENT_VERSION_HEADER)
         .and_then(|v| v.to_str().ok())
-        .and_then(askbar_proto::parse_version)
+        .and_then(tetera_proto::parse_version)
         .ok_or_else(|| ApiError::code(ErrorCode::ClientVersionMissing))?;
-    match askbar_proto::parse_version(&state.min_client) {
+    match tetera_proto::parse_version(&state.min_client) {
         Some(min) if sent < min => Err(ApiError::code(ErrorCode::ClientTooOld).with("min_client", state.min_client.clone())),
         _ => Ok(next.run(req).await),
     }

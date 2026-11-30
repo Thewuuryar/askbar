@@ -1,15 +1,15 @@
 # Security
 
-How Askbar v1 limits what a compromise can reach. The risks it defends and the ones it accepts are in the [risk register](docs/adr/0016-risk-register.md).
+How Tetera v1 limits what a compromise can reach. The risks it defends and the ones it accepts are in the [risk register](docs/adr/0016-risk-register.md).
 
 ## What each part can read
 
 | Part | Can read | Cannot read |
 | --- | --- | --- |
-| **Server** (`askbar-server`) | conversations in every space file, the control database, its own link tokens | stored provider keys, the admin's data, the audit passphrase or private key, audit records |
+| **Server** (`tetera-server`) | conversations in every space file, the control database, its own link tokens | stored provider keys, the admin's data, the audit passphrase or private key, audit records |
 | **`model-gateway`** | provider keys (in memory), budgets, the prompts and replies it passes through | space files, the admin's data, the audit passphrase or private key |
-| **Admin** (`askbar-admin`) | its own data, including provider keys, the Cloudflare token and the password hash; audit metadata | space files, other services' volumes, backup contents; sealed audit content without the passphrase |
-| **Auditor** (`askbar-auditor`) | audit metadata, sealed content as ciphertext, the hash chain | sealed content, the audit passphrase or private key |
+| **Admin** (`tetera-admin`) | its own data, including provider keys, the Cloudflare token and the password hash; audit metadata | space files, other services' volumes, backup contents; sealed audit content without the passphrase |
+| **Auditor** (`tetera-auditor`) | audit metadata, sealed content as ciphertext, the hash chain | sealed content, the audit passphrase or private key |
 | **Caddy** | TLS certificates, and the Cloudflare token file (only with the DNS challenge) | everything else |
 | **`cpa`** | its config and account logins | everything else |
 | **`alerter`** | alert events and its delivery settings | conversations, sealed content |
@@ -35,7 +35,7 @@ Backups contain secrets, encrypted with age. Each service encrypts its own expor
 
 ## Who is responsible
 
-Askbar has no support or uptime guarantee. The maintainer is responsible for what each release contains. Each deployer is responsible for their host, Docker, patches, alerts, recovery, and any consent, notice or legal duties, which differ for minors, employees and other countries.
+Tetera has no support or uptime guarantee. The maintainer is responsible for what each release contains. Each deployer is responsible for their host, Docker, patches, alerts, recovery, and any consent, notice or legal duties, which differ for minors, employees and other countries.
 
 ## Reporting a problem
 
@@ -60,6 +60,6 @@ It does **not** prove that the images are free of vulnerable dependencies, that 
 
 ### The Docker socket
 
-No Askbar service has the Docker socket, which is root on the host. The admin requests restarts through each service's own endpoint (a live reload for Caddy), and Docker's restart policy starts the service again. The auditor is restarted from the host ([ADR 0005](docs/adr/0005-no-controller-and-self-restart.md)). A compromised admin can restart services, but cannot use Docker to mount other volumes or run new containers.
+No Tetera service has the Docker socket, which is root on the host. The admin requests restarts through each service's own endpoint (a live reload for Caddy), and Docker's restart policy starts the service again. The auditor is restarted from the host ([ADR 0005](docs/adr/0005-no-controller-and-self-restart.md)). A compromised admin can restart services, but cannot use Docker to mount other volumes or run new containers.
 
-An update tool such as Dockhand usually mounts the socket. It is your own tool, outside the Askbar stack, so you accept that risk and should consider a socket proxy.
+An update tool such as Dockhand usually mounts the socket. It is your own tool, outside the Tetera stack, so you accept that risk and should consider a socket proxy.

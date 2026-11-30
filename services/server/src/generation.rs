@@ -10,8 +10,6 @@ use crate::llm::{ChatMessage, Usage};
 use crate::space::{NewGeneration, Space, SpaceStore};
 use crate::store;
 use crate::AppState;
-use askbar_proto::gateway::{ChatEvent as GatewayEvent, ChatMessage as GatewayMessage, ChatRequest as GatewayRequest, FailureClass};
-use askbar_proto::ChatEvent;
 use axum::{
     extract::{Path, Query, State},
     http::StatusCode,
@@ -24,6 +22,8 @@ use std::collections::HashMap;
 use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tetera_proto::gateway::{ChatEvent as GatewayEvent, ChatMessage as GatewayMessage, ChatRequest as GatewayRequest, FailureClass};
+use tetera_proto::ChatEvent;
 use tokio::sync::Notify;
 
 /// What a subscriber sees. `seq` counts deltas from 1, and is what SSE `id:` carries.
@@ -38,7 +38,7 @@ pub enum GenEvent {
     /// Quick search (plan W5): the queries and sources, once, before the first delta. Not counted in `seq`.
     Search {
         queries: Vec<String>,
-        sources: Vec<askbar_proto::SearchSource>,
+        sources: Vec<tetera_proto::SearchSource>,
     },
     /// Where a research report is: `stage`, and how many researchers are done of the total. Before any delta; not counted in `seq`.
     Progress {
@@ -69,7 +69,7 @@ struct Inner {
     deltas: Vec<String>,
     /// The provider announced before the first delta (one at most: there is no fallback): id, name, model.
     providers: Vec<(String, String, String)>,
-    search: Option<(Vec<String>, Vec<askbar_proto::SearchSource>)>,
+    search: Option<(Vec<String>, Vec<tetera_proto::SearchSource>)>,
     /// A research report's stages, in order (a handful at most).
     progress: Vec<(&'static str, Option<u32>, Option<u32>)>,
     terminal: Option<Terminal>,
@@ -130,7 +130,7 @@ impl Live {
     }
 
     /// Announces the queries and sources of a quick search, once, before the first delta.
-    fn set_search(&self, queries: Vec<String>, sources: Vec<askbar_proto::SearchSource>) {
+    fn set_search(&self, queries: Vec<String>, sources: Vec<tetera_proto::SearchSource>) {
         {
             let mut g = self.lock();
             if g.terminal.is_some() || !g.deltas.is_empty() || g.search.is_some() {
@@ -387,12 +387,12 @@ pub enum SubmitError {
     Internal,
 }
 
-pub use askbar_proto::problem::AUDIT_BACKLOG_RETRY_SECS;
+pub use tetera_proto::problem::AUDIT_BACKLOG_RETRY_SECS;
 
 impl From<SubmitError> for crate::error::ApiError {
     fn from(e: SubmitError) -> crate::error::ApiError {
         use crate::error::ApiError;
-        use askbar_proto::problem::ErrorCode as C;
+        use tetera_proto::problem::ErrorCode as C;
         match e {
             SubmitError::NotFound => ApiError::new(C::NotFound, "That conversation or provider was not found."),
             SubmitError::ModelNotApproved => ApiError::new(C::ModelNotApproved, MODEL_NOT_APPROVED),
@@ -520,7 +520,7 @@ struct Finisher {
     client_id: Option<String>,
     provider_id: String,
     /// What the reply is for; its tokens are recorded under it.
-    role: Option<askbar_proto::gateway::Role>,
+    role: Option<tetera_proto::gateway::Role>,
     /// The provider and model serving the reply, once an attempt starts; the reply is labelled with them.
     by: Option<crate::ReplyBy>,
     conversation_id: String,
@@ -670,7 +670,7 @@ pub(crate) fn record_usage(
     client_id: Option<&str>,
     provider_id: &str,
     space_id: &str,
-    role: Option<askbar_proto::gateway::Role>,
+    role: Option<tetera_proto::gateway::Role>,
     u: Usage,
 ) {
     let db = state.db.lock().unwrap_or_else(|e| e.into_inner());
@@ -701,7 +701,7 @@ fn timeout_now(state: &AppState, db: &crate::Db) -> Duration {
         .ok()
         .flatten()
         .map(|s| s.generation_timeout_secs)
-        .unwrap_or(askbar_proto::DEFAULT_GENERATION_TIMEOUT_SECS);
+        .unwrap_or(tetera_proto::DEFAULT_GENERATION_TIMEOUT_SECS);
     Duration::from_secs(secs as u64)
 }
 
@@ -753,7 +753,7 @@ fn pass_budget_gate(state: &AppState, generation_id: &str, s: &Submit, note: &se
     state.audit.finish_span(SpanFinish::new(&span, "done"));
 }
 
-pub use askbar_service::periods::{day_start, month_start};
+pub use tetera_service::periods::{day_start, month_start};
 
 /// The token budget gate. Counts the tokens used since the start of the day and of the month by
 /// providers that are paid per token (a subscription provider costs nothing, so its tokens do not
@@ -761,7 +761,7 @@ pub use askbar_service::periods::{day_start, month_start};
 /// that is set has been reached; `Ok(numbers)` otherwise, or `Null` when no budget is set.
 fn budget_gate(
     db: &crate::Db,
-    snap: &askbar_proto::Snapshot,
+    snap: &tetera_proto::Snapshot,
     requested: &str,
     now: i64,
 ) -> Result<serde_json::Value, (&'static str, serde_json::Value)> {
@@ -770,7 +770,7 @@ fn budget_gate(
         return Ok(serde_json::Value::Null);
     }
     // A request to a subscription provider spends no tokens that count.
-    if snap.providers.iter().any(|p| p.id == requested && p.billing == askbar_proto::Billing::Subscription) {
+    if snap.providers.iter().any(|p| p.id == requested && p.billing == tetera_proto::Billing::Subscription) {
         return Ok(serde_json::Value::Null);
     }
     let used_since = |since: i64| -> u64 {
@@ -786,7 +786,7 @@ fn budget_gate(
             .unwrap_or_default();
         rows.into_iter()
             .filter(|(pid, _)| {
-                !snap.providers.iter().any(|p| Some(&p.id) == pid.as_ref() && p.billing == askbar_proto::Billing::Subscription)
+                !snap.providers.iter().any(|p| Some(&p.id) == pid.as_ref() && p.billing == tetera_proto::Billing::Subscription)
             })
             .map(|(_, n)| n.max(0) as u64)
             .sum()
@@ -878,7 +878,7 @@ pub fn submit_with(state: &Arc<AppState>, s: Submit, web_search: bool, research:
         None => (store.create_conversation(&s.user_id, &crate::make_title(&s.prompt)).map_err(internal)?, false),
     };
     // The picker shows the model of the latest message next time.
-    store.set_conversation_model(&conversation_id, &askbar_proto::model_id(&s.provider_id, &s.model)).map_err(internal)?;
+    store.set_conversation_model(&conversation_id, &tetera_proto::model_id(&s.provider_id, &s.model)).map_err(internal)?;
     let new = |status, user_message_id| NewGeneration {
         user_id: &s.user_id,
         client_id: Some(&s.client_id),
@@ -974,7 +974,7 @@ fn spawn_run(
             // so the audit record of what was sent is what was sent.
             let history: Option<Vec<ChatMessage>> = fin.space.lock().get_messages(&fin.conversation_id).ok().map(|ms| {
                 let all: Vec<ChatMessage> = ms.iter().map(|m| ChatMessage::new(&m.role, &m.content)).collect();
-                askbar_proto::gateway::last_turns(askbar_proto::gateway::normalize(&all), turns)
+                tetera_proto::gateway::last_turns(tetera_proto::gateway::normalize(&all), turns)
             });
             provider.zip(system).zip(history)
         };
@@ -1056,7 +1056,7 @@ fn spawn_run(
                         if let Some(last) = history.last_mut() {
                             last.content = p.prompt;
                         }
-                        fin.role = Some(askbar_proto::gateway::Role::SearchWriter);
+                        fin.role = Some(tetera_proto::gateway::Role::SearchWriter);
                         fin.live.set_search(p.queries, p.sources);
                     }
                 }
@@ -1161,7 +1161,7 @@ const REPORT_CHUNK: usize = 200;
 
 /// The row says which provider is serving it, and with which model, as they are now: the reply is labelled with
 /// these, even if it is written after a restart.
-fn announce(fin: &mut Finisher, provider: &askbar_proto::SnapshotProvider, model: &str) {
+fn announce(fin: &mut Finisher, provider: &tetera_proto::SnapshotProvider, model: &str) {
     fin.provider_id = provider.id.clone();
     let by = crate::ReplyBy { provider_id: provider.id.clone(), provider_name: provider.name.clone(), model: model.to_string() };
     let _ = fin.space.lock().set_generation_provider(&fin.id, &by);
@@ -1175,7 +1175,7 @@ fn announce(fin: &mut Finisher, provider: &askbar_proto::SnapshotProvider, model
 async fn via_gateway(
     state: &Arc<AppState>,
     fin: &mut Finisher,
-    provider: &askbar_proto::SnapshotProvider,
+    provider: &tetera_proto::SnapshotProvider,
     model: &str,
     system: &str,
     history: &[ChatMessage],
@@ -1477,7 +1477,7 @@ pub async fn cancel(
     Path((_, id)): Path<(String, String)>,
 ) -> Result<StatusCode, crate::error::ApiError> {
     use crate::error::ApiError;
-    use askbar_proto::problem::ErrorCode;
+    use tetera_proto::problem::ErrorCode;
     // Under one lock, so a queued message cannot start between the look and the cancel.
     let queued = {
         let db = space.lock();
@@ -1562,7 +1562,7 @@ pub async fn stream(
     Query(q): Query<StreamQuery>,
 ) -> Result<impl axum::response::IntoResponse, crate::error::ApiError> {
     use crate::error::ApiError;
-    use askbar_proto::problem::ErrorCode;
+    use tetera_proto::problem::ErrorCode;
     let after = q.after.unwrap_or(0);
     let row = {
         let db = space.lock();

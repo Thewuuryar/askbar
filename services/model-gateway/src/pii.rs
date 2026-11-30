@@ -1,10 +1,10 @@
-//! The gateway's side of PII handling (plan PII-P1.2 to P2): placeholders for what `askbar_service::pii::detect` finds, the reply
+//! The gateway's side of PII handling (plan PII-P1.2 to P2): placeholders for what `tetera_service::pii::detect` finds, the reply
 //! filter that restores them, and the `redact` step's attributes. A value found is never logged, put in an error or an
-//! attribute: only counts leave here. What is detected, and how, is in `askbar_service::pii`.
+//! attribute: only counts leave here. What is detected, and how, is in `tetera_service::pii`.
 
-use askbar_proto::gateway::ChatMessage;
-use askbar_proto::pii::{PiiAction, PiiConfig, PiiMode, CARD, CUSTOM, EMAIL, IBAN, PHONE};
-use askbar_service::pii::detect;
+use tetera_proto::gateway::ChatMessage;
+use tetera_proto::pii::{PiiAction, PiiConfig, PiiMode, CARD, CUSTOM, EMAIL, IBAN, PHONE};
+use tetera_service::pii::detect;
 
 /// Said once to the model when a placeholder went in. It names no value.
 pub const PLACEHOLDER_NOTE: &str = "Some private values in this conversation are replaced by placeholders like \u{27e6}EMAIL_1\u{27e7}. They stand for the real values: reuse them exactly as written.";
@@ -212,7 +212,7 @@ impl ReplyFilter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use askbar_proto::pii::API_KEY;
+    use tetera_proto::pii::API_KEY;
 
     fn on() -> PiiConfig {
         PiiConfig { enabled: true, ..Default::default() }

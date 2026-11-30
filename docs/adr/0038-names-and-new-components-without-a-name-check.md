@@ -23,10 +23,10 @@ Everything in 0021 stands except the script:
 ## Alternatives considered
 
 - **Keep the script:** rejected by the owner; the renames are done and it now flags ordinary words.
-- **Narrow the script to Askbar's own identifiers:** not chosen; reviewers and the glossary are enough for a project this size.
+- **Narrow the script to Tetera's own identifiers:** not chosen; reviewers and the glossary are enough for a project this size.
 
 ## Consequences
 
-Retired words for Askbar's own roles can come back only through review. The glossary in [docs/architecture.md](../architecture.md#glossary) stays the one list of names.
+Retired words for Tetera's own roles can come back only through review. The glossary in [docs/architecture.md](../architecture.md#glossary) stays the one list of names.
 
 ## Amendments

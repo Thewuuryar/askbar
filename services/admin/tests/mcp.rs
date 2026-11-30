@@ -10,14 +10,14 @@ async fn permissions_round_trip_default_off_validated_audited_and_deleted_with_t
     let p = "/api/admin/v1/mcp/permissions";
     // No row: nothing held, and the pushed config is empty.
     assert_eq!(t.call(M::GET, p, json!(null)).await, (200, json!({})));
-    assert!(askbar_admin::mcp::permissions_config(t.admin.db.lock().await.conn()).unwrap().is_empty());
+    assert!(tetera_admin::mcp::permissions_config(t.admin.db.lock().await.conn()).unwrap().is_empty());
 
     let (st, b) = t.call(M::PUT, &format!("{p}/U1"), json!({ "allowed": ["search"], "denied": ["fetch"] })).await;
     assert_eq!((st, &b), (200, &json!({ "allowed": ["search"], "denied": ["fetch"] })), "{b}");
     let (_, list) = t.call(M::GET, p, json!(null)).await;
     assert_eq!(list, json!({ "U1": { "allowed": ["search"], "denied": ["fetch"] } }));
     // The pushed shape is what mcp-gateway accepts: user id to { allowed, denied }.
-    let cfg = askbar_admin::mcp::permissions_config(t.admin.db.lock().await.conn()).unwrap();
+    let cfg = tetera_admin::mcp::permissions_config(t.admin.db.lock().await.conn()).unwrap();
     assert_eq!(serde_json::to_value(&cfg).unwrap(), list);
 
     for bad in [json!({ "allowed": ["shell"] }), json!({ "denied": ["x"] }), json!({ "allowed": ["fetch"], "denied": ["fetch"] })] {

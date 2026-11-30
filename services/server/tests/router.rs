@@ -4,17 +4,17 @@
 //! ("m-429", "m-fail", "m-reset"), so two providers on one mock can behave differently.
 
 mod common;
-use askbar_server::generation::{submit, GenEvent, Submit, SubmitError};
 use axum::response::IntoResponse;
 use common::{serve, MockLlm};
 use futures_util::StreamExt;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tetera_server::generation::{submit, GenEvent, Submit, SubmitError};
 
 /// Two providers on two mocks: `p1` (the one requests ask for) and `p2`, another provider that
 /// must never be used in its place. `model1` and `model2` pick each one's mock mode.
 struct Stack {
-    state: Arc<askbar_server::AppState>,
+    state: Arc<tetera_server::AppState>,
     m1: MockLlm,
     m2: MockLlm,
     user: String,
@@ -23,22 +23,22 @@ struct Stack {
     _dir: std::path::PathBuf,
     /// The in-process gateway and auditor the state's replies go through (kept for `sync` when a test changes a provider).
     #[allow(dead_code)]
-    rig: &'static askbar_server::testing::Rig,
+    rig: &'static tetera_server::testing::Rig,
 }
 
-fn provider(id: &str, port: u16, model: &str, extra: serde_json::Value) -> askbar_proto::SnapshotProvider {
-    let mut v = serde_json::to_value(askbar_server::testing::provider(id, id, &format!("http://127.0.0.1:{port}/v1"), model)).unwrap();
+fn provider(id: &str, port: u16, model: &str, extra: serde_json::Value) -> tetera_proto::SnapshotProvider {
+    let mut v = serde_json::to_value(tetera_server::testing::provider(id, id, &format!("http://127.0.0.1:{port}/v1"), model)).unwrap();
     v.as_object_mut().unwrap().extend(extra.as_object().cloned().unwrap_or_default());
     serde_json::from_value(v).unwrap()
 }
 
 async fn stack(model1: &str, model2: &str, p2_extra: serde_json::Value) -> Stack {
     let (m1, m2) = (MockLlm::start(), MockLlm::start());
-    let (state, dir, rig) = askbar_server::testing::state_with_audit(&format!("http://127.0.0.1:{}/v1", m1.port)).await;
+    let (state, dir, rig) = tetera_server::testing::state_with_audit(&format!("http://127.0.0.1:{}/v1", m1.port)).await;
     let user = {
         let db = state.db.lock().unwrap();
-        askbar_server::testing::add_provider(&db, provider("p1", m1.port, model1, serde_json::json!({})));
-        askbar_server::testing::add_provider(&db, provider("p2", m2.port, model2, p2_extra));
+        tetera_server::testing::add_provider(&db, provider("p1", m1.port, model1, serde_json::json!({})));
+        tetera_server::testing::add_provider(&db, provider("p2", m2.port, model2, p2_extra));
         rig.set_key("p1", "sk-1");
         rig.set_key("p2", "sk-2");
         db.seed_server().unwrap()
@@ -49,15 +49,15 @@ async fn stack(model1: &str, model2: &str, p2_extra: serde_json::Value) -> Stack
 }
 
 impl Stack {
-    fn submit(&self, prompt: &str) -> Result<askbar_server::generation::Submitted, SubmitError> {
+    fn submit(&self, prompt: &str) -> Result<tetera_server::generation::Submitted, SubmitError> {
         self.submit_to("p1", prompt)
     }
 
-    fn submit_to(&self, provider_id: &str, prompt: &str) -> Result<askbar_server::generation::Submitted, SubmitError> {
+    fn submit_to(&self, provider_id: &str, prompt: &str) -> Result<tetera_server::generation::Submitted, SubmitError> {
         submit(
             &self.state,
             Submit {
-                space: askbar_server::testing::personal_space(&self.state, &self.user),
+                space: tetera_server::testing::personal_space(&self.state, &self.user),
                 user_id: self.user.clone(),
                 client_id: "d1".into(),
                 conversation_id: None,
@@ -77,7 +77,7 @@ impl Stack {
 
     /// (status, provider_id, text) of the generation rows, oldest first.
     fn rows(&self) -> Vec<(String, Option<String>, String)> {
-        let space = askbar_server::testing::personal_space(&self.state, &self.user);
+        let space = tetera_server::testing::personal_space(&self.state, &self.user);
         let db = space.lock();
         let mut stmt = db.conn().prepare("SELECT status, provider_id, text FROM generations ORDER BY id").unwrap();
         let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap().map(Result::unwrap).collect();
@@ -162,7 +162,7 @@ async fn a_401_is_not_retried_ends_the_reply_and_flags_the_provider_as_having_ba
 async fn the_kill_switch_refuses_new_generations_with_503() {
     let s = stack("m", "m", serde_json::json!({})).await;
     assert!(is_done(&s.run("works before").await));
-    askbar_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |snap| snap.kill_switch = true);
+    tetera_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |snap| snap.kill_switch = true);
     let refused = s.submit("and now").err().expect("refused");
     let response = refused.into_response();
     assert_eq!(response.status(), 503);
@@ -174,21 +174,21 @@ async fn the_kill_switch_refuses_new_generations_with_503() {
 #[tokio::test]
 async fn an_exhausted_token_budget_refuses_new_generations_with_429() {
     let s = stack("m", "m", serde_json::json!({})).await;
-    askbar_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |snap| snap.budget.daily_tokens = Some(100));
+    tetera_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |snap| snap.budget.daily_tokens = Some(100));
     assert!(is_done(&s.run("first").await), "under the limit it runs"); // the mock reports 150 tokens
     let refused = s.submit("second").err().expect("the 150 tokens used are over the 100 allowed");
     let response = refused.into_response();
     assert_eq!(response.status(), 429);
     let body = axum::body::to_bytes(response.into_body(), 4096).await.unwrap();
     assert!(String::from_utf8_lossy(&body).contains("budget_exceeded"), "{body:?}");
-    let p: askbar_proto::Problem = serde_json::from_slice(&body).unwrap();
+    let p: tetera_proto::Problem = serde_json::from_slice(&body).unwrap();
     assert_eq!((p.error.as_str(), p.extra["period"].as_str()), ("budget_exceeded", Some("daily")));
     assert!(p.detail.contains("today"), "{}", p.detail);
 }
 
 #[tokio::test]
 async fn every_chat_refusal_is_a_problem_with_its_code_status_and_retry_after() {
-    use askbar_server::generation::SubmitError as E;
+    use tetera_server::generation::SubmitError as E;
     let cases: [(E, u16, &str, Option<&str>); 8] = [
         (E::NotFound, 404, "not_found", None),
         (E::QueueFull, 409, "queue_full", None),
@@ -205,7 +205,7 @@ async fn every_chat_refusal_is_a_problem_with_its_code_status_and_retry_after() 
         assert_eq!(r.headers()["content-type"], "application/problem+json");
         assert_eq!(r.headers().get("retry-after").map(|v| v.to_str().unwrap()), retry_after, "{code}");
         let body = axum::body::to_bytes(r.into_body(), 4096).await.unwrap();
-        let p: askbar_proto::Problem = serde_json::from_slice(&body).unwrap();
+        let p: tetera_proto::Problem = serde_json::from_slice(&body).unwrap();
         assert_eq!((p.error.as_str(), p.status), (code, status));
     }
 }
@@ -243,7 +243,7 @@ async fn the_audit_trail_shows_every_try_on_the_one_provider() {
 
 #[tokio::test]
 async fn the_flag_clears_on_the_next_success_and_the_endpoint_lists_it() {
-    use askbar_server::server_api;
+    use tetera_server::server_api;
     let s = stack("m-fail", "m", serde_json::json!({})).await;
     assert!(matches!(s.run("hello there").await.last(), Some(GenEvent::Error { .. })));
 
@@ -334,7 +334,7 @@ async fn the_kill_switch_gate_leaves_a_span_whether_it_lets_a_generation_through
     let sub = s.submit("works").expect("accepted");
     let trace = sub.generation_id.clone();
     let _: Vec<GenEvent> = sub.live.subscribe(0).collect().await;
-    askbar_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |snap| snap.kill_switch = true);
+    tetera_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |snap| snap.kill_switch = true);
     assert_eq!(s.submit("blocked").err(), Some(SubmitError::KillSwitch));
     s.state.audit.flush().await;
 
@@ -357,7 +357,7 @@ async fn the_kill_switch_gate_leaves_a_span_whether_it_lets_a_generation_through
     assert_ne!(gates[1].0, trace, "a refusal has no generation, so a trace of its own");
     assert!(gates[1].3.contains(r#""kill_switch":true"#), "the snapshot flag is recorded");
     // Turning it off again lets the next one through.
-    askbar_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |snap| snap.kill_switch = false);
+    tetera_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |snap| snap.kill_switch = false);
     assert!(is_done(&s.run("works again").await));
 }
 
@@ -367,14 +367,14 @@ async fn server_api(s: &Stack) -> (String, String) {
     let token = "mgt_router-test-token".to_string();
     let hash = s._dir.join("token.sha256");
     std::fs::write(&hash, sha2::Sha256::digest(token.as_bytes()).iter().map(|b| format!("{b:02x}")).collect::<String>()).unwrap();
-    let url = format!("http://{}", serve(askbar_server::server_api::router(s.state.clone(), hash)).await);
+    let url = format!("http://{}", serve(tetera_server::server_api::router(s.state.clone(), hash)).await);
     (url, token)
 }
 
 /// Pushes the current snapshot back with the kill switch on and `aborts` as given.
 async fn switch_off(s: &Stack, aborts: bool) {
     let (url, token) = server_api(s).await;
-    let mut snap = askbar_server::snapshot::current(&s.state.db.lock().unwrap()).unwrap().unwrap();
+    let mut snap = tetera_server::snapshot::current(&s.state.db.lock().unwrap()).unwrap().unwrap();
     snap.kill_switch = true;
     snap.kill_switch_aborts_running = aborts;
     let r = reqwest::Client::new().put(format!("{url}/api/server/v1/config")).bearer_auth(token).json(&snap).send().await.unwrap();
@@ -385,10 +385,10 @@ async fn switch_off(s: &Stack, aborts: bool) {
 async fn turning_the_kill_switch_on_with_abort_stops_running_replies_and_clears_the_queue() {
     let s = stack("m", "m", serde_json::json!({})).await;
     let first = s.submit("please be slow").expect("accepted");
-    let queued = askbar_server::generation::submit(
+    let queued = tetera_server::generation::submit(
         &s.state,
         Submit {
-            space: askbar_server::testing::personal_space(&s.state, &s.user),
+            space: tetera_server::testing::personal_space(&s.state, &s.user),
             user_id: s.user.clone(),
             client_id: "d1".into(),
             conversation_id: Some(first.conversation_id.clone()),
@@ -417,7 +417,7 @@ async fn turning_the_kill_switch_on_with_abort_stops_running_replies_and_clears_
     assert_eq!((rows[0].0.as_str(), rows[1].0.as_str()), ("cancelled", "cancelled"));
     assert!(rows[0].2.starts_with("Streaming slowly"), "the text so far is kept: {:?}", rows[0].2);
     let (messages, user_msgs): (i64, i64) = {
-        let space = askbar_server::testing::personal_space(&s.state, &s.user);
+        let space = tetera_server::testing::personal_space(&s.state, &s.user);
         let db = space.lock();
         (
             db.conn().query_row("SELECT COUNT(*) FROM messages WHERE role = 'assistant'", [], |r| r.get(0)).unwrap(),
@@ -440,10 +440,10 @@ async fn turning_the_kill_switch_on_with_abort_stops_running_replies_and_clears_
 async fn turning_it_on_without_abort_lets_running_replies_finish_but_still_clears_the_queue() {
     let s = stack("m", "m", serde_json::json!({})).await;
     let first = s.submit("please be slow").expect("accepted");
-    let queued = askbar_server::generation::submit(
+    let queued = tetera_server::generation::submit(
         &s.state,
         Submit {
-            space: askbar_server::testing::personal_space(&s.state, &s.user),
+            space: tetera_server::testing::personal_space(&s.state, &s.user),
             user_id: s.user.clone(),
             client_id: "d1".into(),
             conversation_id: Some(first.conversation_id.clone()),
@@ -475,25 +475,25 @@ async fn turning_it_on_without_abort_lets_running_replies_finish_but_still_clear
 async fn the_monthly_limit_and_subscription_providers_are_handled_by_the_budget_gate() {
     // Monthly limit: 150 used of 100 allowed -> refused as "monthly" (the daily one is not set).
     let s = stack("m", "m", serde_json::json!({})).await;
-    askbar_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |snap| snap.budget.monthly_tokens = Some(100));
+    tetera_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |snap| snap.budget.monthly_tokens = Some(100));
     assert!(is_done(&s.run("first").await));
     let refused = s.submit("second").err().expect("over the monthly limit");
     assert_eq!(refused, SubmitError::BudgetExceeded("monthly"));
     let body = axum::body::to_bytes(refused.into_response().into_body(), 4096).await.unwrap();
     assert!(String::from_utf8_lossy(&body).contains(r#""period":"monthly""#));
     // A limit above the use lets it through, and with no limit nothing is checked.
-    askbar_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |snap| snap.budget.monthly_tokens = Some(151));
+    tetera_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |snap| snap.budget.monthly_tokens = Some(151));
     assert!(s.submit("under it").is_ok());
 
     // Tokens used by a subscription provider cost nothing, so they do not count toward the budget.
     let s = stack("m", "m", serde_json::json!({})).await;
     {
         let db = s.state.db.lock().unwrap();
-        let sub = |snap: &mut askbar_proto::Snapshot| {
-            snap.providers.iter_mut().find(|p| p.id == "p1").unwrap().billing = askbar_proto::Billing::Subscription;
+        let sub = |snap: &mut tetera_proto::Snapshot| {
+            snap.providers.iter_mut().find(|p| p.id == "p1").unwrap().billing = tetera_proto::Billing::Subscription;
             snap.budget.daily_tokens = Some(100);
         };
-        askbar_server::testing::update_snapshot(&db, sub);
+        tetera_server::testing::update_snapshot(&db, sub);
     }
     assert!(is_done(&s.run("on a subscription").await)); // 150 tokens, but free
     assert!(s.submit("again").is_ok(), "subscription usage does not exhaust a budget, and is never refused for it");
@@ -502,7 +502,7 @@ async fn the_monthly_limit_and_subscription_providers_are_handled_by_the_budget_
 #[tokio::test]
 async fn the_budget_gate_leaves_a_span_with_its_numbers() {
     let s = stack("m", "m", serde_json::json!({})).await;
-    askbar_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |snap| snap.budget.daily_tokens = Some(100));
+    tetera_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |snap| snap.budget.daily_tokens = Some(100));
     let sub = s.submit("first").expect("under the limit");
     let trace = sub.generation_id.clone();
     let _: Vec<GenEvent> = sub.live.subscribe(0).collect().await;
@@ -526,7 +526,7 @@ async fn the_budget_gate_leaves_a_span_with_its_numbers() {
 #[tokio::test]
 async fn cached_tokens_an_anthropic_provider_reports_reach_the_attempt_span_and_the_trace() {
     let s = stack("m", "m", serde_json::json!({})).await;
-    askbar_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |snap| {
+    tetera_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |snap| {
         snap.providers.iter_mut().find(|p| p.id == "p1").unwrap().kind = "anthropic".into();
     });
     let sub = s.submit("a cached prompt").expect("accepted");
@@ -551,13 +551,13 @@ async fn a_paused_user_is_refused_early_with_a_gate_span_and_others_are_not() {
     let s = stack("m", "m", serde_json::json!({})).await;
     assert!(is_done(&s.run("works before").await));
     let user = s.state.db.lock().unwrap().seed_server().unwrap();
-    askbar_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |snap| snap.paused_user_ids = vec![user.clone()]);
+    tetera_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |snap| snap.paused_user_ids = vec![user.clone()]);
     let refused = s.submit("and now").err().expect("refused");
     assert_eq!(refused, SubmitError::UserPaused);
     let response = SubmitError::UserPaused.into_response();
     assert_eq!(response.status(), 403);
     let body = axum::body::to_bytes(response.into_body(), 4096).await.unwrap();
-    let p: askbar_proto::Problem = serde_json::from_slice(&body).unwrap();
+    let p: tetera_proto::Problem = serde_json::from_slice(&body).unwrap();
     assert_eq!(p.error, "user_paused");
     assert!(p.detail.contains("paused for you"), "{}", p.detail);
     assert_eq!(s.m1.requests(), 1, "nothing more was sent upstream");
@@ -573,6 +573,6 @@ async fn a_paused_user_is_refused_early_with_a_gate_span_and_others_are_not() {
     assert!(blocked.2.contains(r#""paused":true"#));
 
     // Pausing somebody else does not stop this user, and resuming does.
-    askbar_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |snap| snap.paused_user_ids = vec!["someone-else".into()]);
+    tetera_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |snap| snap.paused_user_ids = vec!["someone-else".into()]);
     assert!(is_done(&s.run("works again").await));
 }

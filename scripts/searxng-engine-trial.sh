@@ -11,30 +11,30 @@
 # Limit: an engine that stops at its first denied host hides the hosts it would have gone on to (a redirect, an API call). A second
 # run against the pushed list is the check that no later host is hidden; add any host that makes an engine return 0 results.
 #
-# Usage (needs Docker; reads nothing from the engines but what they answer, and sends the query "askbar" to each):
+# Usage (needs Docker; reads nothing from the engines but what they answer, and sends the query "tetera" to each):
 #   1. In services/admin/src/constants.rs set SEARXNG_EGRESS_HOSTS to `pub const SEARXNG_EGRESS_HOSTS: [&str; 0] = [];` for the
 #      trial (note the current list first; the output below replaces it). An empty array compiles with egress_link.rs and passes
 #      the constants test, which only checks each entry.
 #   2. docker compose up -d --build admin  # the stack running, searxng and egress-proxy healthy, the admin pushing the empty list
-#   3. ASKBAR_ADMIN_PASSWORD=<admin password> scripts/searxng-engine-trial.sh
+#   3. TETERA_ADMIN_PASSWORD=<admin password> scripts/searxng-engine-trial.sh
 #   4. Paste the printed array into constants.rs (or restore the old one), then rebuild the admin again.
 #   ENGINES="duckduckgo brave yahoo mwmbl"   the engines to try (default: the four in docker/searxng/settings.yml)
-#   COMPOSE_PROJECT_NAME                         the project name (default askbar)
+#   COMPOSE_PROJECT_NAME                         the project name (default tetera)
 set -u
 RUN_START=$(date +%s)
-PROJECT="${COMPOSE_PROJECT_NAME:-askbar}"
+PROJECT="${COMPOSE_PROJECT_NAME:-tetera}"
 ENGINES="${ENGINES:-duckduckgo brave yahoo mwmbl}"
-PYIMG="${ASKBAR_CHECK_IMAGE:-python:3.12-slim@sha256:4840d514c583a4d3d8cad3940e68dee6f0f6f3635c12fcd0a3d74c21a5b93a54}"
-: "${ASKBAR_ADMIN_PASSWORD:?set ASKBAR_ADMIN_PASSWORD to the admin password}"
+PYIMG="${TETERA_CHECK_IMAGE:-python:3.12-slim@sha256:4840d514c583a4d3d8cad3940e68dee6f0f6f3635c12fcd0a3d74c21a5b93a54}"
+: "${TETERA_ADMIN_PASSWORD:?set TETERA_ADMIN_PASSWORD to the admin password}"
 command -v docker >/dev/null || { echo "docker is required" >&2; exit 2; }
-for c in askbar-searxng askbar-egress-proxy askbar-admin; do
+for c in tetera-searxng tetera-egress-proxy tetera-admin; do
   [ "$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" = true ] || { echo "$c is not running: docker compose up -d first" >&2; exit 2; }
 done
 
 query() { # engine: one search for that engine alone; prints "<http status> <result count> <unresponsive engine:reason, ...>"
   docker run --rm --network "${PROJECT}_mcp-searxng" -e "ENG=$1" "$PYIMG" python -I -c '
 import os, json, urllib.request, urllib.error, urllib.parse
-d = urllib.parse.urlencode({"q": "askbar", "format": "json", "engines": os.environ["ENG"]}).encode()
+d = urllib.parse.urlencode({"q": "tetera", "format": "json", "engines": os.environ["ENG"]}).encode()
 try:
     r = urllib.request.urlopen(urllib.request.Request("http://searxng-host:8080/search", data=d), timeout=30)
     j = json.loads(r.read())
@@ -45,7 +45,7 @@ except Exception as e: print("error", 0, type(e).__name__)'
 }
 
 denied() { # the hosts the proxy denied the searxng source, one per line; with ALL=1 every source: "source host port reason"
-  docker run --rm --network "${PROJECT}_edge" -v "${PROJECT}_admin-run:/run/admin" -e "PW=$ASKBAR_ADMIN_PASSWORD" -e "ALL=${ALL:-}" -e "RUN_START=$RUN_START" "$PYIMG" python -I -c '
+  docker run --rm --network "${PROJECT}_edge" -v "${PROJECT}_admin-run:/run/admin" -e "PW=$TETERA_ADMIN_PASSWORD" -e "ALL=${ALL:-}" -e "RUN_START=$RUN_START" "$PYIMG" python -I -c '
 import os, socket, json, http.client
 class U(http.client.HTTPConnection):
     def __init__(s): super().__init__("admin")
@@ -54,7 +54,7 @@ class U(http.client.HTTPConnection):
 c = U(); cookie = ""
 def call(m, p, b=None):
     global cookie
-    c.request(m, p, json.dumps(b) if b is not None else None, {"x-askbar-admin": "1", "content-type": "application/json", "cookie": cookie})
+    c.request(m, p, json.dumps(b) if b is not None else None, {"x-tetera-admin": "1", "content-type": "application/json", "cookie": cookie})
     r = c.getresponse(); d = r.read(); sc = r.getheader("set-cookie")
     if sc: cookie = sc.split(";")[0]
     return r.status, d.decode()

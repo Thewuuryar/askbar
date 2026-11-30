@@ -3,8 +3,8 @@
 
 use super::Problem;
 use crate::templates::Rendered;
-use askbar_proto::alerter::{NtfyConfig, Severity};
 use std::time::Duration;
+use tetera_proto::alerter::{NtfyConfig, Severity};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -69,7 +69,7 @@ mod tests {
 
     #[test]
     fn a_config_is_usable_only_if_it_names_a_server_a_plain_topic_and_a_clean_token() {
-        assert_eq!(validate(&cfg("https://ntfy.example.com", "askbar-alerts_1", Some("tk_abc"))), Ok(()));
+        assert_eq!(validate(&cfg("https://ntfy.example.com", "tetera-alerts_1", Some("tk_abc"))), Ok(()));
         assert_eq!(validate(&cfg("http://192.168.1.5:8080/", "t", None)), Ok(()));
         for bad in [
             cfg("ntfy.example.com", "t", None),

@@ -1,4 +1,4 @@
-//! `mcp-gateway`'s front (ADR 0057): `/api/mcp-gateway/v1`, built on `askbar-service`.
+//! `mcp-gateway`'s front (ADR 0057): `/api/mcp-gateway/v1`, built on `tetera-service`.
 //!
 //! - **Config by push.** The admin pushes the tool limits in `PUT /config` (ADR 0028). A bad push is refused and the old
 //!   config stays live. Until the first push every tool call is refused ([`Gateway::admit`]) and the defaults apply.
@@ -19,14 +19,6 @@ pub mod registry;
 pub mod search;
 pub mod status;
 
-use askbar_proto::http::ApiError;
-use askbar_proto::links::{ADMIN_MCP_GATEWAY, SERVER_MCP_GATEWAY};
-use askbar_proto::paths::MCP_GATEWAY_V1;
-use askbar_proto::ErrorCode;
-use askbar_service::audit_client::AuditClient;
-use askbar_service::configured::Gate;
-use askbar_service::links::{self, LinkDef, Links, Routes};
-use askbar_service::status::BootId;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::routing::{get, post, put};
@@ -37,6 +29,14 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, RwLock};
+use tetera_proto::http::ApiError;
+use tetera_proto::links::{ADMIN_MCP_GATEWAY, SERVER_MCP_GATEWAY};
+use tetera_proto::paths::MCP_GATEWAY_V1;
+use tetera_proto::ErrorCode;
+use tetera_service::audit_client::AuditClient;
+use tetera_service::configured::Gate;
+use tetera_service::links::{self, LinkDef, Links, Routes};
+use tetera_service::status::BootId;
 
 const MAX_BODY: usize = 64 * 1024;
 pub const DEFAULT_PORT: u16 = 8087;
@@ -91,7 +91,7 @@ impl Gateway {
         self.applied().is_some()
     }
 
-    /// The config in force: the pushed one, else the `askbar-proto` defaults.
+    /// The config in force: the pushed one, else the `tetera-proto` defaults.
     pub fn config(&self) -> Arc<Config> {
         self.applied().unwrap_or_default()
     }
@@ -145,9 +145,9 @@ pub fn admin_links(token_dir: &Path) -> Links {
     links::links_for("mcp-gateway", MCP_GATEWAY_V1, token_dir, &LINKS[1])
 }
 
-/// The credential volume, read-only: `ASKBAR_MCP_GATEWAY_TOKEN_DIR`, default `/mcp-gateway-token`.
+/// The credential volume, read-only: `TETERA_MCP_GATEWAY_TOKEN_DIR`, default `/mcp-gateway-token`.
 pub fn token_dir() -> PathBuf {
-    links::token_dir("ASKBAR_MCP_GATEWAY_TOKEN_DIR", "/mcp-gateway-token")
+    links::token_dir("TETERA_MCP_GATEWAY_TOKEN_DIR", "/mcp-gateway-token")
 }
 
 /// The routes, for the OpenAPI test.
@@ -166,8 +166,8 @@ pub fn server_router(g: Arc<Gateway>, links: Links) -> Router {
     let protected = Router::new()
         .route(&full("/tools/{tool}/call"), post(call::call))
         .route(&full("/tools"), get(call::tools))
-        .layer(axum::middleware::from_fn_with_state(gate, askbar_service::configured::require))
-        .layer(axum::middleware::from_fn_with_state(links, askbar_service::links::require));
+        .layer(axum::middleware::from_fn_with_state(gate, tetera_service::configured::require))
+        .layer(axum::middleware::from_fn_with_state(links, tetera_service::links::require));
     links::shell(MCP_GATEWAY_V1, MAX_BODY, g, protected)
 }
 
@@ -178,8 +178,8 @@ pub fn admin_router(g: Arc<Gateway>, links: Links) -> Router {
     let protected = Router::new()
         .route(&full("/status"), get(status))
         .route(&full("/config"), put(put_config))
-        .layer(axum::middleware::from_fn_with_state(gate, askbar_service::configured::require))
-        .layer(axum::middleware::from_fn_with_state(links, askbar_service::links::require));
+        .layer(axum::middleware::from_fn_with_state(gate, tetera_service::configured::require))
+        .layer(axum::middleware::from_fn_with_state(links, tetera_service::links::require));
     links::shell(MCP_GATEWAY_V1, MAX_BODY, g, protected)
 }
 

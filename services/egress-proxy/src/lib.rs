@@ -14,18 +14,18 @@ pub mod proxy;
 
 pub use api::{admin_links, admin_router, routes, token_dir};
 
-use askbar_proto::egress::{normalize_host, Denied, EgressConfig, EgressStatus, Limits, SourceStats, RECENT_DENIED};
-use askbar_service::audit_client::now_parts;
-use askbar_service::restart::Restarter;
-use askbar_service::status::BootId;
 use std::collections::{BTreeMap, VecDeque};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, RwLock};
+use tetera_proto::egress::{normalize_host, Denied, EgressConfig, EgressStatus, Limits, SourceStats, RECENT_DENIED};
+use tetera_service::audit_client::now_parts;
+use tetera_service::restart::Restarter;
+use tetera_service::status::BootId;
 use tokio::net::TcpStream;
 
-/// The admin's listener port, as in the compose file (`ASKBAR_EGRESS_PROXY_ADMIN_ADDR`).
+/// The admin's listener port, as in the compose file (`TETERA_EGRESS_PROXY_ADMIN_ADDR`).
 pub const DEFAULT_PORT: u16 = 8086;
 
 pub type BoxFut<T> = Pin<Box<dyn Future<Output = T> + Send>>;

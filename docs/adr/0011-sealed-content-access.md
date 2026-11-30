@@ -16,7 +16,7 @@ Audit records must support investigations. Reading their content must take an ex
 2. **No private key outside the admin's session:** the server and the auditor never hold the passphrase or the private key. The auditor stores only metadata and ciphertext. The server can still read its own space files, so sealing protects the audit copy, not the history.
 3. **Metadata stays readable:** time, user, space, providers tried, step timings, tokens and outcome. `model-gateway`'s independent records hold metadata only.
 4. **No plain copies:** prompts, replies and provider errors appear in the audit store only as sealed payloads, and never in logs or error text.
-5. **Missing key:** until an audit key exists, Askbar answers `503 audit_key_missing` instead of recording unsealed.
+5. **Missing key:** until an audit key exists, Tetera answers `503 audit_key_missing` instead of recording unsealed.
 6. **Rotation:**
    - A new passphrase seals new content with a new key; older content still needs the old passphrase.
    - Each sealed record carries a key ID, and audit metadata keeps a registry of key IDs with their created and retired dates, so the admin can name the passphrase a record needs.

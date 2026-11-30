@@ -2,8 +2,6 @@
 //! fake MCP front. The draft must reach the client only after the judge approved it.
 
 mod common;
-use askbar_proto::{ChatEvent, ChatRequest};
-use askbar_server::{auth, AppState};
 use axum::extract::{Path, State};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
@@ -12,6 +10,8 @@ use common::{client, serve};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tetera_proto::{ChatEvent, ChatRequest};
+use tetera_server::{auth, AppState};
 
 const QUESTION: &str = "QUESTIONMARK what is new in rust?";
 const DRAFT: &str = "DRAFTMARK Rust is fine [1] and the editions are stable [3].";
@@ -101,13 +101,13 @@ struct T {
     addr: std::net::SocketAddr,
     state: Arc<AppState>,
     token: String,
-    space: Arc<askbar_server::Space>,
+    space: Arc<tetera_server::Space>,
     fake: Arc<Fake>,
-    rig: &'static askbar_server::testing::Rig,
+    rig: &'static tetera_server::testing::Rig,
 }
 
 /// A server whose user holds `tools`; `tweak` changes the snapshot and the rig before the gateway is synced.
-async fn start(tools: &[&'static str], split: &str, tweak: impl FnOnce(&mut askbar_proto::Snapshot, &askbar_server::testing::Rig)) -> T {
+async fn start(tools: &[&'static str], split: &str, tweak: impl FnOnce(&mut tetera_proto::Snapshot, &tetera_server::testing::Rig)) -> T {
     let fake = Arc::new(Fake {
         model: Default::default(),
         split: Mutex::new(split.into()),
@@ -120,19 +120,19 @@ async fn start(tools: &[&'static str], split: &str, tweak: impl FnOnce(&mut askb
         no_results: Default::default(),
     });
     let up = serve(app(fake.clone())).await;
-    let db = askbar_server::Db::open_in_memory().unwrap();
+    let db = tetera_server::Db::open_in_memory().unwrap();
     let user = db.seed_server().unwrap();
-    askbar_server::testing::add_provider(&db, askbar_server::testing::provider("p1", "mock", &format!("http://{up}/v1"), "m"));
-    let code = askbar_server::testing::add_pair_code(&db, &user, "t");
-    let rig = askbar_server::testing::Rig::start().await;
-    askbar_server::testing::update_snapshot(&db, |s| tweak(s, &rig));
-    let mut state = rig.attach(AppState::new(db, askbar_server::MIN_CLIENT)).await;
+    tetera_server::testing::add_provider(&db, tetera_server::testing::provider("p1", "mock", &format!("http://{up}/v1"), "m"));
+    let code = tetera_server::testing::add_pair_code(&db, &user, "t");
+    let rig = tetera_server::testing::Rig::start().await;
+    tetera_server::testing::update_snapshot(&db, |s| tweak(s, &rig));
+    let mut state = rig.attach(AppState::new(db, tetera_server::MIN_CLIENT)).await;
     rig.set_key("p1", "sk-test");
     rig.sync(&state);
     state = rig.attach_mcp(state, &format!("http://{up}"));
     let token = auth::redeem_pair_code(&state.db.lock().unwrap(), &code).unwrap().unwrap();
-    let space = askbar_server::testing::personal_space(&state, &user);
-    let addr = serve(askbar_server::client_router(state.clone())).await;
+    let space = tetera_server::testing::personal_space(&state, &user);
+    let addr = serve(tetera_server::client_router(state.clone())).await;
     T { addr, state, token, space, fake, rig: Box::leak(Box::new(rig)) }
 }
 
@@ -346,7 +346,7 @@ async fn a_judge_that_is_down_unpinned_malformed_or_over_the_cap_gives_the_note_
                 s.task_limits.token_cap = 20_000;
             }
             if case == "unpinned" {
-                rig.unpin(askbar_proto::gateway::Role::JudgeReview);
+                rig.unpin(tetera_proto::gateway::Role::JudgeReview);
             }
         })
         .await;
@@ -408,7 +408,7 @@ async fn without_the_setting_the_permission_or_the_pins_the_reply_is_plain_with_
         let t = start(if case == "tools" { &["search"] } else { &["search", "fetch"] }, SPLIT2, |s, rig| {
             s.research_enabled = case != "off";
             if case == "unpinned" {
-                rig.unpin(askbar_proto::gateway::Role::ResearchWriter);
+                rig.unpin(tetera_proto::gateway::Role::ResearchWriter);
             }
         })
         .await;
@@ -439,7 +439,7 @@ async fn settings_tell_the_client_whether_the_user_may_research() {
     {
         let t = start(tools, "[]", |s, _| s.research_enabled = enabled).await;
         let url = format!("http://{}/api/client/v1/settings", t.addr);
-        let s: askbar_proto::Settings = client().get(url).bearer_auth(&t.token).send().await.unwrap().json().await.unwrap();
+        let s: tetera_proto::Settings = client().get(url).bearer_auth(&t.token).send().await.unwrap().json().await.unwrap();
         assert_eq!(s.research, want, "{tools:?} {enabled}");
     }
 }

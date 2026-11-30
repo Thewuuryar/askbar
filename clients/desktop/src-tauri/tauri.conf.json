@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Askbar",
+  "productName": "Tetera",
   "version": "1.0.0",
-  "identifier": "dev.askbar.app",
+  "identifier": "dev.tetera.app",
   "build": {
     "frontendDist": "../ui"
   },
@@ -12,7 +12,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Askbar",
+        "title": "Tetera",
         "width": 768,
         "height": 140,
         "decorations": false,
@@ -27,7 +27,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; require-trusted-types-for 'script'; trusted-types askbar-markdown"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; require-trusted-types-for 'script'; trusted-types tetera-markdown"
     }
   },
   "bundle": {

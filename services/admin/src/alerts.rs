@@ -8,12 +8,12 @@
 use crate::alerter_link::{self, AlerterLink, Banner, PushError};
 use crate::web::Failure;
 use crate::AdminState;
-use askbar_proto::alerter::{AlerterConfig, NtfyConfig, SmtpConfig, SmtpTls, TestResult};
-use askbar_proto::http::{ApiError, ApiJson};
-use askbar_proto::ErrorCode;
 use axum::{extract::State, Json};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use tetera_proto::alerter::{AlerterConfig, NtfyConfig, SmtpConfig, SmtpTls, TestResult};
+use tetera_proto::http::{ApiError, ApiJson};
+use tetera_proto::ErrorCode;
 
 type St = State<Arc<AdminState>>;
 

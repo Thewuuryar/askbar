@@ -8,9 +8,9 @@
 
 use crate::llm::{messages_url, stream_chat_report, ChatError, ChatMessage};
 use crate::{finish, start_of, Gateway, OpenTurn, STALE_TURN_GRACE};
-use askbar_proto::audit::SpanKind;
 use serde::Serialize;
 use std::time::{Duration, Instant};
+use tetera_proto::audit::SpanKind;
 use tokio::sync::oneshot;
 
 /// How long a test may take before it is called a failure.
@@ -55,7 +55,7 @@ pub async fn run(gw: &Gateway, id: &str) -> Option<TestResult> {
     };
 
     // On record before the provider is called, like every model call (ADR 0010 rule 2).
-    let span = askbar_service::ids::new_id();
+    let span = tetera_service::ids::new_id();
     let mut start = start_of(&span, &span, None, SpanKind::Turn, "provider_test");
     start.provider_id = Some(id.to_string());
     start.model = Some(provider.model.clone());

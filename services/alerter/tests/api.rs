@@ -2,11 +2,6 @@
 //! what each link may send, delivery with its priority, repeat limiting, retries, the test alert, the ledger across a restart,
 //! and that no secret leaves (ADR 0055).
 
-use askbar_alerter::{admin_links, admin_router, auditor_links, auditor_router, Alerter, Timing};
-use askbar_audit::{AuditDb, Recorder};
-use askbar_auditor::{disk::FreeSpace, Auditor, Limits};
-use askbar_service::audit_client::AuditClient;
-use askbar_service::status::BootId;
 use reqwest::Method as M;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -14,6 +9,11 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU16, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tetera_alerter::{admin_links, admin_router, auditor_links, auditor_router, Alerter, Timing};
+use tetera_audit::{AuditDb, Recorder};
+use tetera_auditor::{disk::FreeSpace, Auditor, Limits};
+use tetera_service::audit_client::AuditClient;
+use tetera_service::status::BootId;
 
 const MARKER_TOPIC: &str = "marker-topic-4f9a";
 const MARKER_TOKEN: &str = "marker-token-7c21";
@@ -197,7 +197,7 @@ async fn serve(app: axum::Router) -> String {
 }
 
 async fn start() -> T {
-    let dir = std::env::temp_dir().join(format!("askbar-alerter-{}", ulid::Ulid::new()));
+    let dir = std::env::temp_dir().join(format!("tetera-alerter-{}", ulid::Ulid::new()));
     start_in(dir, sink().await).await
 }
 
@@ -212,7 +212,7 @@ async fn start_in(dir: PathBuf, sink: Sink) -> T {
     let recorder = Recorder::spawn(AuditDb::open(&dir.join("audit/audit.db")).unwrap(), limits.max_queued);
     let free: FreeSpace = Arc::new(|| Some(100 * 1024 * 1024 * 1024));
     let auditor = Auditor::new(recorder, limits, free);
-    let auditor_url = serve(askbar_auditor::router(auditor.clone(), askbar_auditor::links(&dir.join("auditor-tokens")))).await;
+    let auditor_url = serve(tetera_auditor::router(auditor.clone(), tetera_auditor::links(&dir.join("auditor-tokens")))).await;
     // The alerter's own credential volume: the hashes it accepts, and the token it sends the auditor.
     let tokens = dir.join("alerter-token");
     std::fs::create_dir_all(tokens.join("accept")).unwrap();
@@ -223,7 +223,7 @@ async fn start_in(dir: PathBuf, sink: Sink) -> T {
     std::fs::write(tokens.join("call/alerter-auditor.token"), token("alerter-auditor")).unwrap();
     let audit = AuditClient::new(&auditor_url, tokens.clone(), "alerter-auditor");
     let boot = BootId::new();
-    let restarter = askbar_service::restart::Restarter::for_tests(boot.clone(), Duration::ZERO, Duration::from_millis(50), || {}, || {});
+    let restarter = tetera_service::restart::Restarter::for_tests(boot.clone(), Duration::ZERO, Duration::from_millis(50), || {}, || {});
     let timing = Timing { backoff: vec![Duration::from_millis(20), Duration::from_millis(20)] };
     let alerter = Alerter::new(audit.clone(), boot.clone(), restarter, &dir.join("alerter-data"), timing);
     tokio::spawn(audit.clone().hello_until_done(boot.as_str().to_string()));
@@ -269,7 +269,7 @@ impl T {
         let c = json!({
             "version": version,
             "ntfy": { "server": self.sink.url, "topic": MARKER_TOPIC, "token": MARKER_TOKEN },
-            "email": { "host": "127.0.0.1", "port": self.mail.port, "tls": "none", "from": "askbar@example.com", "to": "owner@example.com" }
+            "email": { "host": "127.0.0.1", "port": self.mail.port, "tls": "none", "from": "tetera@example.com", "to": "owner@example.com" }
         });
         assert_eq!(self.admin(M::PUT, "/config", Some(c)).await.status, 200);
     }
@@ -300,7 +300,7 @@ impl T {
     async fn deliveries(&self, n: usize) -> Vec<Value> {
         let mut rows = Vec::new();
         for _ in 0..200 {
-            rows = self.auditor.recorder.reader().map(|c| askbar_audit::list_alert_deliveries(&c, None, None).unwrap()).unwrap_or_default();
+            rows = self.auditor.recorder.reader().map(|c| tetera_audit::list_alert_deliveries(&c, None, None).unwrap()).unwrap_or_default();
             if rows.len() >= n {
                 break;
             }
@@ -503,7 +503,7 @@ async fn the_test_alert_says_what_each_channel_really_did() {
         (ok.status, ok.body["results"][0]["channel"].clone(), ok.body["results"][0]["ok"].clone()),
         (200, json!("ntfy"), json!(true))
     );
-    assert_eq!(t.sink.seen.lock().unwrap()[0].title, "Askbar test alert");
+    assert_eq!(t.sink.seen.lock().unwrap()[0].title, "Tetera test alert");
     assert_eq!(t.sink.seen.lock().unwrap()[0].priority, "3");
     for (code, problem) in [(401u16, "unauthorized"), (403, "unauthorized"), (500, "refused"), (404, "refused")] {
         t.sink.status.store(code, Ordering::SeqCst);
@@ -587,7 +587,7 @@ async fn an_alert_goes_to_every_channel_that_is_set_up_as_one_message_with_its_o
     let ntfy = t.sink_has(1).await;
     let mail = t.mail_has(1).await;
     assert_eq!((ntfy.len(), mail.len()), (1, 1));
-    assert!(mail[0].from.contains("askbar@example.com") && mail[0].to.contains("owner@example.com"), "{mail:?}");
+    assert!(mail[0].from.contains("tetera@example.com") && mail[0].to.contains("owner@example.com"), "{mail:?}");
     assert!(mail[0].data.contains("Subject: [warning] ") && mail[0].data.contains(&ntfy[0].title), "{}", mail[0].data);
     // The body is quoted-printable: undo its soft line breaks to compare.
     let unwrapped = mail[0].data.replace("=\r\n", "");
@@ -623,7 +623,7 @@ async fn the_test_alert_covers_email_and_names_why_it_failed_in_the_alerters_wor
     let r = t.admin(M::POST, "/test", None).await;
     let by = |r: &Reply, ch: &str| r.body["results"].as_array().unwrap().iter().find(|x| x["channel"] == ch).cloned().unwrap();
     assert_eq!((by(&r, "email")["ok"].clone(), by(&r, "ntfy")["ok"].clone()), (json!(true), json!(true)));
-    assert!(t.mail.seen.lock().unwrap()[0].data.contains("Askbar test alert"));
+    assert!(t.mail.seen.lock().unwrap()[0].data.contains("Tetera test alert"));
     // The server refuses the recipient.
     t.mail.reject.store(550, Ordering::SeqCst);
     let r = t.admin(M::POST, "/test", None).await;
@@ -726,7 +726,7 @@ async fn release_mock(tag: &str) -> ReleaseMock {
     let asked: Asked = Default::default();
     let (b, st, a) = (body.clone(), status.clone(), asked.clone());
     let app = axum::Router::new().route(
-        "/repos/Thewuuryar/askbar/releases/latest",
+        "/repos/Thewuuryar/tetera/releases/latest",
         axum::routing::get(move |h: axum::http::HeaderMap| {
             let (b, st, a) = (b.clone(), st.clone(), a.clone());
             async move {
@@ -736,12 +736,12 @@ async fn release_mock(tag: &str) -> ReleaseMock {
             }
         }),
     );
-    let url = format!("{}/repos/Thewuuryar/askbar/releases/latest", serve(app).await);
+    let url = format!("{}/repos/Thewuuryar/tetera/releases/latest", serve(app).await);
     ReleaseMock { url, body, status, asked }
 }
 
 fn point_at(t: &T, mock: &ReleaseMock) {
-    t.alerter.releases.set_source(askbar_alerter::releases::Source {
+    t.alerter.releases.set_source(tetera_alerter::releases::Source {
         url: mock.url.clone(),
         current: "0.6.0".into(),
         every: Duration::from_millis(50),
@@ -759,7 +759,7 @@ async fn a_newer_release_is_announced_once_with_nothing_about_the_install_in_the
     let seen = t.sink_has(1).await;
     assert_eq!(
         (seen.len(), seen[0].title.as_str(), seen[0].body.as_str(), seen[0].priority.as_str()),
-        (1, "A new Askbar release", "Askbar 1.2.0 is available.", "3")
+        (1, "A new Tetera release", "Tetera 1.2.0 is available.", "3")
     );
     // Rounds after that, and a check that finds the same version, say nothing more.
     for _ in 0..3 {
@@ -771,7 +771,7 @@ async fn a_newer_release_is_announced_once_with_nothing_about_the_install_in_the
     assert!(mock.asked.lock().unwrap().len() >= 2, "it did ask again");
     // The request: a fixed User-Agent, and no header that names the install (no cookie, no authorization, no custom header).
     for (ua, headers) in mock.asked.lock().unwrap().iter() {
-        assert_eq!(ua, "askbar-release-check");
+        assert_eq!(ua, "tetera-release-check");
         for h in headers {
             assert!(["host", "user-agent", "accept"].contains(&h.as_str()), "an unexpected header: {h}");
         }
@@ -780,7 +780,7 @@ async fn a_newer_release_is_announced_once_with_nothing_about_the_install_in_the
     *mock.body.lock().unwrap() = json!({ "tag_name": "v1.3.0" }).to_string();
     tokio::time::sleep(Duration::from_millis(60)).await;
     t.alerter.release_round().await;
-    assert_eq!(t.sink_has(2).await[1].body, "Askbar 1.3.0 is available.");
+    assert_eq!(t.sink_has(2).await[1].body, "Tetera 1.3.0 is available.");
     let r = t.admin(M::GET, "/releases", None).await;
     assert_eq!(
         (r.status, r.body["current"].clone(), r.body["latest"].clone(), r.body["newer"].clone()),
@@ -862,7 +862,7 @@ async fn a_release_is_announced_when_a_channel_is_set_up_later_and_not_again_aft
     let dir = t.dir.clone();
     let sink = sink_again(&t);
     let again = start_in(dir.clone(), sink).await;
-    again.alerter.releases.set_source(askbar_alerter::releases::Source {
+    again.alerter.releases.set_source(tetera_alerter::releases::Source {
         url: mock.url.clone(),
         current: "0.6.0".into(),
         every: Duration::from_secs(86_400),
@@ -880,7 +880,7 @@ async fn with_the_check_off_nothing_is_asked() {
     let t = start().await;
     t.configure().await;
     let mock = release_mock("v9.0.0").await;
-    t.alerter.releases.set_source(askbar_alerter::releases::Source {
+    t.alerter.releases.set_source(tetera_alerter::releases::Source {
         url: "off".into(),
         current: "0.6.0".into(),
         every: Duration::from_millis(1),
@@ -894,7 +894,7 @@ async fn with_the_check_off_nothing_is_asked() {
 async fn the_running_check_announces_at_once_when_a_channel_is_set_up_after_the_release_was_found() {
     let t = start().await;
     let mock = release_mock("v1.2.0").await;
-    t.alerter.releases.set_source(askbar_alerter::releases::Source {
+    t.alerter.releases.set_source(tetera_alerter::releases::Source {
         url: mock.url.clone(),
         current: "0.6.0".into(),
         every: Duration::from_secs(86_400),
@@ -912,13 +912,13 @@ async fn the_running_check_announces_at_once_when_a_channel_is_set_up_after_the_
     assert_eq!(t.alerter.release_status().latest.as_deref(), Some("1.2.0"));
     assert!(t.sink.seen.lock().unwrap().is_empty());
     t.configure().await;
-    assert_eq!(t.sink_has(1).await[0].body, "Askbar 1.2.0 is available.", "the new settings woke the check");
+    assert_eq!(t.sink_has(1).await[0].body, "Tetera 1.2.0 is available.", "the new settings woke the check");
     assert_eq!(mock.asked.lock().unwrap().len(), 1, "and it did not ask again");
 }
 
 #[tokio::test]
 async fn the_export_is_the_ledger_and_release_state_encrypted_to_the_pushed_key_and_needs_one() {
-    use askbar_service::backup;
+    use tetera_service::backup;
     let t = start().await;
     // Before the settings arrive: not configured. With settings but no key: no export.
     assert_eq!(t.admin(M::POST, "/exports", None).await.code(), "not_configured");
@@ -943,7 +943,7 @@ async fn the_export_is_the_ledger_and_release_state_encrypted_to_the_pushed_key_
     let plain_marker = [MARKER_TOKEN, MARKER_TOPIC];
     assert!(plain_marker.iter().all(|m| !String::from_utf8_lossy(&bytes).contains(m)));
     let identity = backup::unlock(&key.protected, "a long backup passphrase 1").unwrap();
-    let files = askbar_service::tar::read(&backup::decrypt(&identity, &bytes).unwrap()).unwrap();
+    let files = tetera_service::tar::read(&backup::decrypt(&identity, &bytes).unwrap()).unwrap();
     let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
     assert!(names.contains(&"ledger.json"), "{names:?}");
     // What is in it holds no delivery secret.
@@ -957,7 +957,7 @@ async fn the_export_is_the_ledger_and_release_state_encrypted_to_the_pushed_key_
 
 #[tokio::test]
 async fn an_export_restores_into_an_empty_alerter_before_its_settings_and_a_used_one_refuses() {
-    use askbar_service::backup;
+    use tetera_service::backup;
     // A source with something kept: a delivered alert leaves a repeat count.
     let source = start().await;
     let key = backup::generate_with("a long backup passphrase 1", 10).unwrap();
@@ -990,12 +990,12 @@ async fn an_export_restores_into_an_empty_alerter_before_its_settings_and_a_used
     let target = start().await;
     assert_eq!(import(&target, b"not a tar".to_vec()).await.0, 400);
     let mut stranger = Vec::new();
-    askbar_service::tar::append(&mut stranger, "admin.db", b"x", 0);
-    askbar_service::tar::finish(&mut stranger);
+    tetera_service::tar::append(&mut stranger, "admin.db", b"x", 0);
+    tetera_service::tar::finish(&mut stranger);
     assert_eq!(import(&target, stranger).await.0, 400);
     let mut junk = Vec::new();
-    askbar_service::tar::append(&mut junk, "ledger.json", b"{ not json", 0);
-    askbar_service::tar::finish(&mut junk);
+    tetera_service::tar::append(&mut junk, "ledger.json", b"{ not json", 0);
+    tetera_service::tar::finish(&mut junk);
     assert_eq!(import(&target, junk).await.0, 400);
     // Into an alerter that has no settings yet: it takes it.
     assert!(!target.alerter.is_configured());

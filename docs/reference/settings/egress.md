@@ -1,14 +1,14 @@
 ---
 id: settings/egress
 title: Egress
-summary: Where Askbar may connect, what the egress proxy refused, and your approvals for private addresses.
+summary: Where Tetera may connect, what the egress proxy refused, and your approvals for private addresses.
 keywords: [egress, proxy, allowlist, approvals, blocked, outbound, restart]
 settings: [egress]
 ---
 
 # Egress
 
-Everything Askbar sends to the internet goes through the egress proxy, which refuses a destination the admin has not given it. This page shows what it allows, what it has refused and the approvals you give for private addresses. The proxy is one of the services on [Services](services.md).
+Everything Tetera sends to the internet goes through the egress proxy, which refuses a destination the admin has not given it. This page shows what it allows, what it has refused and the approvals you give for private addresses. The proxy is one of the services on [Services](services.md).
 
 ## Status
 

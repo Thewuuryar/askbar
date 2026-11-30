@@ -2,9 +2,9 @@
 //! are exactly the routes in its table, every `$ref` resolves, and the Problem schema lists exactly the error
 //! codes the code has. The same checks as the other files.
 
-use askbar_proto::ErrorCode;
 use serde_json::Value;
 use std::collections::BTreeSet;
+use tetera_proto::ErrorCode;
 
 fn load() -> Value {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/openapi/model-gateway.v1.yaml");
@@ -46,7 +46,7 @@ fn the_model_gateway_api_file_describes_exactly_the_gateways_routes() {
     let spec = load();
     assert!(spec["openapi"].as_str().is_some_and(|v| v.starts_with("3.1.")), "model-gateway.v1.yaml must declare OpenAPI 3.1");
     let routes: BTreeSet<(String, String)> =
-        askbar_model_gateway::routes().into_iter().map(|r| (r.method.to_string(), r.path.replace('*', "{id}"))).collect();
+        tetera_model_gateway::routes().into_iter().map(|r| (r.method.to_string(), r.path.replace('*', "{id}"))).collect();
     let ops = operations(&spec);
     let missing_from_spec: Vec<_> = routes.difference(&ops).collect();
     let missing_from_gateway: Vec<_> = ops.difference(&routes).collect();
@@ -77,7 +77,7 @@ fn the_model_gateway_api_file_describes_exactly_the_gateways_routes() {
         .map(|c| c.as_str().unwrap().to_string())
         .collect();
     let real: BTreeSet<String> = ErrorCode::ALL.iter().map(|c| c.as_str().to_string()).collect();
-    assert_eq!(listed, real, "the Problem codes are not the codes in askbar-proto");
+    assert_eq!(listed, real, "the Problem codes are not the codes in tetera-proto");
 }
 
 #[test]
@@ -99,7 +99,7 @@ fn every_path_is_under_the_gateway_prefix_and_only_health_needs_no_token() {
 
 #[test]
 fn the_files_event_names_are_the_ones_the_code_sends() {
-    use askbar_proto::gateway::ChatEvent;
+    use tetera_proto::gateway::ChatEvent;
     let spec = load();
     let listed: BTreeSet<String> = spec["components"]["schemas"]["ChatEvent"]["oneOf"]
         .as_array()
@@ -112,7 +112,7 @@ fn the_files_event_names_are_the_ones_the_code_sends() {
         ChatEvent::Delta { text: String::new() },
         ChatEvent::Usage { input: None, output: None, cache_read: None, cache_write: None, estimated: false },
         ChatEvent::Done { finish_reason: None, ttft_ms: None, attempts: 0 },
-        ChatEvent::Error { code: String::new(), class: askbar_proto::gateway::FailureClass::Fatal, retry_after_secs: None, attempts: 0 },
+        ChatEvent::Error { code: String::new(), class: tetera_proto::gateway::FailureClass::Fatal, retry_after_secs: None, attempts: 0 },
     ]
     .iter()
     .map(|e| e.name().to_string())

@@ -1,9 +1,9 @@
 use std::net::SocketAddr;
 
-fn state() -> std::sync::Arc<askbar_server::AppState> {
-    let db = askbar_server::Db::open_in_memory().unwrap();
+fn state() -> std::sync::Arc<tetera_server::AppState> {
+    let db = tetera_server::Db::open_in_memory().unwrap();
     db.seed_server().unwrap();
-    askbar_server::AppState::new(db, askbar_server::MIN_CLIENT)
+    tetera_server::AppState::new(db, tetera_server::MIN_CLIENT)
 }
 
 async fn spawn(app: axum::Router) -> SocketAddr {
@@ -19,12 +19,12 @@ async fn status(addr: SocketAddr, path: &str) -> u16 {
 
 #[tokio::test]
 async fn the_client_and_server_api_routers_share_no_routes() {
-    let dir = std::env::temp_dir().join(format!("askbar-listeners-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tetera-listeners-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let hash = dir.join("token.sha256");
     std::fs::write(&hash, "0".repeat(64)).unwrap();
-    let server_api = spawn(askbar_server::server_api::router(state(), hash)).await;
-    let api = spawn(askbar_server::client_router(state())).await;
+    let server_api = spawn(tetera_server::server_api::router(state(), hash)).await;
+    let api = spawn(tetera_server::client_router(state())).await;
 
     assert_eq!(status(api, "/api/client/v1/health").await, 200);
     // The server API answers 401 (no token) to everything, including paths that are not its own;
@@ -41,12 +41,12 @@ async fn the_client_and_server_api_routers_share_no_routes() {
 #[tokio::test]
 async fn even_with_the_server_token_the_server_api_listener_serves_no_client_api_and_the_old_path_is_gone() {
     use sha2::{Digest, Sha256};
-    let dir = std::env::temp_dir().join(format!("askbar-listeners2-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("tetera-listeners2-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let token = "mgt_listener-test-token";
     let hash: String = Sha256::digest(token.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
     std::fs::write(dir.join("token.sha256"), hash).unwrap();
-    let server_api = spawn(askbar_server::server_api::router(state(), dir.join("token.sha256"))).await;
+    let server_api = spawn(tetera_server::server_api::router(state(), dir.join("token.sha256"))).await;
     let get = |path: &'static str| async move {
         reqwest::Client::new().get(format!("http://{server_api}{path}")).bearer_auth(token).send().await.unwrap().status().as_u16()
     };
@@ -63,7 +63,7 @@ async fn even_with_the_server_token_the_server_api_listener_serves_no_client_api
 #[tokio::test]
 async fn every_client_api_answer_says_nosniff() {
     // ADR 0029 rule 4: JSON or the event stream, never content a browser may guess is HTML or script.
-    let api = spawn(askbar_server::client_router(state())).await;
+    let api = spawn(tetera_server::client_router(state())).await;
     let http = reqwest::Client::new();
     for (path, version, token) in [
         ("/api/client/v1/health", false, false),       // 200
@@ -74,7 +74,7 @@ async fn every_client_api_answer_says_nosniff() {
     ] {
         let mut r = http.get(format!("http://{api}{path}"));
         if version {
-            r = r.header("x-askbar-client-version", askbar_server::MIN_CLIENT);
+            r = r.header("x-tetera-client-version", tetera_server::MIN_CLIENT);
         }
         if token {
             r = r.bearer_auth("abt_not-a-real-token");

@@ -21,10 +21,6 @@
 use crate::actions::ActionNotes;
 use crate::web::{err, Failure};
 use crate::AdminState;
-use askbar_proto::http::{ApiError, ApiJson};
-use askbar_proto::ErrorCode;
-use askbar_service::backup::{self, Manifest};
-use askbar_service::tar::{self, Entry};
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
@@ -37,6 +33,10 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use tetera_proto::http::{ApiError, ApiJson};
+use tetera_proto::ErrorCode;
+use tetera_service::backup::{self, Manifest};
+use tetera_service::tar::{self, Entry};
 
 type St = State<Arc<AdminState>>;
 
@@ -139,18 +139,18 @@ fn hash_of(bundle: &Path, entry: &Entry) -> std::io::Result<String> {
 /// whole (a part that is missing, or whose hash is not the manifest's).
 fn read_bundle(dir: PathBuf, bundle: PathBuf, now: i64) -> Result<Staged, Failure> {
     let mut file = std::fs::File::open(&bundle).map_err(internal)?;
-    let entries = tar::index(&mut file).map_err(|_| bad("That is not a backup this version of Askbar can read, or it is not whole."))?;
+    let entries = tar::index(&mut file).map_err(|_| bad("That is not a backup this version of Tetera can read, or it is not whole."))?;
     let small = |name: &str| -> Result<Vec<u8>, Failure> {
-        let e = entries.iter().find(|e| e.name == name).ok_or_else(|| bad("That is not an Askbar backup: it has no manifest."))?;
+        let e = entries.iter().find(|e| e.name == name).ok_or_else(|| bad("That is not an Tetera backup: it has no manifest."))?;
         if e.size > MAX_SMALL {
-            return Err(bad("That is not an Askbar backup."));
+            return Err(bad("That is not an Tetera backup."));
         }
         let mut v = Vec::new();
         part_reader(&bundle, e).and_then(|mut r| r.read_to_end(&mut v)).map_err(internal)?;
         Ok(v)
     };
     let manifest: Manifest = serde_json::from_slice(&small(backup::MANIFEST_FILE)?)
-        .map_err(|_| bad("That is not an Askbar backup: its manifest cannot be read."))?;
+        .map_err(|_| bad("That is not an Tetera backup: its manifest cannot be read."))?;
     // The release comes first: a backup from a newer release is refused before anything else is asked of it, naming the release.
     let newer = manifest.format > backup::BUNDLE_FORMAT
         || match (version(&manifest.release), version(env!("CARGO_PKG_VERSION"))) {
@@ -160,7 +160,7 @@ fn read_bundle(dir: PathBuf, bundle: PathBuf, now: i64) -> Result<Staged, Failur
     if newer {
         return Err(ApiError::new(
             ErrorCode::BackupNewerRelease,
-            format!("This backup was made by Askbar {}. Install that release (or a later one), then restore it.", manifest.release),
+            format!("This backup was made by Tetera {}. Install that release (or a later one), then restore it.", manifest.release),
         )
         .with("release", manifest.release.clone()));
     }
@@ -296,7 +296,7 @@ impl Job {
 /// A body for a request to the server, fed by decrypting the part on a blocking thread as the request is sent.
 fn streamed(job: &Job, identity: &Arc<backup::Identity>, name: &str) -> Result<reqwest::Body, Failure> {
     let mut reader = job.open(identity, name)?;
-    let (mut writer, body) = askbar_service::stream::body();
+    let (mut writer, body) = tetera_service::stream::body();
     tokio::task::spawn_blocking(move || {
         let done = std::io::copy(&mut reader, &mut writer).and_then(|_| writer.flush());
         if done.is_err() {
@@ -425,7 +425,7 @@ pub async fn restore(
     if job.entry("server.age").is_some() {
         let link = state.server.as_ref().ok_or_else(|| err(StatusCode::SERVICE_UNAVAILABLE, "No link to the server is set up."))?;
         let body = streamed(&job, &identity, "server.age")?;
-        let path = askbar_proto::paths::join(askbar_proto::paths::SERVER_V1, "/imports");
+        let path = tetera_proto::paths::join(tetera_proto::paths::SERVER_V1, "/imports");
         let resp = link
             .post_stream(&path, body)
             .await
@@ -497,7 +497,7 @@ pub async fn restore(
     }
     // Restart so the pending set is swapped in before the database is opened. Without a restarter (tests) there is nothing to restart.
     let restarting = match state.restarter.get().cloned() {
-        Some(r) => askbar_service::restart::handler(State(r)).await.is_ok(),
+        Some(r) => tetera_service::restart::handler(State(r)).await.is_ok(),
         None => false,
     };
     let not_restored: Vec<&str> = [("server", "server.age"), ("alerter", "alerter.age"), ("cpa", "cpa.age"), ("auditor", "audit.age")]

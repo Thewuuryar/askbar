@@ -1,13 +1,13 @@
 //! The admin API: the token on every route but `/health`, the config round trip, the refusals, the restart.
 
-use askbar_egress_proxy::{admin_links, admin_router, system_connector, system_resolver, Proxy};
-use askbar_proto::egress::EgressStatus;
-use askbar_service::restart::Restarter;
-use askbar_service::status::BootId;
 use sha2::{Digest, Sha256};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+use tetera_egress_proxy::{admin_links, admin_router, system_connector, system_resolver, Proxy};
+use tetera_proto::egress::EgressStatus;
+use tetera_service::restart::Restarter;
+use tetera_service::status::BootId;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
@@ -21,7 +21,7 @@ struct Api {
 }
 
 async fn api() -> Api {
-    let dir = std::env::temp_dir().join(format!("askbar-egress-{}", ulid::Ulid::new()));
+    let dir = std::env::temp_dir().join(format!("tetera-egress-{}", ulid::Ulid::new()));
     std::fs::create_dir_all(dir.join("accept")).unwrap();
     let hash: String = Sha256::digest(TOKEN.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
     std::fs::write(dir.join("accept/admin-egress-proxy.sha256"), hash).unwrap();

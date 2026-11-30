@@ -168,237 +168,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "askbar-admin"
-version = "1.0.0"
-dependencies = [
- "argon2",
- "askama",
- "askbar-audit",
- "askbar-auditor",
- "askbar-bootstrap",
- "askbar-mcp-gateway",
- "askbar-model-gateway",
- "askbar-proto",
- "askbar-server",
- "askbar-service",
- "axum",
- "base64 0.22.1",
- "chacha20poly1305",
- "crypto_box",
- "futures-util",
- "pulldown-cmark",
- "rcgen",
- "reqwest",
- "rusqlite",
- "serde",
- "serde-saphyr",
- "serde_json",
- "sha2 0.10.9",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "ulid",
-]
-
-[[package]]
-name = "askbar-alerter"
-version = "1.0.0"
-dependencies = [
- "askbar-audit",
- "askbar-auditor",
- "askbar-proto",
- "askbar-service",
- "axum",
- "lettre",
- "reqwest",
- "serde",
- "serde-saphyr",
- "serde_json",
- "sha2 0.10.9",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "ulid",
-]
-
-[[package]]
-name = "askbar-audit"
-version = "1.0.0"
-dependencies = [
- "base64 0.22.1",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "ulid",
-]
-
-[[package]]
-name = "askbar-auditor"
-version = "1.0.0"
-dependencies = [
- "askbar-audit",
- "askbar-proto",
- "askbar-service",
- "axum",
- "base64 0.22.1",
- "futures-util",
- "reqwest",
- "serde",
- "serde-saphyr",
- "serde_json",
- "sha2 0.10.9",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "ulid",
-]
-
-[[package]]
-name = "askbar-bootstrap"
-version = "1.0.0"
-dependencies = [
- "askbar-proto",
- "base64 0.22.1",
- "sha2 0.10.9",
-]
-
-[[package]]
-name = "askbar-cpa-supervisor"
-version = "1.0.0"
-dependencies = [
- "askbar-service",
- "libc",
- "serde_json",
-]
-
-[[package]]
-name = "askbar-egress-proxy"
-version = "1.0.0"
-dependencies = [
- "askbar-proto",
- "askbar-service",
- "axum",
- "serde",
- "serde-saphyr",
- "serde_json",
- "sha2 0.10.9",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "ulid",
-]
-
-[[package]]
-name = "askbar-mcp-gateway"
-version = "1.0.0"
-dependencies = [
- "askbar-proto",
- "askbar-service",
- "axum",
- "flate2",
- "html2text",
- "reqwest",
- "serde",
- "serde-saphyr",
- "serde_json",
- "sha2 0.10.9",
- "tokio",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "askbar-model-gateway"
-version = "1.0.0"
-dependencies = [
- "askbar-audit",
- "askbar-auditor",
- "askbar-proto",
- "askbar-service",
- "axum",
- "base64 0.22.1",
- "crypto_box",
- "futures-util",
- "reqwest",
- "serde",
- "serde-saphyr",
- "serde_json",
- "sha2 0.10.9",
- "thiserror 2.0.21",
- "tokio",
- "tokio-stream",
- "tracing",
- "tracing-subscriber",
- "ulid",
-]
-
-[[package]]
-name = "askbar-proto"
-version = "1.0.0"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "askbar-server"
-version = "1.0.0"
-dependencies = [
- "age",
- "askbar-audit",
- "askbar-auditor",
- "askbar-model-gateway",
- "askbar-proto",
- "askbar-server",
- "askbar-service",
- "axum",
- "base64 0.22.1",
- "chacha20poly1305",
- "crypto_box",
- "futures-util",
- "reqwest",
- "rusqlite",
- "serde",
- "serde-saphyr",
- "serde_json",
- "sha2 0.10.9",
- "thiserror 2.0.21",
- "tokio",
- "tokio-stream",
- "tracing",
- "tracing-subscriber",
- "ulid",
-]
-
-[[package]]
-name = "askbar-service"
-version = "1.0.0"
-dependencies = [
- "age",
- "askbar-proto",
- "axum",
- "base64 0.22.1",
- "futures-util",
- "regex",
- "reqwest",
- "ring",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "subtle",
- "tokio",
- "tracing",
- "ulid",
-]
-
-[[package]]
 name = "asn1-rs"
 version = "0.7.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2781,6 +2550,237 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5fed54709c5b3a53d09bb1c113ea4f5ceafd1e772ddcb0030a82e1d56c087b08"
 dependencies = [
  "new_debug_unreachable",
+]
+
+[[package]]
+name = "tetera-admin"
+version = "1.0.0"
+dependencies = [
+ "argon2",
+ "askama",
+ "axum",
+ "base64 0.22.1",
+ "chacha20poly1305",
+ "crypto_box",
+ "futures-util",
+ "pulldown-cmark",
+ "rcgen",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+ "sha2 0.10.9",
+ "tetera-audit",
+ "tetera-auditor",
+ "tetera-bootstrap",
+ "tetera-mcp-gateway",
+ "tetera-model-gateway",
+ "tetera-proto",
+ "tetera-server",
+ "tetera-service",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "ulid",
+]
+
+[[package]]
+name = "tetera-alerter"
+version = "1.0.0"
+dependencies = [
+ "axum",
+ "lettre",
+ "reqwest",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+ "sha2 0.10.9",
+ "tetera-audit",
+ "tetera-auditor",
+ "tetera-proto",
+ "tetera-service",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "ulid",
+]
+
+[[package]]
+name = "tetera-audit"
+version = "1.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "ulid",
+]
+
+[[package]]
+name = "tetera-auditor"
+version = "1.0.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "futures-util",
+ "reqwest",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+ "sha2 0.10.9",
+ "tetera-audit",
+ "tetera-proto",
+ "tetera-service",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "ulid",
+]
+
+[[package]]
+name = "tetera-bootstrap"
+version = "1.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "sha2 0.10.9",
+ "tetera-proto",
+]
+
+[[package]]
+name = "tetera-cpa-supervisor"
+version = "1.0.0"
+dependencies = [
+ "libc",
+ "serde_json",
+ "tetera-service",
+]
+
+[[package]]
+name = "tetera-egress-proxy"
+version = "1.0.0"
+dependencies = [
+ "axum",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+ "sha2 0.10.9",
+ "tetera-proto",
+ "tetera-service",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "ulid",
+]
+
+[[package]]
+name = "tetera-mcp-gateway"
+version = "1.0.0"
+dependencies = [
+ "axum",
+ "flate2",
+ "html2text",
+ "reqwest",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+ "sha2 0.10.9",
+ "tetera-proto",
+ "tetera-service",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "tetera-model-gateway"
+version = "1.0.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "crypto_box",
+ "futures-util",
+ "reqwest",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+ "sha2 0.10.9",
+ "tetera-audit",
+ "tetera-auditor",
+ "tetera-proto",
+ "tetera-service",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-stream",
+ "tracing",
+ "tracing-subscriber",
+ "ulid",
+]
+
+[[package]]
+name = "tetera-proto"
+version = "1.0.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "tetera-server"
+version = "1.0.0"
+dependencies = [
+ "age",
+ "axum",
+ "base64 0.22.1",
+ "chacha20poly1305",
+ "crypto_box",
+ "futures-util",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+ "sha2 0.10.9",
+ "tetera-audit",
+ "tetera-auditor",
+ "tetera-model-gateway",
+ "tetera-proto",
+ "tetera-server",
+ "tetera-service",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-stream",
+ "tracing",
+ "tracing-subscriber",
+ "ulid",
+]
+
+[[package]]
+name = "tetera-service"
+version = "1.0.0"
+dependencies = [
+ "age",
+ "axum",
+ "base64 0.22.1",
+ "futures-util",
+ "regex",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "subtle",
+ "tetera-proto",
+ "tokio",
+ "tracing",
+ "ulid",
 ]
 
 [[package]]

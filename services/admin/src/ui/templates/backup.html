@@ -53,7 +53,7 @@
           {% call b::error_line("restore-error") %}{% endcall %}
         </form>
         <form id="restore-form" class="sec-fields" hidden>
-          <p class="sec-line">Made by Askbar <code id="restore-release"></code> on <span id="restore-date"></span>. Backup key fingerprint: <code id="restore-fingerprint"></code>. It holds: <span id="restore-parts"></span>.</p>
+          <p class="sec-line">Made by Tetera <code id="restore-release"></code> on <span id="restore-date"></span>. Backup key fingerprint: <code id="restore-fingerprint"></code>. It holds: <span id="restore-parts"></span>.</p>
           <p class="hint">The fingerprint is the one the Backup page of the install that made it showed. The admin restarts when the restore is done; sign in again with the password the backup's install had.</p>
           {% call c::field("Backup passphrase", "restore-pass", "The one in use when the backup was made. It is never stored.", "slot", false) %}<input id="restore-pass" type="password" autocomplete="off" required aria-describedby="restore-pass-hint restore-pass-error">{% endcall %}
           <div class="sec-actions"><button type="submit" class="btn btn-danger">Restore the backup</button></div>

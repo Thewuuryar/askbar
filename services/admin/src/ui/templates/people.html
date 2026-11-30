@@ -9,7 +9,7 @@
         <button type="button" id="add-user" class="btn btn-secondary">Add user</button>
         <button type="button" id="pair-open" class="btn btn-primary">Pair a new client</button>
       </div>
-      {% call b::hint("Each person who uses Askbar is a user. A user's apps share their conversations; another user never sees them. Pause is the emergency stop for one person: no new reply starts for them and the ones running are stopped, until you resume.") %}{% endcall %}
+      {% call b::hint("Each person who uses Tetera is a user. A user's apps share their conversations; another user never sees them. Pause is the emergency stop for one person: no new reply starts for them and the ones running are stopped, until you resume.") %}{% endcall %}
       {% call b::error_line("user-error") %}{% endcall %}
       <div class="table-wrap">
         <table class="table" id="users-table">
@@ -64,7 +64,7 @@
           {% call c::secret("pairing-string") %}{% endcall %}
           <p id="pairing-meta" class="hint"></p>
           <ol class="hint">
-            <li>In the app you are pairing, open Askbar from the tray icon.</li>
+            <li>In the app you are pairing, open Tetera from the tray icon.</li>
             <li>Choose Pair with server and paste the key.</li>
             <li>That user's other apps can then be paired from this one (Pair another app).</li>
           </ol>

@@ -1,10 +1,10 @@
 # Runs a release candidate next to the real stack, on the same host (docs/guide.md, "Staging a release"). Use it from a checkout of the
 # candidate's tag, with that candidate's compose.release.yaml:
 #
-#   docker compose -p askbar-staging -f compose.release.yaml -f compose.staging.yaml --profile dev up -d
+#   docker compose -p tetera-staging -f compose.release.yaml -f compose.staging.yaml --profile dev up -d
 #
 # It changes only what would collide with a stack that is already running:
-#   - every fixed container_name gets the askbar-staging- prefix (the project name -p askbar-staging already keeps the networks and
+#   - every fixed container_name gets the tetera-staging- prefix (the project name -p tetera-staging already keeps the networks and
 #     volumes apart, but Docker allows a container name once on the host);
 #   - Caddy publishes 8443 and 80 -> 8080 instead of 443 and 80 (`!override` replaces the list; without it Compose would add to it,
 #     and Caddy would still ask for 443; it needs Docker Compose 2.24 or later);
@@ -15,30 +15,30 @@
 # provider). Nothing here changes an image, a network or a hardening setting.
 services:
   bootstrap:
-    container_name: askbar-staging-bootstrap
+    container_name: tetera-staging-bootstrap
   server:
-    container_name: askbar-staging-server
+    container_name: tetera-staging-server
     volumes: !override
       - ${STAGING_DATA_DIR:-./data-staging}:/data
       - server-token:/server-token:ro
   admin:
-    container_name: askbar-staging-admin
+    container_name: tetera-staging-admin
   auditor:
-    container_name: askbar-staging-auditor
+    container_name: tetera-staging-auditor
   model-gateway:
-    container_name: askbar-staging-model-gateway
+    container_name: tetera-staging-model-gateway
   alerter:
-    container_name: askbar-staging-alerter
+    container_name: tetera-staging-alerter
   mcp-gateway:
-    container_name: askbar-staging-mcp-gateway
+    container_name: tetera-staging-mcp-gateway
   searxng:
-    container_name: askbar-staging-searxng
+    container_name: tetera-staging-searxng
   egress-proxy:
-    container_name: askbar-staging-egress-proxy
+    container_name: tetera-staging-egress-proxy
   caddy:
-    container_name: askbar-staging-caddy
+    container_name: tetera-staging-caddy
     ports: !override
       - "8443:443"
       - "8080:80"
   cpa:
-    container_name: askbar-staging-cpa
+    container_name: tetera-staging-cpa

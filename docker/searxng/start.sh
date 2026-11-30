@@ -15,5 +15,5 @@ done
 export GRANIAN_HOST="$ip"
 secret=$(head -c 48 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9')
 [ "${#secret}" -ge 32 ] || { echo "could not make a random secret_key" >&2; exit 1; }
-sed "s/@SECRET@/$secret/" /usr/local/searxng/askbar-settings.yml > /etc/searxng/settings.yml
+sed "s/@SECRET@/$secret/" /usr/local/searxng/tetera-settings.yml > /etc/searxng/settings.yml
 exec /usr/local/searxng/entrypoint.sh

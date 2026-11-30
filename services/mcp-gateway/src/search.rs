@@ -6,11 +6,11 @@ use crate::constants::*;
 use crate::fetch_rules::check;
 use crate::registry::{handler, Handler, ToolCall};
 use crate::status::LastSearch;
-use askbar_proto::ErrorCode;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tetera_proto::ErrorCode;
 
 const MAX_QUERY_CHARS: usize = 200;
 
@@ -26,7 +26,7 @@ impl Remembered {
     }
 
     fn note(&self, outcome: &str) {
-        let at = askbar_service::audit_client::now_parts().0;
+        let at = tetera_service::audit_client::now_parts().0;
         *self.1.lock().unwrap_or_else(|e| e.into_inner()) = Some(LastSearch { at, outcome: outcome.into() });
     }
 
@@ -173,7 +173,7 @@ mod tests {
         let store = Arc::<Remembered>::default();
         let h = handler_for(Some(addr), store.clone());
         let call = |task: &str| ToolCall {
-            action: askbar_proto::approval::ToolAction {
+            action: tetera_proto::approval::ToolAction {
                 tool: "search".into(),
                 arguments: json!({"query": "q"}),
                 destination: String::new(),

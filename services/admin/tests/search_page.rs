@@ -2,10 +2,6 @@
 //! hosts, and the usage figures read from the auditor (never the server's tables) with no query, URL or page text.
 
 mod common;
-use askbar_admin::auditor_link::AuditorLink;
-use askbar_admin::constants::{engine_drift, SEARXNG_EGRESS_HOSTS, SEARXNG_ENGINES};
-use askbar_admin::mcp_link::McpLink;
-use askbar_admin::{server_link::ServerLink, web, AdminDb, AdminState};
 use axum::extract::State;
 use axum::routing::get;
 use axum::{Json, Router};
@@ -13,6 +9,10 @@ use common::serve;
 use reqwest::Method as M;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
+use tetera_admin::auditor_link::AuditorLink;
+use tetera_admin::constants::{engine_drift, SEARXNG_EGRESS_HOSTS, SEARXNG_ENGINES};
+use tetera_admin::mcp_link::McpLink;
+use tetera_admin::{server_link::ServerLink, web, AdminDb, AdminState};
 
 const SECRET: &str = "very private question";
 
@@ -135,11 +135,11 @@ async fn admin_for(auditor_url: Option<&str>) -> (String, reqwest::Client, Strin
     if let Some(u) = auditor_url {
         state.auditor.set(AuditorLink::new(u, "admrd_stub-token".into())).ok().unwrap();
     }
-    let adm = common::serve(askbar_admin::router(state)).await;
+    let adm = common::serve(tetera_admin::router(state)).await;
     let http = reqwest::Client::new();
     let r = http
         .post(format!("{adm}/api/admin/v1/session"))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .json(&json!({ "password": common::PW }))
         .send()
         .await
@@ -154,7 +154,7 @@ fn close(v: &Value, want: f64) -> bool {
 
 #[tokio::test]
 async fn usage_counts_per_day_and_prices_each_role_from_the_auditor_with_no_text() {
-    let now = askbar_admin::auth::now();
+    let now = tetera_admin::auth::now();
     let url = auditor_stub(now).await;
     let (adm, http, cookie) = admin_for(Some(&url)).await;
     let get = |p: &'static str, cookie: Option<&str>| {
@@ -178,7 +178,7 @@ async fn usage_counts_per_day_and_prices_each_role_from_the_auditor_with_no_text
     }
     let v: Value = serde_json::from_str(&text).unwrap();
     assert_eq!((v["days"].clone(), v["traces_read"].clone(), v["truncated"].clone()), (json!(7), json!(1), json!(false)));
-    let day = askbar_admin::usage::day_of(now - 30);
+    let day = tetera_admin::usage::day_of(now - 30);
     // The refused search and the gate span are refusals; the failed search still counts as a search.
     assert_eq!(v["per_day"], json!([{ "day": day, "searches": 2, "fetches": 1, "refusals": 2 }]));
     let roles = v["roles"].as_array().unwrap();

@@ -4,10 +4,10 @@
 //! what is in the bundle; and one file and the passphrase open everything.
 
 mod common;
-use askbar_service::backup;
 use reqwest::Method as M;
 use serde_json::json;
 use sha2::{Digest, Sha256};
+use tetera_service::backup;
 
 const PASS: &str = "a backup passphrase of its own 1";
 // Markers: each is put where it would be if something leaked, and must be absent from the bundle's bytes.
@@ -43,13 +43,13 @@ async fn mark(t: &common::T) {
     t.admin.caddy.lock().unwrap().secrets_dir = Some(caddy);
     assert_eq!(t.call(M::POST, "/api/admin/v1/users", json!({ "name": USER })).await.0, 201);
     assert_eq!(
-        t.call(M::PUT, "/api/admin/v1/settings", json!({ "system_prompt": PROMPT, "display": askbar_proto::DisplaySettings::default() }))
+        t.call(M::PUT, "/api/admin/v1/settings", json!({ "system_prompt": PROMPT, "display": tetera_proto::DisplaySettings::default() }))
             .await
             .0,
         204
     );
     let user: String = t.server.db.lock().unwrap().conn().query_row("SELECT id FROM users WHERE name = ?1", [USER], |r| r.get(0)).unwrap();
-    let space = askbar_server::testing::personal_space(&t.server, &user);
+    let space = tetera_server::testing::personal_space(&t.server, &user);
     let c = space.lock().create_conversation(&user, "a title").unwrap();
     space.lock().add_message(&user, &c, "user", CONVERSATION).unwrap();
 }
@@ -71,13 +71,13 @@ async fn the_bundle_holds_a_manifest_the_protected_key_and_the_encrypted_exports
     let r = download(&t).await;
     assert_eq!(r.status(), 200);
     assert_eq!(r.headers()["content-type"], "application/x-tar");
-    assert!(r.headers()["content-disposition"].to_str().unwrap().contains("askbar-backup-"));
+    assert!(r.headers()["content-disposition"].to_str().unwrap().contains("tetera-backup-"));
     let length: usize = r.headers()["content-length"].to_str().unwrap().parse().unwrap();
     let bytes = r.bytes().await.unwrap();
     assert_eq!(bytes.len(), length, "the length it announced is the length it sent");
 
     // The entries, in order: the manifest and the protected key, then the admin's own export first and the server's.
-    let files = askbar_service::tar::read(&bytes).expect("a tar");
+    let files = tetera_service::tar::read(&bytes).expect("a tar");
     assert_eq!(
         files.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
         ["manifest.json", "backup-key.age", "admin.age", "server.age", "audit.age"]
@@ -118,12 +118,12 @@ async fn the_file_and_the_passphrase_open_everything_the_admins_export_the_serve
     set_key(&t).await;
     mark(&t).await;
     let bytes = download(&t).await.bytes().await.unwrap();
-    let files = askbar_service::tar::read(&bytes).unwrap();
+    let files = tetera_service::tar::read(&bytes).unwrap();
     let get = |name: &str| files.iter().find(|(n, _)| n == name).unwrap().1.clone();
     // One file and one passphrase: the protected key opens with the passphrase, and the private key opens each export.
     let identity = backup::unlock(&get("backup-key.age"), PASS).expect("the passphrase opens the key in the bundle");
 
-    let admin = askbar_service::tar::read(&backup::decrypt(&identity, &get("admin.age")).unwrap()).unwrap();
+    let admin = tetera_service::tar::read(&backup::decrypt(&identity, &get("admin.age")).unwrap()).unwrap();
     assert_eq!(
         admin.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
         [
@@ -150,7 +150,7 @@ async fn the_file_and_the_passphrase_open_everything_the_admins_export_the_serve
     assert_eq!(n("SELECT COUNT(*) FROM backup_keys WHERE retired_at IS NULL"), 1);
     assert!(n("SELECT COUNT(*) FROM admin_credentials") >= 0);
 
-    let server = askbar_service::tar::read(&backup::decrypt(&identity, &get("server.age")).unwrap()).unwrap();
+    let server = tetera_service::tar::read(&backup::decrypt(&identity, &get("server.age")).unwrap()).unwrap();
     assert_eq!(server[0].0, "control.db");
     assert!(server.iter().any(|(n, _)| n.starts_with("spaces/")));
     assert!(
@@ -158,7 +158,7 @@ async fn the_file_and_the_passphrase_open_everything_the_admins_export_the_serve
         "the conversation is in a space file"
     );
     // The auditor's store is whole (sealed content only): its admin records are there, and the key it was given.
-    let audit = askbar_service::tar::read(&backup::decrypt(&identity, &get("audit.age")).unwrap()).unwrap();
+    let audit = tetera_service::tar::read(&backup::decrypt(&identity, &get("audit.age")).unwrap()).unwrap();
     assert_eq!(audit.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), ["audit.db"]);
     std::fs::write(t.dir.join("restored-audit.db"), &audit[0].1).unwrap();
     let a = rusqlite::Connection::open(t.dir.join("restored-audit.db")).unwrap();
@@ -177,11 +177,11 @@ async fn with_no_backup_key_nothing_is_made_and_a_rotated_key_is_the_one_used_af
     assert_eq!(r.status(), 503);
     assert_eq!(r.json::<serde_json::Value>().await.unwrap()["error"], "backup_key_missing");
     set_key(&t).await;
-    let first = askbar_service::tar::read(&download(&t).await.bytes().await.unwrap()).unwrap();
+    let first = tetera_service::tar::read(&download(&t).await.bytes().await.unwrap()).unwrap();
     let first_fp = serde_json::from_slice::<backup::Manifest>(&first[0].1).unwrap().key_fingerprint;
     let other = "a second backup passphrase 2222";
     assert_eq!(t.call(M::POST, "/api/admin/v1/backup/rotate-key", json!({ "passphrase": other, "confirm": other })).await.0, 200);
-    let second = askbar_service::tar::read(&download(&t).await.bytes().await.unwrap()).unwrap();
+    let second = tetera_service::tar::read(&download(&t).await.bytes().await.unwrap()).unwrap();
     let m = serde_json::from_slice::<backup::Manifest>(&second[0].1).unwrap();
     assert_ne!(m.key_fingerprint, first_fp, "the new key is used");
     // The new bundle carries the new protected key: the old passphrase does not open it, the new one does.
@@ -205,7 +205,7 @@ async fn the_auditors_store_is_last_in_the_bundle_and_no_work_file_is_left_behin
     };
     let before = leftovers();
     for _ in 0..2 {
-        let files = askbar_service::tar::read(&download(&t).await.bytes().await.unwrap()).unwrap();
+        let files = tetera_service::tar::read(&download(&t).await.bytes().await.unwrap()).unwrap();
         assert_eq!(files.last().unwrap().0, "audit.age", "the auditor's export goes last (ADR 0013)");
         assert_eq!(files.iter().filter(|(n, _)| n.contains("audit")).count(), 1, "one export of the store, and nothing else of it");
     }
@@ -228,12 +228,12 @@ async fn an_api_key_may_download_it_since_it_is_encrypted_and_the_download_is_re
     set_key(&t).await;
     let key = {
         let db = t.admin.db.lock().await;
-        askbar_admin::api_key::create(db.conn(), "ci", askbar_admin::auth::now()).unwrap().1
+        tetera_admin::api_key::create(db.conn(), "ci", tetera_admin::auth::now()).unwrap().1
     };
     let r = t.http.get(format!("{}/api/admin/v1/backup", t.adm)).bearer_auth(&key).send().await.unwrap();
     assert_eq!(r.status(), 200);
     let bytes = r.bytes().await.unwrap();
-    assert!(askbar_service::tar::read(&bytes).is_some());
+    assert!(tetera_service::tar::read(&bytes).is_some());
     let rows = t.rig.rows("SELECT outcome, detail_json FROM admin_actions WHERE category = 'backup' ORDER BY at, rowid");
     let text = format!("{rows:?}");
     assert!(text.contains("requested") && text.contains("done") && text.contains("admin.age") && text.contains("fingerprint"), "{text}");
@@ -250,7 +250,7 @@ async fn the_real_age_tool_opens_the_bundle_with_the_passphrase_alone() {
     let bytes = download(&t).await.bytes().await.unwrap();
     let dir = t.dir.join("age-interop");
     std::fs::create_dir_all(&dir).unwrap();
-    for (name, data) in askbar_service::tar::read(&bytes).unwrap() {
+    for (name, data) in tetera_service::tar::read(&bytes).unwrap() {
         if name.ends_with(".age") {
             std::fs::write(dir.join(&name), data).unwrap();
         }
@@ -288,7 +288,7 @@ async fn fake_alerter(t: &common::T, how: Alerter) {
     use axum::http::{HeaderMap, StatusCode};
     let recipient = {
         let db = t.admin.db.lock().await;
-        askbar_admin::db::active_backup_key(db.conn()).unwrap().unwrap().recipient
+        tetera_admin::db::active_backup_key(db.conn()).unwrap().unwrap().recipient
     };
     let handler = move |State((how, recipient)): State<(Alerter, String)>, h: HeaderMap| async move {
         if h.get("authorization").and_then(|v| v.to_str().ok()) != Some(&format!("Bearer {ALERTER_TOKEN}")) {
@@ -297,8 +297,8 @@ async fn fake_alerter(t: &common::T, how: Alerter) {
         match how {
             Alerter::Works => {
                 let mut tar = Vec::new();
-                askbar_service::tar::append(&mut tar, "ledger.json", ALERTER_STATE.as_bytes(), 0);
-                askbar_service::tar::finish(&mut tar);
+                tetera_service::tar::append(&mut tar, "ledger.json", ALERTER_STATE.as_bytes(), 0);
+                tetera_service::tar::finish(&mut tar);
                 (StatusCode::OK, backup::encrypt(&recipient, &tar).unwrap())
             }
             Alerter::NoKey => (StatusCode::SERVICE_UNAVAILABLE, br#"{"error":"backup_key_missing"}"#.to_vec()),
@@ -307,17 +307,17 @@ async fn fake_alerter(t: &common::T, how: Alerter) {
     };
     let app = axum::Router::new().route("/api/alerter/v1/exports", axum::routing::post(handler)).with_state((how, recipient));
     let url = common::serve(app).await;
-    t.admin.alerter.set(askbar_admin::alerter_link::AlerterLink::new(&url, ALERTER_TOKEN.into())).ok().unwrap();
+    t.admin.alerter.set(tetera_admin::alerter_link::AlerterLink::new(&url, ALERTER_TOKEN.into())).ok().unwrap();
 }
 
-/// A thread for the supervisor in the `askbar-cpa` image: it answers an `export-request` by writing the marker, encrypted to the
+/// A thread for the supervisor in the `tetera-cpa` image: it answers an `export-request` by writing the marker, encrypted to the
 /// recipient in the request, to `export.age`, and a done file with the request's id. `ok = false` makes it say no.
 fn fake_supervisor(t: &common::T, ok: bool) {
     let dir = t.dir.join("cpa-config");
     std::fs::create_dir_all(&dir).unwrap();
-    t.admin.set_cpa(askbar_admin::cpa::CpaLink::in_dir(
+    t.admin.set_cpa(tetera_admin::cpa::CpaLink::in_dir(
         "http://127.0.0.1:1",
-        askbar_admin::cpa::Keys { api_key: CPA_API.into(), control_secret: CPA_SECRET.into() },
+        tetera_admin::cpa::Keys { api_key: CPA_API.into(), control_secret: CPA_SECRET.into() },
         dir.clone(),
     ));
     std::thread::spawn(move || {
@@ -333,8 +333,8 @@ fn fake_supervisor(t: &common::T, ok: bool) {
             seen = id.clone();
             if ok {
                 let mut tar = Vec::new();
-                askbar_service::tar::append(&mut tar, "claude-a.json", LOGIN.as_bytes(), 0);
-                askbar_service::tar::finish(&mut tar);
+                tetera_service::tar::append(&mut tar, "claude-a.json", LOGIN.as_bytes(), 0);
+                tetera_service::tar::finish(&mut tar);
                 std::fs::write(dir.join("export.age"), backup::encrypt(req["recipient"].as_str().unwrap(), &tar).unwrap()).unwrap();
             }
             std::fs::write(dir.join("export-done"), json!({ "id": id, "ok": ok }).to_string()).unwrap();
@@ -349,7 +349,7 @@ async fn the_alerters_and_cpas_exports_follow_the_servers_and_the_passphrase_ope
     fake_alerter(&t, Alerter::Works).await;
     fake_supervisor(&t, true);
     let bytes = download(&t).await.bytes().await.unwrap();
-    let files = askbar_service::tar::read(&bytes).unwrap();
+    let files = tetera_service::tar::read(&bytes).unwrap();
     let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
     assert_eq!(names, ["manifest.json", "backup-key.age", "admin.age", "server.age", "alerter.age", "cpa.age", "audit.age"]);
     let get = |name: &str| files.iter().find(|(n, _)| n == name).unwrap().1.clone();
@@ -366,9 +366,9 @@ async fn the_alerters_and_cpas_exports_follow_the_servers_and_the_passphrase_ope
         assert!(!bytes.windows(marker.len()).any(|w| w == marker.as_bytes()), "{marker} is in the bundle in the clear");
     }
     let identity = backup::unlock(&get("backup-key.age"), PASS).unwrap();
-    let alerter = askbar_service::tar::read(&backup::decrypt(&identity, &get("alerter.age")).unwrap()).unwrap();
+    let alerter = tetera_service::tar::read(&backup::decrypt(&identity, &get("alerter.age")).unwrap()).unwrap();
     assert_eq!(alerter, vec![("ledger.json".to_string(), ALERTER_STATE.as_bytes().to_vec())]);
-    let cpa = askbar_service::tar::read(&backup::decrypt(&identity, &get("cpa.age")).unwrap()).unwrap();
+    let cpa = tetera_service::tar::read(&backup::decrypt(&identity, &get("cpa.age")).unwrap()).unwrap();
     assert_eq!(cpa, vec![("claude-a.json".to_string(), LOGIN.as_bytes().to_vec())]);
     // The plain copies on the shared volume do not stay: the export file is emptied once it has been taken.
     assert_eq!(std::fs::read(t.dir.join("cpa-config/export.age")).unwrap().len(), 0);

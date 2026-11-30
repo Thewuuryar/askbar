@@ -3,13 +3,13 @@
 //! the server together, or not at all.
 
 mod common;
-use askbar_admin::server_link::{self, ServerLink};
-use askbar_admin::{web, AdminDb, AdminState};
-use askbar_server::AppState;
 use reqwest::Method as M;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
+use tetera_admin::server_link::{self, ServerLink};
+use tetera_admin::{web, AdminDb, AdminState};
+use tetera_server::AppState;
 
 const PW: &str = "correct horse battery";
 const KEY: &str = "sk-live-VERY-SECRET-123";
@@ -23,7 +23,7 @@ struct T {
     server: Arc<AppState>,
     dir: PathBuf,
     #[allow(dead_code)]
-    gateway: Arc<askbar_model_gateway::Gateway>,
+    gateway: Arc<tetera_model_gateway::Gateway>,
 }
 
 impl Drop for T {
@@ -70,16 +70,16 @@ async fn fake_llm() -> String {
 
 /// `reachable = false` points the admin at an address where nothing listens.
 async fn start(reachable: bool) -> T {
-    let dir = std::env::temp_dir().join(format!("askbar-adminapi-{}", ulid::Ulid::new()));
-    let (token_file, hash_file) = askbar_bootstrap::install_for_tests(&dir);
+    let dir = std::env::temp_dir().join(format!("tetera-adminapi-{}", ulid::Ulid::new()));
+    let (token_file, hash_file) = tetera_bootstrap::install_for_tests(&dir);
     let token = std::fs::read_to_string(token_file).unwrap();
 
-    let sdb = askbar_server::Db::open_in_memory().unwrap();
+    let sdb = tetera_server::Db::open_in_memory().unwrap();
     sdb.seed_server().unwrap();
-    let server = AppState::new(sdb, askbar_server::MIN_CLIENT);
-    let api = serve(askbar_server::client_router(server.clone())).await;
+    let server = AppState::new(sdb, tetera_server::MIN_CLIENT);
+    let api = serve(tetera_server::client_router(server.clone())).await;
     let server_api_url = if reachable {
-        serve(askbar_server::server_api::router(server.clone(), hash_file.clone())).await
+        serve(tetera_server::server_api::router(server.clone(), hash_file.clone())).await
     } else {
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         format!("http://{}", l.local_addr().unwrap()) // dropped: nothing listens
@@ -94,14 +94,14 @@ async fn start(reachable: bool) -> T {
     // The gateway holds the keys the admin gives it and does the model lists and provider tests (ADR 0054); with
     // `reachable` false it is down too.
     // The provider test is on record before the provider is called, so this gateway has an auditor (kept for the test).
-    let rig: &'static askbar_server::testing::Rig = Box::leak(Box::new(askbar_server::testing::Rig::start().await));
+    let rig: &'static tetera_server::testing::Rig = Box::leak(Box::new(tetera_server::testing::Rig::start().await));
     let (gateway, gateway_link) = common::start_gateway(&dir, reachable, rig).await;
     admin.gateway.set(gateway_link).ok().unwrap();
-    let adm = serve(askbar_admin::router(admin.clone())).await;
+    let adm = serve(tetera_admin::router(admin.clone())).await;
     let http = reqwest::Client::new();
     let r = http
         .post(format!("{adm}/api/admin/v1/session"))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .json(&json!({ "password": PW }))
         .send()
         .await
@@ -112,7 +112,7 @@ async fn start(reachable: bool) -> T {
 
 impl T {
     async fn call(&self, m: M, path: &str, body: Option<Value>) -> (u16, Value) {
-        let mut r = self.http.request(m, format!("{}{path}", self.adm)).header("x-askbar-admin", "1").header("cookie", &self.cookie);
+        let mut r = self.http.request(m, format!("{}{path}", self.adm)).header("x-tetera-admin", "1").header("cookie", &self.cookie);
         if let Some(b) = body {
             r = r.json(&b);
         }
@@ -126,8 +126,8 @@ impl T {
         let (st, _) = self.call(M::PUT, "/api/admin/v1/setup/audit-key", Some(json!({ "passphrase": pass, "confirm": pass }))).await;
         assert_eq!(st, 200);
     }
-    fn snapshot(&self) -> Option<askbar_proto::Snapshot> {
-        askbar_server::snapshot::current(&self.server.db.lock().unwrap()).unwrap()
+    fn snapshot(&self) -> Option<tetera_proto::Snapshot> {
+        tetera_server::snapshot::current(&self.server.db.lock().unwrap()).unwrap()
     }
     async fn admin_rows(&self, sql: &str) -> i64 {
         self.admin.db.lock().await.conn().query_row(sql, [], |r| r.get(0)).unwrap()
@@ -222,7 +222,7 @@ async fn with_the_server_down_changes_get_502_and_nothing_is_saved() {
         (M::POST, "/api/admin/v1/providers", Some(provider("p", llm, Some(KEY)))),
         (M::GET, "/api/admin/v1/clients", None),
         (M::POST, "/api/admin/v1/users/U1/pairing-keys", Some(json!({ "name": "laptop" }))),
-        (M::PUT, "/api/admin/v1/settings", Some(json!({ "system_prompt": "x", "display": askbar_proto::DisplaySettings::default() }))),
+        (M::PUT, "/api/admin/v1/settings", Some(json!({ "system_prompt": "x", "display": tetera_proto::DisplaySettings::default() }))),
         (M::POST, "/api/admin/v1/clients/d1/revoke", None),
         // The backup key's public half goes to the server in the snapshot, so with the server down it is not kept (ADR 0013).
         (
@@ -286,7 +286,7 @@ async fn a_pairing_string_pairs_a_client_which_can_then_be_revoked() {
     let t = start(true).await;
     let (st, out) = t.call(M::POST, "/api/admin/v1/users/U1/pairing-keys", Some(json!({ "name": "Work laptop" }))).await;
     assert_eq!(st, 200);
-    let (url, code) = askbar_proto::decode_pairing(out["pairing"].as_str().unwrap()).expect("a pairing key");
+    let (url, code) = tetera_proto::decode_pairing(out["pairing"].as_str().unwrap()).expect("a pairing key");
     assert_eq!(
         url,
         format!("https://{}", t.adm.trim_start_matches("http://")),
@@ -304,7 +304,7 @@ async fn a_pairing_string_pairs_a_client_which_can_then_be_revoked() {
     let pair = || {
         t.http
             .post(format!("{}/api/client/v1/pairings", t.api))
-            .header("x-askbar-client-version", "0.6.0")
+            .header("x-tetera-client-version", "0.6.0")
             .json(&json!({ "code": code }))
             .send()
     };
@@ -313,7 +313,7 @@ async fn a_pairing_string_pairs_a_client_which_can_then_be_revoked() {
     let token = r.json::<Value>().await.unwrap()["token"].as_str().unwrap().to_string();
     assert_eq!(pair().await.unwrap().status(), 401, "a second use fails");
 
-    let whoami = || t.http.get(format!("{}/api/client/v1/me", t.api)).bearer_auth(&token).header("x-askbar-client-version", "0.6.0").send();
+    let whoami = || t.http.get(format!("{}/api/client/v1/me", t.api)).bearer_auth(&token).header("x-tetera-client-version", "0.6.0").send();
     assert_eq!(whoami().await.unwrap().status(), 204);
     let (_, clients) = t.call(M::GET, "/api/admin/v1/clients", None).await;
     assert_eq!((clients[0]["name"].as_str(), clients[0]["revoked"].clone()), (Some("Work laptop"), json!(false)));
@@ -330,9 +330,9 @@ async fn a_pairing_string_pairs_a_client_which_can_then_be_revoked() {
 #[tokio::test]
 async fn the_pairing_string_uses_the_public_https_name_when_https_is_on() {
     let t = start(true).await;
-    t.admin.db.lock().await.conn().execute("UPDATE network_settings SET tls_enabled = 1, hostname = 'askbar.example.com'", []).unwrap();
+    t.admin.db.lock().await.conn().execute("UPDATE network_settings SET tls_enabled = 1, hostname = 'tetera.example.com'", []).unwrap();
     let (_, out) = t.call(M::POST, "/api/admin/v1/users/U1/pairing-keys", Some(json!({}))).await;
-    assert_eq!(askbar_proto::decode_pairing(out["pairing"].as_str().unwrap()).unwrap().0, "https://askbar.example.com");
+    assert_eq!(tetera_proto::decode_pairing(out["pairing"].as_str().unwrap()).unwrap().0, "https://tetera.example.com");
 }
 
 #[tokio::test]
@@ -347,7 +347,7 @@ async fn provider_billing_and_prices_round_trip_reach_the_server_and_are_validat
     assert_eq!((&list[0]["billing"], &list[0]["price_in"]), (&json!("metered"), &json!(null)));
     assert!(list[0].get("allow_as_fallback").is_none(), "there is no provider fallback (ADR 0014)");
     let sp = t.snapshot().unwrap().providers.into_iter().find(|p| p.id == id).unwrap();
-    assert_eq!((sp.billing, sp.price_in, sp.price_out, sp.price_cached_in), (askbar_proto::Billing::Metered, None, None, None));
+    assert_eq!((sp.billing, sp.price_in, sp.price_out, sp.price_cached_in), (tetera_proto::Billing::Metered, None, None, None));
 
     // Setting them: stored, listed and pushed.
     let mut full = base.clone();
@@ -366,7 +366,7 @@ async fn provider_billing_and_prices_round_trip_reach_the_server_and_are_validat
     let sp = t.snapshot().unwrap().providers.into_iter().find(|p| p.id == id).unwrap();
     assert_eq!(
         (sp.billing, sp.price_in, sp.price_out, sp.price_cached_in),
-        (askbar_proto::Billing::Subscription, Some(2.5), Some(10.0), Some(0.0))
+        (tetera_proto::Billing::Subscription, Some(2.5), Some(10.0), Some(0.0))
     );
     assert!(!t.snapshot().unwrap().providers.iter().any(|p| serde_json::to_string(p).unwrap().contains("fallback")));
 
@@ -405,7 +405,7 @@ async fn provider_billing_and_prices_round_trip_reach_the_server_and_are_validat
 #[tokio::test]
 async fn the_history_limit_round_trips_reaches_the_server_and_is_range_checked() {
     let t = start(true).await;
-    let disp = serde_json::to_value(askbar_proto::DisplaySettings::default()).unwrap();
+    let disp = serde_json::to_value(tetera_proto::DisplaySettings::default()).unwrap();
     let get = || async { t.call(M::GET, "/api/admin/v1/settings", None).await.1["history_turns"].clone() };
     assert_eq!(get().await, json!(0), "the whole conversation until one is set");
 
@@ -430,7 +430,7 @@ async fn the_history_limit_round_trips_reaches_the_server_and_is_range_checked()
 #[tokio::test]
 async fn the_generation_timeout_round_trips_reaches_the_server_and_is_range_checked() {
     let t = start(true).await;
-    let disp = serde_json::to_value(askbar_proto::DisplaySettings::default()).unwrap();
+    let disp = serde_json::to_value(tetera_proto::DisplaySettings::default()).unwrap();
     let (_, s) = t.call(M::GET, "/api/admin/v1/settings", None).await;
     assert_eq!(s["generation_timeout_secs"], json!(300), "the default until one is set");
 
@@ -463,7 +463,7 @@ async fn the_generation_timeout_round_trips_reaches_the_server_and_is_range_chec
 #[tokio::test]
 async fn the_kill_switch_and_its_abort_setting_round_trip_and_reach_the_server() {
     let t = start(true).await;
-    let disp = serde_json::to_value(askbar_proto::DisplaySettings::default()).unwrap();
+    let disp = serde_json::to_value(tetera_proto::DisplaySettings::default()).unwrap();
     let (_, s) = t.call(M::GET, "/api/admin/v1/settings", None).await;
     assert_eq!((&s["kill_switch"], &s["kill_switch_aborts_running"]), (&json!(false), &json!(true)), "off, and aborting by default");
     assert!(t.snapshot().is_none() || !t.snapshot().unwrap().kill_switch);
@@ -496,7 +496,7 @@ async fn the_kill_switch_and_its_abort_setting_round_trip_and_reach_the_server()
 async fn settings_and_per_user_display_defaults_reach_the_server() {
     let t = start(true).await;
     let (_, s) = t.call(M::GET, "/api/admin/v1/settings", None).await;
-    assert_eq!(s["system_prompt"].as_str(), Some(askbar_proto::DEFAULT_SYSTEM_PROMPT), "the built-in prompt until one is set");
+    assert_eq!(s["system_prompt"].as_str(), Some(tetera_proto::DEFAULT_SYSTEM_PROMPT), "the built-in prompt until one is set");
     assert_eq!(s["display"]["width"], json!(720));
     assert_eq!(s["display"]["newest_first"], json!(false), "oldest first until set");
 
@@ -542,7 +542,7 @@ async fn all_of_it_needs_a_session() {
         (M::PUT, "/api/admin/v1/users/x/display-defaults"),
         (M::GET, "/api/admin/v1/backup"),
     ] {
-        let r = t.http.request(m, format!("{}{path}", t.adm)).header("x-askbar-admin", "1").json(&json!({})).send().await.unwrap();
+        let r = t.http.request(m, format!("{}{path}", t.adm)).header("x-tetera-admin", "1").json(&json!({})).send().await.unwrap();
         assert_eq!(r.status(), 401, "{path}");
     }
 }
@@ -556,7 +556,7 @@ async fn the_admin_api_key_is_shown_once_listed_by_name_and_revoked() {
     let (st, made) = t.call(M::POST, "/api/admin/v1/keys", Some(json!({ "name": " build server " }))).await;
     assert_eq!(st, 201, "{made}");
     let key = made["key"].as_str().unwrap().to_string();
-    assert!(key.starts_with("askbar-admin-"), "{key}");
+    assert!(key.starts_with("tetera-admin-"), "{key}");
     assert_eq!((made["name"].as_str(), made["scope"].as_str()), (Some("build server"), Some("admin")));
     let id = made["id"].as_str().unwrap().to_string();
     // Afterwards: a name and times.
@@ -603,7 +603,7 @@ async fn the_key_routes_need_a_session_and_a_key_cannot_make_or_revoke_keys() {
         (reqwest::Method::POST, "/api/admin/v1/keys"),
         (reqwest::Method::DELETE, "/api/admin/v1/keys/x"),
     ] {
-        let signed_out = t.http.request(m.clone(), format!("{}{path}", t.adm)).header("x-askbar-admin", "1").send().await.unwrap();
+        let signed_out = t.http.request(m.clone(), format!("{}{path}", t.adm)).header("x-tetera-admin", "1").send().await.unwrap();
         assert_eq!(signed_out.status(), 401, "{m} {path} with nothing");
         let with_key =
             t.http.request(m.clone(), format!("{}{path}", t.adm)).bearer_auth(&key).json(&json!({ "name": "evil" })).send().await.unwrap();
@@ -665,11 +665,11 @@ async fn users_are_made_here_reach_the_server_and_each_gets_its_own_pairing_keys
     // A pairing key for Alice pairs a client that belongs to Alice.
     let (st, out) = t.call(M::POST, &format!("/api/admin/v1/users/{alice}/pairing-keys"), Some(json!({ "name": "Alice's laptop" }))).await;
     assert_eq!(st, 200);
-    let p = askbar_proto::Pairing::decode(out["pairing"].as_str().unwrap()).unwrap();
+    let p = tetera_proto::Pairing::decode(out["pairing"].as_str().unwrap()).unwrap();
     let r = t
         .http
         .post(format!("{}/api/client/v1/pairings", t.api))
-        .header("x-askbar-client-version", "0.6.0")
+        .header("x-tetera-client-version", "0.6.0")
         .json(&json!({ "code": p.code }))
         .send()
         .await

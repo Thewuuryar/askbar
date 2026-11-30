@@ -1,10 +1,10 @@
-# Askbar guide
+# Tetera guide
 
-The details behind the [README](../README.md): how Askbar is put together, how to run, configure, upgrade and back up the server, the desktop app in full, the tests, and what is and is not verified.
+The details behind the [README](../README.md): how Tetera is put together, how to run, configure, upgrade and back up the server, the desktop app in full, the tests, and what is and is not verified.
 
-This page describes Askbar v1 as built. The design and the reasons for it are in [architecture.md](architecture.md) and the [ADRs](adr/README.md). Where they disagree, build to the ADR.
+This page describes Tetera v1 as built. The design and the reasons for it are in [architecture.md](architecture.md) and the [ADRs](adr/README.md). Where they disagree, build to the ADR.
 
-## What Askbar does
+## What Tetera does
 
 - **Conversation only.** The model gets text in and returns text out. There are no tools, no shell, no file access, and the window is granted no filesystem or network permissions (`clients/desktop/src-tauri/capabilities/default.json`). Only the Rust side talks to your provider.
 - **Any provider.** Anthropic, or anything that speaks the OpenAI `/chat/completions` protocol (OpenAI, OpenRouter, Ollama, LM Studio, vLLM, Groq, ...).
@@ -16,15 +16,15 @@ This page describes Askbar v1 as built. The design and the reasons for it are in
 
 ## How it fits together
 
-Askbar is a desktop client and a small set of containers:
+Tetera is a desktop client and a small set of containers:
 
 - **Desktop client** (Tauri): the popup. It pairs with one server and holds only its address, a hotkey, optional display overrides, the hash of the server's pinned certificate (written at pairing) and a client token (in the OS keychain).
-- **`askbar-server`**: the client API. It stores conversations and asks `model-gateway` for each reply; it holds no provider key and has no route to the internet. It has no web UI and no login.
-- **`askbar-model-gateway`**: holds the provider keys in memory and calls the providers ([ADR 0054](adr/0054-model-gateway.md)).
-- **`askbar-auditor`**: keeps the audit store and its hash chain; it has no route out ([The auditor](#the-auditor)).
-- **`askbar-alerter`**: delivers alerts and checks for new releases ([The alerter](#the-alerter)).
-- **`askbar-caddy`** and **`askbar-cpa`**: the HTTPS front end, and CLIProxyAPI for a Claude or ChatGPT subscription.
-- **`askbar-admin`**: the admin site. It owns all configuration (providers, system prompt, display defaults, pairing codes, clients, network and HTTPS settings, limits and the kill switch) and pushes it to the server over a private server API. Its **Audit** page shows what the auditor recorded about every reply.
+- **`tetera-server`**: the client API. It stores conversations and asks `model-gateway` for each reply; it holds no provider key and has no route to the internet. It has no web UI and no login.
+- **`tetera-model-gateway`**: holds the provider keys in memory and calls the providers ([ADR 0054](adr/0054-model-gateway.md)).
+- **`tetera-auditor`**: keeps the audit store and its hash chain; it has no route out ([The auditor](#the-auditor)).
+- **`tetera-alerter`**: delivers alerts and checks for new releases ([The alerter](#the-alerter)).
+- **`tetera-caddy`** and **`tetera-cpa`**: the HTTPS front end, and CLIProxyAPI for a Claude or ChatGPT subscription.
+- **`tetera-admin`**: the admin site. It owns all configuration (providers, system prompt, display defaults, pairing codes, clients, network and HTTPS settings, limits and the kill switch) and pushes it to the server over a private server API. Its **Audit** page shows what the auditor recorded about every reply.
 
 There is no standalone mode: the client always talks to a server.
 
@@ -36,7 +36,7 @@ flowchart TB
     clients["Clients"]
     adminUser["Admin user or script"]
 
-    subgraph host["Askbar host"]
+    subgraph host["Tetera host"]
         caddy["<b>caddy</b><br/>Only published ports, with direct certificate access<br/>Admin limited to private addresses"]
         server["<b>server</b><br/>Chats and space files<br/>No provider keys, no outbound route"]
         auditor["<b>auditor</b><br/>Append-only log, hash chain<br/>No outbound route"]
@@ -107,10 +107,10 @@ Until the app is paired it shows how to pair. Tray icon > **Pair with server...*
 
 The app reads the token from the keychain once per launch. On macOS a build from `npm run dev` is unsigned, so after each rebuild macOS asks once for the keychain password before that build can read the token; **Always Allow** covers that build until the next rebuild.
 
-`client.yaml` (`~/.config/askbar/` on Linux, `~/Library/Application Support/askbar/` on macOS, `%APPDATA%\askbar\` on Windows; `ASKBAR_CLIENT_CONFIG` points at a different file, which is how you run a second profile) holds only the following, plus the hash of the server's certificate that the app writes itself when it pairs:
+`client.yaml` (`~/.config/tetera/` on Linux, `~/Library/Application Support/tetera/` on macOS, `%APPDATA%\tetera\` on Windows; `TETERA_CLIENT_CONFIG` points at a different file, which is how you run a second profile) holds only the following, plus the hash of the server's certificate that the app writes itself when it pairs:
 
 ```yaml
-server_url: https://askbar.example.com
+server_url: https://tetera.example.com
 hotkey: "Ctrl+Shift+Space"
 allow_insecure: false          # a client refuses http:// unless the server is on this machine or this is true
 ui:                            # optional; anything left out follows the server's defaults
@@ -131,9 +131,9 @@ The model you chose for new chats and your other preferences are stored on the s
 | Ctrl+N | new conversation |
 | Ctrl+Shift+C | copy the last reply |
 
-**What the app tells you.** Above the input box a line says "AI can make mistakes. Check important information." After you pair, and again whenever it changes, the app shows a **privacy notice**: what Askbar records, who can open it, and how many days audit records are kept, with a **Got it** button. The app does not send anything back: your administrator made you a user, which assumes your consent, so it only remembers which version of the notice it last showed. The administrator can change the wording of either, or turn either off, in **Settings > What people are told**; changing the wording or the audit retention shows the notice again. Each deployer is responsible for consent, notice and the law where they are (for minors, employees and other countries): the default wording is a start, not legal advice.
+**What the app tells you.** Above the input box a line says "AI can make mistakes. Check important information." After you pair, and again whenever it changes, the app shows a **privacy notice**: what Tetera records, who can open it, and how many days audit records are kept, with a **Got it** button. The app does not send anything back: your administrator made you a user, which assumes your consent, so it only remembers which version of the notice it last showed. The administrator can change the wording of either, or turn either off, in **Settings > What people are told**; changing the wording or the audit retention shows the notice again. Each deployer is responsible for consent, notice and the law where they are (for minors, employees and other countries): the default wording is a start, not legal advice.
 
-The footer shows the model for this chat, the five key hints and a **Source** link to the project's source code (Askbar is free software under the AGPL-3.0-or-later). The link asks first, like every link: the bar shows its whole address, and nothing opens until you press Open.
+The footer shows the model for this chat, the five key hints and a **Source** link to the project's source code (Tetera is free software under the AGPL-3.0-or-later). The link asks first, like every link: the bar shows its whole address, and nothing opens until you press Open.
 
 In the history panel, click a conversation to reopen it. Delete needs two clicks ("Delete" then "Delete?"), and removes the conversation and its messages. Ctrl is used on macOS too, since Cmd+H and Cmd+N belong to the system.
 
@@ -174,7 +174,7 @@ A research report answers a question at more length, from several web pages. It 
 
 `Super+A` is accepted (`hotkey: "Super+A"`) and works on X11, but Windows reserves it for Quick Settings and GNOME for the app grid, so the default is `Ctrl+Shift+Space`. If a hotkey can't be registered, the window opens with the reason.
 
-**Wayland** does not allow ordinary apps to register global hotkeys. Bind a shortcut in your desktop's keyboard settings to the command `askbar`. Running it while Askbar is already running toggles the window instead of starting a second copy. This also works on any platform.
+**Wayland** does not allow ordinary apps to register global hotkeys. Bind a shortcut in your desktop's keyboard settings to the command `tetera`. Running it while Tetera is already running toggles the window instead of starting a second copy. This also works on any platform.
 
 ## Server
 
@@ -191,20 +191,20 @@ That starts these containers, with `bootstrap` (no network, exits when it has ma
 
 | Container | Runs as | Network | Published |
 |---|---|---|---|
-| `askbar-caddy` | root (group 10001) | `edge`, `client-api`, `audit-caddy` | **443, 80** |
-| `askbar-server` | uid 10002 | `client-api`, `server-api`, `gateway-server`, `audit-server` | nothing |
-| `askbar-admin` | uid 10001 | `server-api`, `cpa-admin`, `audit-admin`, `gateway-admin`, `alerter-admin` | nothing (a unix socket) |
-| `askbar-auditor` | uid 10003 | `audit-admin`, `audit-alerter`, `audit-caddy`, `audit-model-gateway`, `audit-server` only | nothing |
-| `askbar-model-gateway` | uid 10004 | `gateway-server`, `gateway-admin`, `audit-model-gateway`, `cpa-gateway`, `egress-model-gateway` | nothing |
-| `askbar-alerter` | uid 10005 | `audit-alerter`, `alerter-admin`, `egress-alerter` | nothing |
-| `askbar-cpa` | root (group 10001) | `cpa-admin`, `cpa-gateway`, `egress-cpa` | nothing |
-| `askbar-egress-proxy` | uid 10006 | `egress-admin`, `egress-model-gateway`, `egress-cpa`, `egress-alerter`, `egress-outbound` | nothing |
+| `tetera-caddy` | root (group 10001) | `edge`, `client-api`, `audit-caddy` | **443, 80** |
+| `tetera-server` | uid 10002 | `client-api`, `server-api`, `gateway-server`, `audit-server` | nothing |
+| `tetera-admin` | uid 10001 | `server-api`, `cpa-admin`, `audit-admin`, `gateway-admin`, `alerter-admin` | nothing (a unix socket) |
+| `tetera-auditor` | uid 10003 | `audit-admin`, `audit-alerter`, `audit-caddy`, `audit-model-gateway`, `audit-server` only | nothing |
+| `tetera-model-gateway` | uid 10004 | `gateway-server`, `gateway-admin`, `audit-model-gateway`, `cpa-gateway`, `egress-model-gateway` | nothing |
+| `tetera-alerter` | uid 10005 | `audit-alerter`, `alerter-admin`, `egress-alerter` | nothing |
+| `tetera-cpa` | root (group 10001) | `cpa-admin`, `cpa-gateway`, `egress-cpa` | nothing |
+| `tetera-egress-proxy` | uid 10006 | `egress-admin`, `egress-model-gateway`, `egress-cpa`, `egress-alerter`, `egress-outbound` | nothing |
 
 `server-api` is an `internal` network shared by the admin and the server's server API. No address is fixed: the server has the alias `server-api-host` on that network only, listens on the address it resolves to (port 8082), and the admin calls `http://server-api-host:8082`. So the server API answers on `server-api` and nowhere else. Caddy is the only thing the outside world can reach.
 
 ### Docker networks
 
-Askbar gives each link between two services its own network, so a service reaches only the services it has to ([architecture.md](architecture.md#links)). The stack has eighteen networks (`edge`, `client-api`, `server-api`, `cpa-admin`, `cpa-gateway`, `audit-admin`, `audit-alerter`, `audit-caddy`, `audit-model-gateway`, `audit-server`, `alerter-admin`, `gateway-admin`, `gateway-server`, `egress-admin`, `egress-model-gateway`, `egress-cpa`, `egress-alerter` and `egress-outbound`). Each network takes a subnet from Docker's address pools, and with Docker's default settings a host has about 30 to share between all its Compose projects. When they run out, `docker compose up` fails with:
+Tetera gives each link between two services its own network, so a service reaches only the services it has to ([architecture.md](architecture.md#links)). The stack has eighteen networks (`edge`, `client-api`, `server-api`, `cpa-admin`, `cpa-gateway`, `audit-admin`, `audit-alerter`, `audit-caddy`, `audit-model-gateway`, `audit-server`, `alerter-admin`, `gateway-admin`, `gateway-server`, `egress-admin`, `egress-model-gateway`, `egress-cpa`, `egress-alerter` and `egress-outbound`). Each network takes a subnet from Docker's address pools, and with Docker's default settings a host has about 30 to share between all its Compose projects. When they run out, `docker compose up` fails with:
 
 ```text
 could not find an available, non-overlapping IPv4 address pool among the defaults to assign to the network
@@ -220,9 +220,9 @@ The fix is to give Docker smaller subnets, so the same address range holds many 
 }
 ```
 
-That gives 4,096 networks of 254 addresses each, plenty for Askbar and any other projects on the host. Pick a `base` your home network or VPN does not use. If yours uses part of `172.16.0.0/12`, use a range such as `10.200.0.0/16` (256 networks) instead. Networks that already exist keep their subnets. Run `docker compose down` and then `docker compose up -d` to recreate Askbar's from the new pools.
+That gives 4,096 networks of 254 addresses each, plenty for Tetera and any other projects on the host. Pick a `base` your home network or VPN does not use. If yours uses part of `172.16.0.0/12`, use a range such as `10.200.0.0/16` (256 networks) instead. Networks that already exist keep their subnets. Run `docker compose down` and then `docker compose up -d` to recreate Tetera's from the new pools.
 
-New Askbar networks never pin a subnet; Docker assigns them from these pools.
+New Tetera networks never pin a subnet; Docker assigns them from these pools.
 
 Every container has a read-only root filesystem, no Linux capabilities (Caddy keeps only the one to bind 80 and 443), no privilege gain, and limits on processes and memory; it writes only to its own volumes and a private `/tmp` ([ADR 0032](adr/0032-container-hardening.md)). Caddy, though root, reads the admin's certificate key and Cloudflare token (mode 640) and makes its admin socket through group 10001.
 
@@ -233,11 +233,11 @@ Every container has a read-only root filesystem, no Linux capabilities (Caddy ke
 
 ### First run
 
-From the first start Caddy serves HTTPS on port 443 of every address of the host, with a certificate the admin makes for this install (port 80 redirects). Open **`https://localhost/admin`** on the machine that runs Docker, or `https://<its address>/admin` from another machine, and accept the browser's warning. Until you set a host name, the admin site answers only private addresses (loopback, 10/8, 172.16/12, 192.168/16, Tailscale's 100.64/10 and the IPv6 equivalents) unless the allowlist names others. Caddy checks the connection's real source; a router or proxy that rewrites sources can make public traffic look private. A pairing key made now points at the address you opened the admin with and carries the certificate's fingerprint, so the app trusts exactly this certificate for this server (set `ASKBAR_PUBLIC_URL` in `.env` to choose another address). Once a host name and a real certificate are set (step 6) use `https://<hostname>/admin`.
+From the first start Caddy serves HTTPS on port 443 of every address of the host, with a certificate the admin makes for this install (port 80 redirects). Open **`https://localhost/admin`** on the machine that runs Docker, or `https://<its address>/admin` from another machine, and accept the browser's warning. Until you set a host name, the admin site answers only private addresses (loopback, 10/8, 172.16/12, 192.168/16, Tailscale's 100.64/10 and the IPv6 equivalents) unless the allowlist names others. Caddy checks the connection's real source; a router or proxy that rewrites sources can make public traffic look private. A pairing key made now points at the address you opened the admin with and carries the certificate's fingerprint, so the app trusts exactly this certificate for this server (set `TETERA_PUBLIC_URL` in `.env` to choose another address). Once a host name and a real certificate are set (step 6) use `https://<hostname>/admin`.
 
 1. Open the admin (above).
 2. Sign in as **`admin`** with the password **`admin`**. Every page but the password change refuses (403 `password_change_required`) until you choose your own: at least 10 characters, not `admin`. Anyone on a private address can use the published login until you do, so do it as soon as the stack is up.
-   - **Locked out?** On the host, `docker compose exec admin askbar-admin reset` puts the published login back (you must change it again at the next sign-in) and records the reset on the Services tab; then `docker compose restart admin` to sign out every session. If the admin is not running, use `docker compose run --rm admin reset` instead.
+   - **Locked out?** On the host, `docker compose exec admin tetera-admin reset` puts the published login back (you must change it again at the next sign-in) and records the reset on the Services tab; then `docker compose restart admin` to sign out every session. If the admin is not running, use `docker compose run --rm admin reset` instead.
 3. **Audit passphrase.** Setup asks for one: at least 20 characters. See *The Audit page* below; write it down.
 4. **Backup passphrase.** Setup asks for a second one, at least 20 characters and different from the audit passphrase. The admin makes an age key pair from it, keeps the public key and the private key protected by the passphrase, and forgets the passphrase: **it cannot be recovered**, and without it no backup can be opened, so keep it somewhere safe that is not this server. The Backup page shows the key's fingerprint and can rotate it (it needs a sign-in within the last 10 minutes). An install from before this is asked on its next visit.
 5. **Providers** > add one (Anthropic or OpenAI-compatible: after you enter the address and key, **Model** becomes a dropdown of what the provider offers) and press **Test**: it streams a short fixed message and shows pass or fail and the time to the first text; **Details** shows the request's path, the status and the timings, never the reply or a provider's error text. For a Claude or ChatGPT subscription use **Services** instead: *Connect Claude* / *Connect ChatGPT* (see *CLIProxyAPI*); no terminal is needed.
@@ -287,7 +287,7 @@ The admin makes CLIProxyAPI's config and API key itself (nobody copies a key any
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ASKBAR_PUBLIC_URL` | empty | address put in pairing keys until HTTPS is configured; with HTTPS on it is `https://<hostname>` |
+| `TETERA_PUBLIC_URL` | empty | address put in pairing keys until HTTPS is configured; with HTTPS on it is `https://<hostname>` |
 | `DATA_DIR` | `./data` | where the server's `control.db` and `spaces/` live on the host; must be writable by **uid 10002** |
 
 **Set in the admin site** instead of in files: admin password, hostname, certificate challenge, Cloudflare token, allowlist, the Let's Encrypt staging switch, the system prompt, display defaults and per-user defaults.
@@ -315,21 +315,21 @@ Each link between two services has its own token ([ADR 0004](adr/0004-bootstrap-
 
 ### The auditor
 
-The audit store has its own container, `askbar-auditor` ([ADR 0051](adr/0051-auditor.md), [ADR 0010](adr/0010-auditor.md)). It holds `audit.db` on its own volume, `auditor-data`, runs as uid 10003 with no capabilities, and has no route out: it joins only `audit-*` networks, each shared with one caller. There are five: `audit-admin` (the admin), `audit-server` (the server), `audit-model-gateway` (`model-gateway`), `audit-alerter` (the alerter) and `audit-caddy` (Caddy's access lines). Its API is `/api/audit/v1` ([docs/openapi/audit.v1.yaml](openapi/audit.v1.yaml)) and it is never public.
+The audit store has its own container, `tetera-auditor` ([ADR 0051](adr/0051-auditor.md), [ADR 0010](adr/0010-auditor.md)). It holds `audit.db` on its own volume, `auditor-data`, runs as uid 10003 with no capabilities, and has no route out: it joins only `audit-*` networks, each shared with one caller. There are five: `audit-admin` (the admin), `audit-server` (the server), `audit-model-gateway` (`model-gateway`), `audit-alerter` (the alerter) and `audit-caddy` (Caddy's access lines). Its API is `/api/audit/v1` ([docs/openapi/audit.v1.yaml](openapi/audit.v1.yaml)) and it is never public.
 
 **The server and `model-gateway` send it their records** (the gateway opens each reply's turn and try spans and waits for the acknowledgment before it calls a provider; the server adds the gates it passed, its sealed request and reply, and how the reply ended). The server has no audit store of its own. An install that predates the auditor may still have the server's old `audit-data` volume, which holds the earlier records: see [Deleting the retired volumes](#deleting-the-retired-volumes).
 
 - **Tokens.** Each link has its own, made by `bootstrap` ([Tokens between services](#tokens-between-services)). The auditor holds only their hashes, in `auditor-token`. These exist: `server-auditor` (the server's gate spans, sealed payloads and finish records), `model-gateway-auditor` (the gateway's spans, finish records and sealed payloads), `admin-auditor-append` (admin action records), `admin-auditor-read` (reads and retention), `admin-auditor-restore` (a restore into an empty store, nothing else), `alerter-auditor` (the alerter's delivery records) and `model-gateway-auditor-read` (status and token counts only, so the gateway can hold the budget). A link may call only its own routes, and the caller of a record is the one its token belongs to. No token can change or delete a record.
 - **The hash chain.** Every record the auditor takes (a span's start and finish, a sealed payload, an admin action, a prune) is chained: its entry holds a digest of the record and the hash of the entry before it, so changing or removing a record or an entry breaks the chain from there on. The entries are never deleted, not even by retention (they hold digests, not content). **The admin keeps the newest chain head** it has checked, every five minutes compares it with the auditor's, and about once an hour asks the auditor to check every record against its entry. A red banner on every admin page says what it found: **rollback** (the chain is shorter than the admin saw: an older copy of `audit.db` may have been put back, or records removed), **rewritten** (the entry the admin stored is gone or has another hash) or **edited** (records no longer match their entries). The sentence gives numbers and the kind of record, never its content, and it is also logged (`ALERT audit chain`). The banner goes away by itself when the auditor's chain is the one the admin stored again. The chain shows that records were changed; it does not show that a service told the truth. **Restoring `audit.db` from a backup on purpose** shows as a rollback, and the banner stays until the restored chain is the one the admin stored again. Records from before the chain existed are chained when the auditor first starts with it, so the chain proves nothing about them before that day.
-- **What the admin does is recorded, and refused without a record.** Every change an administrator makes in the admin site or through an admin API key is appended to the auditor **before** it is made: settings (the retention and the kill switch are named in the record, the prompt is not), providers and their tests, users, clients, pairing keys, API keys, the audit key, the admin password, restarts, the network settings, Cloudflare and CLIProxyAPI accounts, and the backup download. The configuration pushes to the server and to the gateway are recorded as actions of their own. If the auditor cannot take the record, the change is refused with a sentence ("The auditor cannot be reached, and every change is recorded first, so nothing was changed") and nothing is saved; reading still works. How each change ended (`done`, `refused` or `failed`) is appended afterwards. A record holds the route, whether a session or a key asked, the ids in the path and a few facts, never what was typed, a secret or message content. `askbar-admin reset` is recorded too, and does not reset the password when the auditor cannot take the record: bring the auditor back first. **The server and the gateway record the configuration version they apply** with their own tokens (`config` / `applied`), so the admin's claim of a push and the service's record sit side by side; a mismatch alert comes later. Sealed-content sessions are recorded too (see the Audit page above). Restores are recorded too (`backup/restore_inspect` and `backup/restore`). Not recorded: signing in and out.
+- **What the admin does is recorded, and refused without a record.** Every change an administrator makes in the admin site or through an admin API key is appended to the auditor **before** it is made: settings (the retention and the kill switch are named in the record, the prompt is not), providers and their tests, users, clients, pairing keys, API keys, the audit key, the admin password, restarts, the network settings, Cloudflare and CLIProxyAPI accounts, and the backup download. The configuration pushes to the server and to the gateway are recorded as actions of their own. If the auditor cannot take the record, the change is refused with a sentence ("The auditor cannot be reached, and every change is recorded first, so nothing was changed") and nothing is saved; reading still works. How each change ended (`done`, `refused` or `failed`) is appended afterwards. A record holds the route, whether a session or a key asked, the ids in the path and a few facts, never what was typed, a secret or message content. `tetera-admin reset` is recorded too, and does not reset the password when the auditor cannot take the record: bring the auditor back first. **The server and the gateway record the configuration version they apply** with their own tokens (`config` / `applied`), so the admin's claim of a push and the service's record sit side by side; a mismatch alert comes later. Sealed-content sessions are recorded too (see the Audit page above). Restores are recorded too (`backup/restore_inspect` and `backup/restore`). Not recorded: signing in and out.
 - **Caddy's access lines.** Every request Caddy handles is also one line to the auditor, on a network of its own, `audit-caddy`, shared by Caddy and the auditor alone. Caddy's log writer cannot carry a token, so the auditor takes the lines on an ingest listener (`auditor-ingest-host:8086`) that reads and never answers: from `audit-caddy`, Caddy can add lines and nothing else, and the token API is not bound on that network at all (the API listens on one address for each of its callers' networks, not on every interface). A line keeps the time, method, host, path **without its query string**, status, size, duration, the client address, the protocol and a cut user agent: no header and no query string is kept, because either can carry a secret. The lines are chained and pruned with the other records, and the admin read token reads them (`GET /access-logs`); there is no page for them. They are best effort, unlike model calls: Caddy starts and serves while the auditor is away (`soft_start`), a line that cannot be sent is lost, and when the auditor is busy it drops lines (never more than half its queue) and counts them in its status (`access_lines_dropped`, `access_lines_refused`).
 - **Retention.** Records are kept 30 days by default and never less than 7. The admin read token sets it; the auditor prunes once a day, and each prune leaves a record of its own.
 - **When it refuses.** Past its backlog limit (1,000 queued records, or the oldest waiting over 5 seconds) it refuses every append, and below 256 MiB free disk it refuses a new span, with `503 audit_backlog`. A model call that cannot be recorded does not start. That is deliberate: model work stops rather than go unrecorded.
-- **Acknowledgment time.** `cargo test -p askbar-auditor --test latency -- --nocapture` measures it (about 2 to 3 ms at the 95th percentile on a development machine). It is a CI gate: it fails if the 95th percentile is 20 ms or more in two measurements in a row. `cargo test -p askbar-server --test load -- --nocapture` runs 3 replies at once to the mock model and fails if what Askbar adds before the first token is over 200 ms at the 95th percentile (about 20 ms today), and `scripts/check-isolation.sh` prints the same scenario through Caddy.
+- **Acknowledgment time.** `cargo test -p tetera-auditor --test latency -- --nocapture` measures it (about 2 to 3 ms at the 95th percentile on a development machine). It is a CI gate: it fails if the 95th percentile is 20 ms or more in two measurements in a row. `cargo test -p tetera-server --test load -- --nocapture` runs 3 replies at once to the mock model and fails if what Tetera adds before the first token is over 200 ms at the 95th percentile (about 20 ms today), and `scripts/check-isolation.sh` prints the same scenario through Caddy.
 
 ### model-gateway
 
-Provider calls and provider keys have their own container, `askbar-model-gateway` ([ADR 0054](adr/0054-model-gateway.md), [ADR 0014](adr/0014-model-gateway-and-providers.md)). It runs as uid 10004 with no capabilities and no data volume: **the keys live in its memory only.** Its API is `/api/model-gateway/v1` ([docs/openapi/model-gateway.v1.yaml](openapi/model-gateway.v1.yaml)) and it is never public. It has two listeners, one on each network it shares with a caller, each on the address its alias gives (`gateway-server-host`, `gateway-admin-host`, port 8084) and never a wildcard. It has no route out of its own: provider calls leave through the egress proxy on `egress-model-gateway` ([ADR 0056](adr/0056-egress-proxy.md)).
+Provider calls and provider keys have their own container, `tetera-model-gateway` ([ADR 0054](adr/0054-model-gateway.md), [ADR 0014](adr/0014-model-gateway-and-providers.md)). It runs as uid 10004 with no capabilities and no data volume: **the keys live in its memory only.** Its API is `/api/model-gateway/v1` ([docs/openapi/model-gateway.v1.yaml](openapi/model-gateway.v1.yaml)) and it is never public. It has two listeners, one on each network it shares with a caller, each on the address its alias gives (`gateway-server-host`, `gateway-admin-host`, port 8084) and never a wildcard. It has no route out of its own: provider calls leave through the egress proxy on `egress-model-gateway` ([ADR 0056](adr/0056-egress-proxy.md)).
 
 **The server asks it for every reply**, on `gateway-server`, with its own token, and has no key and no route to a provider. If the gateway has no configuration yet (it just started) or the auditor cannot take the record, the reply fails with a sentence and nothing is sent to a provider; ask again in a few seconds.
 
@@ -341,13 +341,13 @@ Provider calls and provider keys have their own container, `askbar-model-gateway
 
 ### The alerter
 
-Alerts have their own container, `askbar-alerter` ([ADR 0055](adr/0055-alerter.md), [ADR 0006](adr/0006-v1-outbound-access-and-alerts.md)), so the auditor can stay offline. It runs as uid 10005 with no capabilities and 128 MB, and does one thing: it takes an event (a kind from a fixed list, a severity, a time and a few typed fields, never free text) from the auditor or the admin and delivers it, with its own sentence for that kind. It decides no rule and never reads the audit store. The API is [alerter.v1.yaml](openapi/alerter.v1.yaml); it is never public.
+Alerts have their own container, `tetera-alerter` ([ADR 0055](adr/0055-alerter.md), [ADR 0006](adr/0006-v1-outbound-access-and-alerts.md)), so the auditor can stay offline. It runs as uid 10005 with no capabilities and 128 MB, and does one thing: it takes an event (a kind from a fixed list, a severity, a time and a few typed fields, never free text) from the auditor or the admin and delivers it, with its own sentence for that kind. It decides no rule and never reads the audit store. The API is [alerter.v1.yaml](openapi/alerter.v1.yaml); it is never public.
 
 **Setting it up.** In the admin site, **Settings > Alerts** (its page is now Notifications, explained in the [reference](reference/settings/notifications.md)): enter your ntfy server (ntfy.sh or your own), a topic, and an access token if the topic needs one, then **Save ntfy settings** and **Send a test alert**. For email, fill in **Alerts by email**: your mail server, its port, how to secure the connection (STARTTLS, usually port 587, or TLS, usually 465; **No TLS** is for a relay on your own network and takes no password), an optional user name and password, and one from and one to address. Use ntfy, email or both: each alert goes to every channel that is set up, and a channel that fails does not hold up the other. The test reports what really happened for each channel (`delivered`, or why not: the server did not answer, refused it, did not accept the token or login, took too long, or the secure connection could not be made) and a phone subscribed to the topic shows it. The server address, topic and token, and the mail server, login and addresses, are secrets: the admin keeps them encrypted, shows only whether each is held, and gives them to the alerter, which holds them in memory only; **a restarted alerter, or a rebooted host, gets them back with no command**. An empty token, user name or password field keeps the stored one; **Remove ntfy** and **Remove email** each take their channel away and leave the other. Pick a topic that is long and hard to guess: anyone who knows an ntfy topic can read it.
 
 **The banner.** Every page of the admin site shows a banner when no delivery channel is set up, when delivery has not worked for half an hour, or when the alerter has not answered for a minute. The alerter has a row on the **Services** page with a Restart button, like the others.
 
-**New releases.** Once a day the alerter asks GitHub's public latest-release API for the newest Askbar version, with a fixed `User-Agent` and nothing about your install, and tells you once, as an `info` alert, when it is newer than the one you run. The alerter's row on the **Services** page says whether a newer release is available. Only a plain release version is believed: a pre-release, a draft or an odd tag is ignored. A check that fails is tried again after an hour. Setting `ASKBAR_ALERTER_RELEASES_URL=off` on the alerter (add it to the alerter's `environment` in `compose.yaml`) turns the check off.
+**New releases.** Once a day the alerter asks GitHub's public latest-release API for the newest Tetera version, with a fixed `User-Agent` and nothing about your install, and tells you once, as an `info` alert, when it is newer than the one you run. The alerter's row on the **Services** page says whether a newer release is available. Only a plain release version is believed: a pre-release, a draft or an odd tag is ignored. A check that fails is tried again after an hour. Setting `TETERA_ALERTER_RELEASES_URL=off` on the alerter (add it to the alerter's `environment` in `compose.yaml`) turns the check off.
 
 **What sends alerts.** The admin sends seven: **backup failed** (a scheduled backup could not be made; at most once a day), **backup missed** (no backup has succeeded for 26 hours), **restore performed** (a restore was done), **chain mismatch** (the audit trail was rolled back, rewritten or edited; one alert for each finding), **rejected token** (a service refused the admin's token on a link; one for each episode, naming the link), **restart loop** (the server, `model-gateway` or the alerter restarted three times within ten minutes) and **budget threshold** (a day's or a month's token budget is 80% used, a warning, and 100%, critical; one of each for each period, subscription providers not counted, and only for a limit you have set). Each is also a line on every admin page for a day, and a log line with no secret in it. The auditor sends the others: **audit content opened** (an unseal), **unseal limits changed**, **retention changed** (and to how many days), **backup key changed**, **audit disk low** (under 1 GiB free, again only after it has been over 1.25 GiB) and **critical** (under 256 MiB), **a component has gone quiet** (nothing from the server, `model-gateway`, the alerter or the admin for five minutes) and **Caddy has gone quiet** (a reply began and, fifteen minutes later, Caddy has sent no access line since), and **the admin restarted three times in ten minutes**. None of them carries content, a key or a passphrase.
 
@@ -357,13 +357,13 @@ Alerts have their own container, `askbar-alerter` ([ADR 0055](adr/0055-alerter.m
 
 ### Starting and stopping services
 
-The admin site's **Services** page shows whether the server, `model-gateway`, the alerter, the admin, Caddy and CLIProxyAPI answer, and can restart each (it asks first, in the row, and says what that will interrupt). The egress proxy's recent denied requests are in the **Blocked outbound requests** section of the same page. No service has the Docker socket ([ADR 0005](adr/0005-no-controller-and-self-restart.md)): the server and the admin restart themselves through their own endpoints and Docker's restart policy starts them again (the server is back within a minute; you sign in to the admin again), Caddy has its configuration pushed again, and CLIProxyAPI is restarted by a small supervisor in its image (`askbar-cpa`, [ADR 0037](adr/0037-askbar-cpa-image-and-supervisor.md)), which also restarts it when its config changes or it crashes. A service refuses a restart in its first 30 seconds, and the server and admin also restart themselves if their own health check fails three times in a row. Starting or stopping a service is done from the host (`docker compose stop server`). Only a signed-in person can restart, not an admin API key; each attempt is recorded, and six a minute is the limit. See [SECURITY.md](../SECURITY.md) for what this trusts.
+The admin site's **Services** page shows whether the server, `model-gateway`, the alerter, the admin, Caddy and CLIProxyAPI answer, and can restart each (it asks first, in the row, and says what that will interrupt). The egress proxy's recent denied requests are in the **Blocked outbound requests** section of the same page. No service has the Docker socket ([ADR 0005](adr/0005-no-controller-and-self-restart.md)): the server and the admin restart themselves through their own endpoints and Docker's restart policy starts them again (the server is back within a minute; you sign in to the admin again), Caddy has its configuration pushed again, and CLIProxyAPI is restarted by a small supervisor in its image (`tetera-cpa`, [ADR 0037](adr/0037-tetera-cpa-image-and-supervisor.md)), which also restarts it when its config changes or it crashes. A service refuses a restart in its first 30 seconds, and the server and admin also restart themselves if their own health check fails three times in a row. Starting or stopping a service is done from the host (`docker compose stop server`). Only a signed-in person can restart, not an admin API key; each attempt is recorded, and six a minute is the limit. See [SECURITY.md](../SECURITY.md) for what this trusts.
 
-**Server environment** (already set in `compose.yaml`; useful without Docker): `ASKBAR_CLIENT_API_ADDR`, `ASKBAR_SERVER_API_ADDR` (`ip:port`, or `host:port` resolved once at start-up to exactly one address; never `0.0.0.0`), `ASKBAR_SERVER_TOKEN_HASH_FILE`, `ASKBAR_DATA_DIR`, `ASKBAR_SERVER_TOKEN_DIR` (its tokens for the gateway and the auditor), `ASKBAR_GATEWAY_URL` and `ASKBAR_AUDIT_API_URL`. **Model-gateway:** `ASKBAR_GATEWAY_SERVER_ADDR`, `ASKBAR_GATEWAY_ADMIN_ADDR`, `ASKBAR_GATEWAY_TOKEN_DIR`, `ASKBAR_AUDIT_API_URL`. **Admin:** `ASKBAR_ADMIN_SOCKET`, `ASKBAR_ADMIN_DATA_DIR`, `ASKBAR_ADMIN_SECRETS_DIR`, `ASKBAR_ADMIN_TOKEN_DIR`, `ASKBAR_SERVER_API_URL`, `ASKBAR_GATEWAY_URL`, `ASKBAR_AUDIT_API_URL`, `ASKBAR_CADDY_SOCKET`, `ASKBAR_CADDY_SECRETS_DIR`, `ASKBAR_PUBLIC_URL`. **Auditor:** `ASKBAR_AUDIT_API_ADDRS` (one `host:port` for each network, such as `auditor-admin-host:8083`), `ASKBAR_AUDIT_INGEST_ADDR` (`auditor-ingest-host:8086`, Caddy's access lines), `ASKBAR_AUDIT_DIR`, `ASKBAR_AUDITOR_TOKEN_DIR`.
+**Server environment** (already set in `compose.yaml`; useful without Docker): `TETERA_CLIENT_API_ADDR`, `TETERA_SERVER_API_ADDR` (`ip:port`, or `host:port` resolved once at start-up to exactly one address; never `0.0.0.0`), `TETERA_SERVER_TOKEN_HASH_FILE`, `TETERA_DATA_DIR`, `TETERA_SERVER_TOKEN_DIR` (its tokens for the gateway and the auditor), `TETERA_GATEWAY_URL` and `TETERA_AUDIT_API_URL`. **Model-gateway:** `TETERA_GATEWAY_SERVER_ADDR`, `TETERA_GATEWAY_ADMIN_ADDR`, `TETERA_GATEWAY_TOKEN_DIR`, `TETERA_AUDIT_API_URL`. **Admin:** `TETERA_ADMIN_SOCKET`, `TETERA_ADMIN_DATA_DIR`, `TETERA_ADMIN_SECRETS_DIR`, `TETERA_ADMIN_TOKEN_DIR`, `TETERA_SERVER_API_URL`, `TETERA_GATEWAY_URL`, `TETERA_AUDIT_API_URL`, `TETERA_CADDY_SOCKET`, `TETERA_CADDY_SECRETS_DIR`, `TETERA_PUBLIC_URL`. **Auditor:** `TETERA_AUDIT_API_ADDRS` (one `host:port` for each network, such as `auditor-admin-host:8083`), `TETERA_AUDIT_INGEST_ADDR` (`auditor-ingest-host:8086`, Caddy's access lines), `TETERA_AUDIT_DIR`, `TETERA_AUDITOR_TOKEN_DIR`.
 
 ### Release channels
 
-Everything comes from one trunk, `main`. Pre-built images are published to the GitHub Container Registry as `ghcr.io/thewuuryar/askbar-<service>` for the eight built services (`bootstrap`, `server`, `admin`, `auditor`, `model-gateway`, `alerter`, `caddy`, `cpa`) by `.github/workflows/images.yml`.
+Everything comes from one trunk, `main`. Pre-built images are published to the GitHub Container Registry as `ghcr.io/thewuuryar/tetera-<service>` for the eight built services (`bootstrap`, `server`, `admin`, `auditor`, `model-gateway`, `alerter`, `caddy`, `cpa`) by `.github/workflows/images.yml`.
 
 | Channel | Comes from | Image tags | GitHub environment |
 | --- | --- | --- | --- |
@@ -372,27 +372,27 @@ Everything comes from one trunk, `main`. Pre-built images are published to the G
 | staging | a tag `vX.Y.Z-rc.N` | `:X.Y.Z-rc.N` | `staging` |
 | production | a tag `vX.Y.Z` | `:X.Y.Z`, `:X.Y`, `:X`, `:latest` | `production` (the owner approves) |
 
-Use a release for a server you rely on. Edge is `main` as it stands: it passed CI, but no person has tried it. Edge images pile up in the registry; the owner removes old ones by hand in the package's settings. Each release has a GitHub release (a draft until the owner publishes it) holding `compose.release.yaml`, the desktop installers (named `Askbar_<version>_<os>_<architecture>.<extension>`), a tar of the SBOMs (one for each image), and `SHA256SUMS` with its cosign signature (`SHA256SUMS.sigstore.json`). The release text is `docs/releases/<tag>.md` and the changelog is in `docs/releases/changelog/`.
+Use a release for a server you rely on. Edge is `main` as it stands: it passed CI, but no person has tried it. Edge images pile up in the registry; the owner removes old ones by hand in the package's settings. Each release has a GitHub release (a draft until the owner publishes it) holding `compose.release.yaml`, the desktop installers (named `Tetera_<version>_<os>_<architecture>.<extension>`), a tar of the SBOMs (one for each image), and `SHA256SUMS` with its cosign signature (`SHA256SUMS.sigstore.json`). The release text is `docs/releases/<tag>.md` and the changelog is in `docs/releases/changelog/`.
 
 ### Using pre-built images
 
 Instead of building the images, pull them. Set the two variables in `.env` (see `.env.example`) and pull:
 
 ```sh
-ASKBAR_IMAGE_REGISTRY=ghcr.io/thewuuryar/
-ASKBAR_IMAGE_TAG=1.0.0
+TETERA_IMAGE_REGISTRY=ghcr.io/thewuuryar/
+TETERA_IMAGE_TAG=1.0.0
 ```
 
 ```sh
 docker compose pull && docker compose up -d --no-build
 ```
 
-The registry ends with a slash. The tag is `main` (edge), an exact release such as `1.0.0`, or `1.0` or `1` to follow a minor or major version. With both unset the images are built from the checkout and named `askbar-<service>:latest`, as before.
+The registry ends with a slash. The tag is `main` (edge), an exact release such as `1.0.0`, or `1.0` or `1` to follow a minor or major version. With both unset the images are built from the checkout and named `tetera-<service>:latest`, as before.
 
 For a release, the exact way is a checkout of its tag with `compose.release.yaml` from its GitHub release in place of `compose.yaml`. That file names every image by digest, so it pulls exactly what was published and signed. It still uses files from the checkout (the data directory, `.env` and, in the `dev` profile, the mock model), so do not deploy it from a bare download:
 
 ```sh
-git clone --branch v1.0.0 https://github.com/Thewuuryar/askbar && cd askbar
+git clone --branch v1.0.0 https://github.com/Thewuuryar/tetera && cd tetera
 # Download compose.release.yaml (and its .sigstore.json) from the release's assets into this directory, and verify it (below):
 gh release download v1.0.0 --pattern 'compose.release.yaml*'
 cp .env.example .env && mkdir -p data && sudo chown 10002:10002 data
@@ -404,11 +404,11 @@ docker compose -f compose.release.yaml pull && docker compose -f compose.release
 Every image is signed by digest with keyless [cosign](https://docs.sigstore.dev/): there is no key to steal, only the identity of the workflow run that signed it. Check that an image was signed by this repository's `images.yml`, from `main` or a release tag (use the digest from `docker compose -f compose.release.yaml config`, or `docker buildx imagetools inspect`):
 
 ```sh
-cosign verify ghcr.io/thewuuryar/askbar-server@sha256:<digest> \
-  --certificate-identity-regexp '^https://github.com/Thewuuryar/askbar/\.github/workflows/images\.yml@refs/(heads/main|tags/v.*)$' \
+cosign verify ghcr.io/thewuuryar/tetera-server@sha256:<digest> \
+  --certificate-identity-regexp '^https://github.com/Thewuuryar/tetera/\.github/workflows/images\.yml@refs/(heads/main|tags/v.*)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 cosign verify-blob --bundle SHA256SUMS.sigstore.json \
-  --certificate-identity-regexp '^https://github.com/Thewuuryar/askbar/\.github/workflows/images\.yml@refs/tags/v.*$' \
+  --certificate-identity-regexp '^https://github.com/Thewuuryar/tetera/\.github/workflows/images\.yml@refs/tags/v.*$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
 ```
@@ -419,53 +419,53 @@ The desktop installers are **not signed by Apple or Microsoft**, which needs a d
 
 ### Staging a release
 
-Before a release candidate goes further, run it next to the real stack on the same host, from a checkout of its tag, with `compose.staging.yaml`. The override changes only what would collide: container names (`askbar-staging-<service>`), Caddy's ports (**8443** and **8080**, so the real stack keeps 443 and 80), and the server's data directory (`./data-staging`, never `./data`). Networks and volumes are kept apart by the project name. It needs Docker Compose 2.24 or later (`docker compose version`), for the `!override` tag.
+Before a release candidate goes further, run it next to the real stack on the same host, from a checkout of its tag, with `compose.staging.yaml`. The override changes only what would collide: container names (`tetera-staging-<service>`), Caddy's ports (**8443** and **8080**, so the real stack keeps 443 and 80), and the server's data directory (`./data-staging`, never `./data`). Networks and volumes are kept apart by the project name. It needs Docker Compose 2.24 or later (`docker compose version`), for the `!override` tag.
 
 1. Check out the candidate's tag and take its `compose.release.yaml` from the draft prerelease ([verify it first](#verifying-images-and-files)):
 
    ```sh
-   git clone --branch v1.0.0-rc.1 https://github.com/Thewuuryar/askbar askbar-staging
-   cd askbar-staging
+   git clone --branch v1.0.0-rc.1 https://github.com/Thewuuryar/tetera tetera-staging
+   cd tetera-staging
    gh release download v1.0.0-rc.1 --pattern 'compose.release.yaml*'   # or save them from the release page
    cp .env.example .env
    mkdir -p data-staging && sudo chown 10002:10002 data-staging
    ```
 
-2. Start it. `ASKBAR_PUBLIC_URL` makes the pairing keys name the staging port:
+2. Start it. `TETERA_PUBLIC_URL` makes the pairing keys name the staging port:
 
    ```sh
-   ASKBAR_PUBLIC_URL=https://<host>:8443 docker compose -p askbar-staging -f compose.release.yaml -f compose.staging.yaml --profile dev up -d
+   TETERA_PUBLIC_URL=https://<host>:8443 docker compose -p tetera-staging -f compose.release.yaml -f compose.staging.yaml --profile dev up -d
    ```
 
 3. Open `https://<host>:8443/admin` and set it up as in [First run](#first-run). With the `dev` profile the mock model runs too: on **Providers** add an OpenAI-compatible provider with the address `http://mock-llm:8765/v1`, the model `m` and any key; then approve `m` under **Approved models** and make it the default. That is how the dev stack does it, and the failure drills in `scripts/check-isolation.sh` do the same.
 4. **People & clients** > add a user, make a pairing key, and pair a client against `https://<host>:8443` (the key carries the address).
 5. Test what a staged stack can show: a fresh deployment and a paired client working end to end, the backup and the restore drill (under 30 minutes), and the client on each platform. A real certificate by the HTTP-01 proof needs port 80, which staging does not publish (it is 8080), so test that with the Cloudflare proof or on the real host.
-6. Remove it: `docker compose -p askbar-staging -f compose.release.yaml -f compose.staging.yaml --profile dev down -v`, then `rm -rf data-staging`.
+6. Remove it: `docker compose -p tetera-staging -f compose.release.yaml -f compose.staging.yaml --profile dev down -v`, then `rm -rf data-staging`.
 
-`scripts/check-isolation.sh` is for the development stack only. It takes `COMPOSE_PROJECT_NAME` for networks and volumes, but names containers directly (`askbar-server`, `askbar-caddy` and the rest), so it cannot run against a staging project and is not meant to.
+`scripts/check-isolation.sh` is for the development stack only. It takes `COMPOSE_PROJECT_NAME` for networks and volumes, but names containers directly (`tetera-server`, `tetera-caddy` and the rest), so it cannot run against a staging project and is not meant to.
 
 ### Deleting the retired volumes
 
-Three volumes of earlier versions are no longer declared in `compose.yaml` (1.0): `askbar-secrets`, `audit-data` and `control-token`. Nothing mounts them. A fresh install never has them. An install upgraded from an earlier version keeps them on disk, because Compose does not delete a volume that it no longer declares, and they only take up space. Removing them is optional. Each held:
+Three volumes of earlier versions are no longer declared in `compose.yaml` (1.0): `tetera-secrets`, `audit-data` and `control-token`. Nothing mounts them. A fresh install never has them. An install upgraded from an earlier version keeps them on disk, because Compose does not delete a volume that it no longer declares, and they only take up space. Removing them is optional. Each held:
 
-- **`askbar-secrets`**: the server's old master key, which encrypted the provider keys the server used to store. The admin and `model-gateway` hold keys now, so nothing reads it. Delete it once every provider shows a key on the Providers page (a provider with no key is marked **key missing**: edit it and enter the key again).
-- **`audit-data`**: the server's own `audit.db`, from before the auditor existed. The auditor starts with its own empty `auditor-data`, so this volume holds the **old, pre-auditor audit records** and nothing else has them. If you want to keep them, copy them out first (`docker run --rm -v askbar_audit-data:/a -v "$PWD":/b alpine cp -a /a/. /b/audit-backup/`, with your own project prefix).
+- **`tetera-secrets`**: the server's old master key, which encrypted the provider keys the server used to store. The admin and `model-gateway` hold keys now, so nothing reads it. Delete it once every provider shows a key on the Providers page (a provider with no key is marked **key missing**: edit it and enter the key again).
+- **`audit-data`**: the server's own `audit.db`, from before the auditor existed. The auditor starts with its own empty `auditor-data`, so this volume holds the **old, pre-auditor audit records** and nothing else has them. If you want to keep them, copy them out first (`docker run --rm -v tetera_audit-data:/a -v "$PWD":/b alpine cp -a /a/. /b/audit-backup/`, with your own project prefix).
 - **`control-token`**: the token hash of the retired controller ([ADR 0005](adr/0005-no-controller-and-self-restart.md)). Nothing uses it.
 
 To remove them:
 
 1. **Back up first** ([Backup and recovery](#backup-and-recovery)), and copy `audit-data` if you want the old records.
-2. List the volumes. Their names start with the Compose project name, `askbar_` unless you set another:
+2. List the volumes. Their names start with the Compose project name, `tetera_` unless you set another:
 
    ```sh
-   docker volume ls | grep -E 'askbar-secrets|audit-data|control-token'
+   docker volume ls | grep -E 'tetera-secrets|audit-data|control-token'
    ```
 
 3. Stop the stack, then remove exactly those three, with your prefix (do **not** use `docker compose down -v`, which removes every volume of the stack, the backups and your data included):
 
    ```sh
    docker compose down
-   docker volume rm askbar_askbar-secrets askbar_audit-data askbar_control-token
+   docker volume rm tetera_tetera-secrets tetera_audit-data tetera_control-token
    docker compose up -d
    ```
 
@@ -474,10 +474,10 @@ To remove them:
 Four things to back up, **separately**:
 
 - **`data/`** (the server's `control.db`: users, paired clients and spaces; and `spaces/`, one file per space with its conversations) and the **`admin-data`** volume (the admin's database).
-- **The `admin-secrets` volume** (`admin.key`). Keep it somewhere other than your database backups: anyone holding both it and `admin-data` can read the stored provider keys. For example: `docker run --rm -v askbar_admin-secrets:/s -v "$PWD":/b alpine cp /s/admin.key /b/admin.key`, then store the copy in a password manager. (`askbar-secrets`, which held the server's old master key, is no longer used.)
+- **The `admin-secrets` volume** (`admin.key`). Keep it somewhere other than your database backups: anyone holding both it and `admin-data` can read the stored provider keys. For example: `docker run --rm -v tetera_admin-secrets:/s -v "$PWD":/b alpine cp /s/admin.key /b/admin.key`, then store the copy in a password manager. (`tetera-secrets`, which held the server's old master key, is no longer used.)
 - Admin site > **Backup** downloads one **encrypted** `.tar` bundle ([ADR 0013](adr/0013-backups.md)). It needs the backup key you made at setup (the Security page shows its fingerprint and rotates it); without one, nothing is backed up. Each part is encrypted with age to the backup public key, so the admin that sends it cannot read it, and it is complete, secrets included: the server's data (`control.db` and a file per space) and the admin's own (its database, `admin.key`, the CLIProxyAPI keys and the install's own certificate and key). Each part is consistent (`VACUUM INTO`).
 - **What is in the bundle.** `manifest.json` (in the clear: the format, the release that made it, the key's fingerprint, and each part's name, SHA-256 and size), `backup-key.age` (the private key, protected by your backup passphrase), then the parts, the admin's first: `admin.age`, `server.age`, `alerter.age` (the alerter's repeat counts and release check) `cpa.age` (the account logins of CLIProxyAPI) and `audit.age` last (the auditor's store: the trace of replies, sealed). Nothing in it is readable without the passphrase.
-- **Reading a backup by hand**, with the ordinary [`age`](https://github.com/FiloSottile/age) tool and nothing from Askbar. Unpack the bundle (`tar xf askbar-backup-<time>.tar`), then:
+- **Reading a backup by hand**, with the ordinary [`age`](https://github.com/FiloSottile/age) tool and nothing from Tetera. Unpack the bundle (`tar xf tetera-backup-<time>.tar`), then:
 
   ```sh
   age -d -o backup-key.txt backup-key.age        # asks for your backup passphrase
@@ -493,27 +493,27 @@ Four things to back up, **separately**:
 
 - **Restoring a backup.** A restore is for a **new, empty install**: on the first-run screens (after the password), choose *Restore it instead* under the audit passphrase, or open **Backup** in the nav and go to its **Restore a backup** section. Choose the `.tar`; the admin checks it and shows which release made it and the key fingerprint. A backup from a newer release is refused, naming the release to install (install it, restore, then update). Enter the backup passphrase (it is never stored): the server, the alerter, CLIProxyAPI and the auditor get their parts, then the admin's own is put in place and the admin restarts. Sign in again with the password the backup's install had. It needs a sign-in within the last 10 minutes, and five wrong passphrases lock it for 15 minutes. An install where anything has been set up refuses (`not_empty`): a restore never merges. The audit store (`audit.age`) is restored too, into the new install's auditor, which must have no audited model call yet; the records the new install made about itself while you set it up (a password change, the restore's own request) are replaced by the backup's.
 - **If a restore fails.** Every part is read to the end before anything is changed, so a wrong passphrase, a damaged or cut-short file and a backup from a newer release leave the install as it was: try again. If it fails after some parts were restored, the message names them (`restored`); the install is then partly restored, and the safe way out is to remove its volumes (`docker compose down -v`) and start the restore again on a fresh install. After a restore the admin keeps your install's old database and secrets beside the new ones as `*.before-restore` (in `admin-data` and `admin-secrets`); delete them once you are sure. A restore that restarted the admin but did not finish can be recognised by a `.restore-pending` directory in `admin-data`, which the next start removes if it is not whole.
-- **Scheduled backups.** Every day at 03:30 UTC the admin makes the same encrypted bundle and keeps it on the **`backup` volume** (`/backup` in the admin; a new volume, which only the admin mounts). It is written to a temporary file and renamed, so a backup is whole or absent. It keeps the newest 5, none older than 30 days, and always the newest (change both on the Backup page; lowering them needs a sign-in within 10 minutes). The Backup page shows whether the volume is writable, **warns if it is on the same disk as Askbar** (a backup there does not survive that disk), lists the files, and has **Back up now**. The admin sends `backup_failed` when a backup fails and `backup_missed` when none has succeeded for 26 hours (set up alerts first); nothing is backed up, or missed, without a backup passphrase. The Backup page reminds you every 90 days to **do a restore drill**: restore a backup into a throwaway install (see *Restoring a backup*) and press *Drill done*; do one before each release that has a migration.
-- **Keeping backups on a NAS.** Mount the share on the **Docker host**, over the volume's directory; Askbar never holds the share's credentials and has no route to your LAN. For example, with the share's credentials in a root-only file on the host (`/etc/askbar-nas.cred`, mode 600, with `username=` and `password=` lines): `sudo mount -t cifs //nas/askbar-backups "$(docker volume inspect askbar_backup -f '{{.Mountpoint}}')" -o credentials=/etc/askbar-nas.cred,uid=10001,gid=10001,file_mode=0640,dir_mode=0750` (an `/etc/fstab` line does the same at boot, after Docker has created the volume). The admin runs as user 10001, so the files must be writable by it. If the share goes away the admin keeps running: the backup fails with a message, `backup_failed` is sent, and the next backup works when the share is back. Test it by pulling the share and pressing *Back up now*. The share is another disk and keeps your backups through a failure of this machine; a fire or theft that takes both is not covered. The volume is new: `docker compose up -d` makes it; do not rename or remove it.
-- **The `auditor-data` volume** (`audit.db`, the trace of replies) is in the Backup bundle as `audit.age`. A copy of the whole volume is an extra, if you want one (stop the auditor first, or copy `audit.db`, `audit.db-wal` and `audit.db-shm` together): `docker run --rm -v askbar_auditor-data:/a -v "$PWD":/b alpine cp -a /a/. /b/audit-backup/`. A copy holds sealed content only, which is useless without the audit passphrase. (`audit-data` is the server's old store; see [The auditor](#the-auditor).)
+- **Scheduled backups.** Every day at 03:30 UTC the admin makes the same encrypted bundle and keeps it on the **`backup` volume** (`/backup` in the admin; a new volume, which only the admin mounts). It is written to a temporary file and renamed, so a backup is whole or absent. It keeps the newest 5, none older than 30 days, and always the newest (change both on the Backup page; lowering them needs a sign-in within 10 minutes). The Backup page shows whether the volume is writable, **warns if it is on the same disk as Tetera** (a backup there does not survive that disk), lists the files, and has **Back up now**. The admin sends `backup_failed` when a backup fails and `backup_missed` when none has succeeded for 26 hours (set up alerts first); nothing is backed up, or missed, without a backup passphrase. The Backup page reminds you every 90 days to **do a restore drill**: restore a backup into a throwaway install (see *Restoring a backup*) and press *Drill done*; do one before each release that has a migration.
+- **Keeping backups on a NAS.** Mount the share on the **Docker host**, over the volume's directory; Tetera never holds the share's credentials and has no route to your LAN. For example, with the share's credentials in a root-only file on the host (`/etc/tetera-nas.cred`, mode 600, with `username=` and `password=` lines): `sudo mount -t cifs //nas/tetera-backups "$(docker volume inspect tetera_backup -f '{{.Mountpoint}}')" -o credentials=/etc/tetera-nas.cred,uid=10001,gid=10001,file_mode=0640,dir_mode=0750` (an `/etc/fstab` line does the same at boot, after Docker has created the volume). The admin runs as user 10001, so the files must be writable by it. If the share goes away the admin keeps running: the backup fails with a message, `backup_failed` is sent, and the next backup works when the share is back. Test it by pulling the share and pressing *Back up now*. The share is another disk and keeps your backups through a failure of this machine; a fire or theft that takes both is not covered. The volume is new: `docker compose up -d` makes it; do not rename or remove it.
+- **The `auditor-data` volume** (`audit.db`, the trace of replies) is in the Backup bundle as `audit.age`. A copy of the whole volume is an extra, if you want one (stop the auditor first, or copy `audit.db`, `audit.db-wal` and `audit.db-shm` together): `docker run --rm -v tetera_auditor-data:/a -v "$PWD":/b alpine cp -a /a/. /b/audit-backup/`. A copy holds sealed content only, which is useless without the audit passphrase. (`audit-data` is the server's old store; see [The auditor](#the-auditor).)
 
 A restored `data/` needs no key volume: the server holds no provider key. After a restore, enter the provider keys again on the Providers page if the admin's database was restored without `admin-secrets`.
 
 ## Layout
 
 ```
-crates/askbar-proto/   request/response and snapshot types shared by the server, admin and client
-crates/askbar-service/ what every service shares: per-link token checks, GET /status, the not-configured gate
-crates/askbar-audit/   the audit store (spans, sealed payloads, the hash chain); the auditor links it, the server only in its tests
+crates/tetera-proto/   request/response and snapshot types shared by the server, admin and client
+crates/tetera-service/ what every service shares: per-link token checks, GET /status, the not-configured gate
+crates/tetera-audit/   the audit store (spans, sealed payloads, the hash chain); the auditor links it, the server only in its tests
 services/bootstrap/    makes the per-link tokens and exits; rotates them from the host
 services/auditor/      the audit store as its own container: /api/audit/v1, tokens per link, retention, limits
 services/alerter/      alert delivery as its own container: /api/alerter/v1, templates, repeat limits, ntfy, email
 services/server/       the server: client API, server API, database, spaces, chat streaming through the gateway
 services/model-gateway/ the provider keys in memory, every provider call, budgets and the model catalog
 services/admin/        the admin service: admin site (src/ui/), admin.db, snapshot push, Caddy configuration (unix only)
-services/cpa-supervisor/ runs CLIProxyAPI in the askbar-cpa image and restarts it on a config change, a request or a crash
+services/cpa-supervisor/ runs CLIProxyAPI in the tetera-cpa image and restarts it on a config change, a request or a crash
 clients/desktop/       the desktop client, its own Cargo workspace and package.json:
-  src-tauri/           Cargo package askbar-client, program askbar: window, hotkey, tray, pairing
+  src-tauri/           Cargo package tetera-client, program tetera: window, hotkey, tray, pairing
   ui/                  the popup: index.html, style.css, main.js, markdown.js (no build step)
   tests/               markdown, UI and content-security-policy tests for the popup, icon generator
 deploy/caddy/          Caddy's bootstrap config
@@ -536,7 +536,7 @@ cargo test --workspace           # proto, server and admin (needs python3 for th
 npm --prefix clients/desktop test   # the app: its cargo tests, markdown, and the UI against a mocked backend
 cargo build --workspace && node tests/e2e/admin.test.js   # the admin site in a real browser against the real server and admin (E2E_VIEWPORT=390 for one width)
 scripts/smoke.sh                 # server + admin + mock LLM: setup, pairing, chat, search
-docker compose up -d && scripts/check-isolation.sh    # against a throwaway stack (ASKBAR_SLOW_CHECKS=1 adds a five-minute check)
+docker compose up -d && scripts/check-isolation.sh    # against a throwaway stack (TETERA_SLOW_CHECKS=1 adds a five-minute check)
 python3 tests/e2e/mock_llm.py 8765   # fake OpenAI-compatible server to try the app without a key
 ```
 
@@ -569,6 +569,6 @@ The weekly scheduled run repeats the `dependencies`, `images` and `cpa-image` ch
 
 ## License
 
-Askbar is licensed under the [GNU Affero General Public License v3.0 or later](../LICENSE) (AGPL-3.0-or-later).
+Tetera is licensed under the [GNU Affero General Public License v3.0 or later](../LICENSE) (AGPL-3.0-or-later).
 
-**Source code:** <https://github.com/Thewuuryar/askbar>. Anyone who uses a modified server over a network must be offered its corresponding source (section 13 of the AGPL); the admin site shows the notice and this link for that reason. The Caddy and CLIProxyAPI containers are separate programs with their own licenses.
+**Source code:** <https://github.com/Thewuuryar/tetera>. Anyone who uses a modified server over a network must be offered its corresponding source (section 13 of the AGPL); the admin site shows the notice and this link for that reason. The Caddy and CLIProxyAPI containers are separate programs with their own licenses.

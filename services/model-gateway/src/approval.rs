@@ -5,18 +5,18 @@
 //! arguments, the key or the signature. Returning them, not taking a sink, keeps this a pure function.
 
 use crate::{finish, gate_blocked, refused, start_of, valid_id, Failure, Gateway};
-use askbar_proto::approval::{Approval, Provenance, QuickSearchApprovalRequest, ToolAction};
-use askbar_proto::audit::SpanKind;
-use askbar_proto::http::ApiError;
-use askbar_proto::quick_search::QuickSearchLimits;
-use askbar_proto::research::ResearchApprovalRequest;
-use askbar_proto::ErrorCode;
-use askbar_service::approval::{sign, ApprovalError};
 use axum::extract::State;
 use axum::Json;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
+use tetera_proto::approval::{Approval, Provenance, QuickSearchApprovalRequest, ToolAction};
+use tetera_proto::audit::SpanKind;
+use tetera_proto::http::ApiError;
+use tetera_proto::quick_search::QuickSearchLimits;
+use tetera_proto::research::ResearchApprovalRequest;
+use tetera_proto::ErrorCode;
+use tetera_service::approval::{sign, ApprovalError};
 
 /// Why no approval was made. Carries no data, so no key can leak through it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,8 +32,8 @@ pub enum ApproveError {
 pub fn approve(gw: &Gateway, action: &ToolAction, task_id: &str, user: &str) -> Result<(Approval, serde_json::Value), ApproveError> {
     let key = gw.approval_key().ok_or(ApproveError::NoKey)?;
     let pkcs8 = URL_SAFE_NO_PAD.decode(key.pkcs8).map_err(|_| ApproveError::Sign(ApprovalError::Key))?;
-    let id = askbar_service::ids::new_id();
-    let expires_at = askbar_service::audit_client::now_parts().0 + i64::from(gw.approval_ttl_secs());
+    let id = tetera_service::ids::new_id();
+    let expires_at = tetera_service::audit_client::now_parts().0 + i64::from(gw.approval_ttl_secs());
     let a = sign(action, task_id, user, &id, expires_at, &pkcs8).map_err(ApproveError::Sign)?;
     let attrs = serde_json::json!({ "action_hash": a.action_hash, "one_time_id": a.one_time_id, "expires_at": a.expires_at });
     Ok((a, attrs))
@@ -166,7 +166,7 @@ pub async fn quick_search(
     // Only counts and flags go on a refusal's span: never the query or the URL.
     let deny = |code: ErrorCode, attrs: serde_json::Value| {
         gate_blocked(&gw, &req.generation_id, &req.user, None, NAME, code.as_str(), attrs);
-        ApiError::new(code, askbar_proto::http::default_detail(code))
+        ApiError::new(code, tetera_proto::http::default_detail(code))
     };
     if !cfg.quick_search_enabled {
         return Err(deny(ErrorCode::QuickSearchDisabled, serde_json::json!({ "enabled": false })));
@@ -177,14 +177,14 @@ pub async fn quick_search(
     if cfg.paused.contains(&req.user) {
         return Err(deny(ErrorCode::UserPaused, serde_json::json!({ "paused": true })));
     }
-    if !askbar_proto::mcp::TOOLS.contains(&req.tool.as_str()) {
+    if !tetera_proto::mcp::TOOLS.contains(&req.tool.as_str()) {
         return Err(deny(ErrorCode::QuickSearchTool, serde_json::json!({ "allowed": false })));
     }
     let search = req.tool == "search";
     let limits = cfg.quick_search;
     let destination = shape(&req.tool, &req.arguments, limits.max_query_chars)
         .map_err(|why| deny(ErrorCode::QuickSearchArguments, serde_json::json!({ "tool": req.tool, "reason": why })))?;
-    let now = askbar_service::audit_client::now_parts().0;
+    let now = tetera_service::audit_client::now_parts().0;
     gw.quick
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -218,13 +218,13 @@ async fn signed(
                         .retry_after(5)
                 }
                 ApproveError::Sign(_) => {
-                    ApiError::new(ErrorCode::ApprovalUnsignable, askbar_proto::http::default_detail(ErrorCode::ApprovalUnsignable))
+                    ApiError::new(ErrorCode::ApprovalUnsignable, tetera_proto::http::default_detail(ErrorCode::ApprovalUnsignable))
                 }
             });
         }
     };
     attrs["tool"] = action.tool.clone().into();
-    let span_id = askbar_service::ids::new_id();
+    let span_id = tetera_service::ids::new_id();
     let mut start = start_of(&span_id, task, None, SpanKind::Gate, name);
     start.user_id = Some(user.into());
     start.attrs = Some(attrs);
@@ -264,7 +264,7 @@ pub async fn research(
     // Only counts and flags go on a refusal's span: never the query or the URL.
     let deny = |code: ErrorCode, attrs: serde_json::Value| {
         gate_blocked(&gw, &req.task_id, &req.user, None, NAME, code.as_str(), attrs);
-        ApiError::new(code, askbar_proto::http::default_detail(code))
+        ApiError::new(code, tetera_proto::http::default_detail(code))
     };
     if !cfg.research_enabled {
         return Err(deny(ErrorCode::ResearchDisabled, serde_json::json!({ "enabled": false })));
@@ -275,7 +275,7 @@ pub async fn research(
     if cfg.paused.contains(&req.user) {
         return Err(deny(ErrorCode::UserPaused, serde_json::json!({ "paused": true })));
     }
-    if !askbar_proto::mcp::TOOLS.contains(&req.tool.as_str()) {
+    if !tetera_proto::mcp::TOOLS.contains(&req.tool.as_str()) {
         return Err(deny(ErrorCode::QuickSearchTool, serde_json::json!({ "allowed": false })));
     }
     let destination = shape(&req.tool, &req.arguments, cfg.quick_search.max_query_chars)

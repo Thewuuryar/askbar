@@ -3,11 +3,11 @@
 //! newest always kept, alerted about when they fail or are missed, and a destination that does not answer does not keep the admin down.
 
 mod common;
-use askbar_admin::backup_schedule::{self, Timing};
-use askbar_service::backup;
 use reqwest::Method as M;
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
+use tetera_admin::backup_schedule::{self, Timing};
+use tetera_service::backup;
 
 const PASS: &str = "a backup passphrase of its own 1";
 
@@ -39,12 +39,12 @@ async fn a_backup_is_written_all_or_nothing_opens_with_the_key_and_shows_in_the_
     let (status, made) = t.call(M::POST, "/api/admin/v1/backup/run", json!(null)).await;
     assert_eq!(status, 200, "{made}");
     let name = made["file"].as_str().unwrap().to_string();
-    assert!(name.starts_with("askbar-backup-") && name.ends_with(".tar"), "{name}");
+    assert!(name.starts_with("tetera-backup-") && name.ends_with(".tar"), "{name}");
     // One file, no partial left, and it is a bundle the passphrase opens.
     assert_eq!(files(&dest), std::slice::from_ref(&name));
     let bytes = std::fs::read(dest.join(&name)).unwrap();
     assert_eq!(made["bytes"], bytes.len() as u64);
-    let entries = askbar_service::tar::read(&bytes).unwrap();
+    let entries = tetera_service::tar::read(&bytes).unwrap();
     assert_eq!(entries[0].0, "manifest.json");
     let identity = backup::unlock(&entries[1].1, PASS).unwrap();
     assert!(backup::decrypt(&identity, &entries.iter().find(|(n, _)| n == "admin.age").unwrap().1).is_ok());
@@ -57,13 +57,13 @@ async fn a_backup_is_written_all_or_nothing_opens_with_the_key_and_shows_in_the_
     assert_eq!(v["last_success_name"], name.as_str());
     let next = v["next_run_at"].as_i64().unwrap();
     assert_eq!(next % 86_400, backup_schedule::RUN_AT_SECS, "03:30 UTC");
-    assert!(next > askbar_admin::auth::now());
+    assert!(next > tetera_admin::auth::now());
     assert_eq!((v["missed"].clone(), v["drill_due"].clone()), (json!(false), json!(false)));
     // The run is recorded like any backup.
     let rows = t.rig.rows("SELECT outcome, detail_json FROM admin_actions WHERE category = 'backup' AND action = 'run'");
     assert!(format!("{rows:?}").contains(&name), "{rows:?}");
     // A partial file is never counted as a backup, and the next run removes it.
-    std::fs::write(dest.join("askbar-backup-1.tar.partial"), b"half").unwrap();
+    std::fs::write(dest.join("tetera-backup-1.tar.partial"), b"half").unwrap();
     assert_eq!(t.call(M::POST, "/api/admin/v1/backup/run", json!(null)).await.0, 200);
     assert!(files(&dest).iter().all(|f| !f.ends_with(".partial")), "{:?}", files(&dest));
 }
@@ -71,10 +71,10 @@ async fn a_backup_is_written_all_or_nothing_opens_with_the_key_and_shows_in_the_
 #[tokio::test]
 async fn only_the_newest_within_the_limits_are_kept_and_the_newest_is_never_deleted() {
     let (t, dest) = rig().await;
-    let now = askbar_admin::auth::now();
+    let now = tetera_admin::auth::now();
     // Old backups of ours, and files that are not.
     for age_days in [1, 2, 3, 10, 40, 60] {
-        std::fs::write(dest.join(format!("askbar-backup-{}.tar", now - age_days * 86_400)), b"old").unwrap();
+        std::fs::write(dest.join(format!("tetera-backup-{}.tar", now - age_days * 86_400)), b"old").unwrap();
     }
     std::fs::write(dest.join("notes.txt"), b"mine").unwrap();
     // Two files and 30 days: the new one and one old one stay.
@@ -86,11 +86,11 @@ async fn only_the_newest_within_the_limits_are_kept_and_the_newest_is_never_dele
     assert_eq!(left.len(), 3, "{left:?}");
     assert!(left.contains(&"notes.txt".to_string()), "a file that is not a backup is never touched");
     assert!(left.contains(&made["file"].as_str().unwrap().to_string()));
-    assert!(left.contains(&format!("askbar-backup-{}.tar", now - 86_400)));
+    assert!(left.contains(&format!("tetera-backup-{}.tar", now - 86_400)));
     // Limits at their lowest still keep the newest.
     assert_eq!(t.call(M::PUT, "/api/admin/v1/backup/schedule", json!({ "keep_files": 1, "keep_days": 1 })).await.0, 200);
     assert_eq!(t.call(M::POST, "/api/admin/v1/backup/run", json!(null)).await.0, 200);
-    let backups: Vec<String> = files(&dest).into_iter().filter(|f| f.starts_with("askbar-backup-")).collect();
+    let backups: Vec<String> = files(&dest).into_iter().filter(|f| f.starts_with("tetera-backup-")).collect();
     assert_eq!(backups.len(), 1, "{backups:?}");
 }
 
@@ -108,7 +108,7 @@ async fn the_limits_are_bounded_and_need_a_fresh_sign_in_from_a_person() {
     assert_eq!(t.call(M::PUT, "/api/admin/v1/backup/schedule", json!({ "keep_files": 5 })).await.0, 400, "both are needed");
     let key = {
         let db = t.admin.db.lock().await;
-        askbar_admin::api_key::create(db.conn(), "ci", askbar_admin::auth::now()).unwrap().1
+        tetera_admin::api_key::create(db.conn(), "ci", tetera_admin::auth::now()).unwrap().1
     };
     let r = t
         .http
@@ -131,7 +131,7 @@ async fn the_limits_are_bounded_and_need_a_fresh_sign_in_from_a_person() {
 async fn a_failed_backup_is_alerted_once_a_day_and_tried_again_an_hour_later() {
     let (t, dest) = rig().await;
     std::fs::remove_dir_all(&dest).unwrap(); // the destination is gone
-    let slot = backup_schedule::slot_at_or_before(askbar_admin::auth::now());
+    let slot = backup_schedule::slot_at_or_before(tetera_admin::auth::now());
     backup_schedule::tick(&t.admin, slot + 10).await;
     assert_eq!(notes(&t, "backup_failed"), 1);
     let r = { backup_schedule::row(t.admin.db.lock().await.conn()).unwrap() };
@@ -155,10 +155,10 @@ async fn a_failed_backup_is_alerted_once_a_day_and_tried_again_an_hour_later() {
 async fn a_backup_missed_for_26_hours_is_alerted_once_each_time_and_nothing_is_missed_without_a_key() {
     let t = common::start(true).await;
     // No key: nothing is made and nothing is missed, however long it has been.
-    backup_schedule::tick(&t.admin, askbar_admin::auth::now() + 10 * 86_400).await;
+    backup_schedule::tick(&t.admin, tetera_admin::auth::now() + 10 * 86_400).await;
     assert_eq!((notes(&t, "backup_missed"), notes(&t, "backup_failed")), (0, 0));
     let (t, dest) = rig().await;
-    let now = askbar_admin::auth::now();
+    let now = tetera_admin::auth::now();
     // A success 27 hours ago (and today's slot already tried, so it is not made now): missed once, not on every look.
     t.admin
         .db
@@ -177,7 +177,7 @@ async fn a_backup_missed_for_26_hours_is_alerted_once_each_time_and_nothing_is_m
     assert_eq!(t.call(M::GET, "/api/admin/v1/backup/schedule", json!(null)).await.1["missed"], false);
     // 27 hours on, the day's backup is tried and the destination is gone: it fails, and the miss is alerted about again.
     std::fs::remove_dir_all(&dest).unwrap();
-    let later = askbar_admin::auth::now() + 27 * 3600;
+    let later = tetera_admin::auth::now() + 27 * 3600;
     backup_schedule::tick(&t.admin, later).await;
     assert_eq!(notes(&t, "backup_missed"), 2);
 }
@@ -187,7 +187,7 @@ async fn the_restore_drill_is_due_every_90_days_and_drill_done_starts_the_count_
     let (t, _dest) = rig().await;
     let (_, v) = t.call(M::GET, "/api/admin/v1/backup/schedule", json!(null)).await;
     assert_eq!((v["drill_due"].clone(), v["drill_every_days"].clone()), (json!(false), json!(90)));
-    let ago = askbar_admin::auth::now() - 91 * 86_400;
+    let ago = tetera_admin::auth::now() - 91 * 86_400;
     t.admin.db.lock().await.conn().execute("UPDATE backup_schedule SET drill_done_at = ?1 WHERE id = 1", [ago]).unwrap();
     assert_eq!(t.call(M::GET, "/api/admin/v1/backup/schedule", json!(null)).await.1["drill_due"], true);
     let (status, v) = t.call(M::POST, "/api/admin/v1/backup/drill", json!(null)).await;
@@ -200,7 +200,7 @@ async fn the_restore_drill_is_due_every_90_days_and_drill_done_starts_the_count_
 #[tokio::test]
 async fn a_destination_that_does_not_answer_does_not_keep_the_admin_down() {
     let (t, dest) = rig().await;
-    let fifo = dest.join(".askbar-write-test");
+    let fifo = dest.join(".tetera-write-test");
     assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success(), "mkfifo is needed");
     // The status gives up on the destination within the limit, says so, and the admin goes on answering.
     let started = Instant::now();

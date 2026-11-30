@@ -2,9 +2,9 @@
 //! counts of a reply. Nothing here calls a provider: that is `model-gateway`'s (ADR 0054). Text in, text out, and no tool
 //! calling anywhere, so a model can never be handed a way to touch the machine.
 
-pub use askbar_proto::DEFAULT_SYSTEM_PROMPT;
+pub use tetera_proto::DEFAULT_SYSTEM_PROMPT;
 
-pub use askbar_proto::gateway::ChatMessage;
+pub use tetera_proto::gateway::ChatMessage;
 
 /// Tokens a reply used, as the provider reported them (or estimated, see `estimated`).
 /// A field the provider did not report is `None`, not 0.

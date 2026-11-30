@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Writes compose.release.yaml: compose.yaml with every built service's `build:` block removed and its image set to the
-# digest that was published for a release, `ghcr.io/thewuuryar/askbar-<service>@sha256:<digest>`. Everything else stays,
+# digest that was published for a release, `ghcr.io/thewuuryar/tetera-<service>@sha256:<digest>`. Everything else stays,
 # `container_name` included, but comments and repeated blank lines are dropped. Run by .github/workflows/images.yml on a release tag; see docs/guide.md, "Using pre-built images".
 #
 # Usage: scripts/release-compose.sh <bake-metadata.json> [out]      (out defaults to compose.release.yaml)
 #   <bake-metadata.json>  what `docker buildx bake --metadata-file` wrote: one entry for each service, holding
 #                         "containerimage.digest". It fails if a built service has no digest.
-#   ASKBAR_RELEASE_REGISTRY  the registry, with a trailing slash (default ghcr.io/thewuuryar/).
+#   TETERA_RELEASE_REGISTRY  the registry, with a trailing slash (default ghcr.io/thewuuryar/).
 #
 # It relies on the layout of compose.yaml: a service is a two-space-indented key, its `build:` block ends at the next
-# four-space-indented key, and its image line is `image: ${ASKBAR_IMAGE_REGISTRY:-}askbar-<service>:${ASKBAR_IMAGE_TAG:-latest}`.
+# four-space-indented key, and its image line is `image: ${TETERA_IMAGE_REGISTRY:-}tetera-<service>:${TETERA_IMAGE_TAG:-latest}`.
 # It stops if a built service does not have that image line, so a change of layout is noticed here and not in a release.
 #
 # The result is NOT self-contained. It still uses files of the repository: the data directory (`${DATA_DIR:-./data}`),
@@ -20,7 +20,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 META=${1:?usage: scripts/release-compose.sh <bake-metadata.json> [out]}
 OUT=${2:-compose.release.yaml}
-REGISTRY=${ASKBAR_RELEASE_REGISTRY:-ghcr.io/thewuuryar/}
+REGISTRY=${TETERA_RELEASE_REGISTRY:-ghcr.io/thewuuryar/}
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 
 # "service digest" for every entry of the metadata file.
@@ -42,10 +42,10 @@ awk -v registry="$REGISTRY" -v digests="$TMP/digests" '
   skipping && /^     / { next }            # a line of the build block (six spaces)
   skipping && /^[ ]*$/ { next }
   { skipping = 0 }
-  in_services && /^    image: \$\{ASKBAR_IMAGE_REGISTRY:-\}askbar-/ {
+  in_services && /^    image: \$\{TETERA_IMAGE_REGISTRY:-\}tetera-/ {
     if (!(svc in built)) { printf "error: %s has the registry image line but no build block\n", svc > "/dev/stderr"; bad = 1; next }
     if (!(svc in digest)) { printf "error: no digest for %s in the metadata\n", svc > "/dev/stderr"; bad = 1; next }
-    printf "    image: %saskbar-%s@%s\n", registry, svc, digest[svc]
+    printf "    image: %stetera-%s@%s\n", registry, svc, digest[svc]
     done[svc] = 1
     next
   }
@@ -60,6 +60,6 @@ awk -v registry="$REGISTRY" -v digests="$TMP/digests" '
 
 if grep -q '^    build:' "$TMP/out.yaml"; then echo "release-compose.sh: a build block is left" >&2; exit 1; fi
 mv "$TMP/out.yaml" "$OUT"
-echo "wrote $OUT ($(grep -c "image: ${REGISTRY}askbar-.*@sha256:" "$OUT") Askbar images by digest)"
+echo "wrote $OUT ($(grep -c "image: ${REGISTRY}tetera-.*@sha256:" "$OUT") Tetera images by digest)"
 echo "repository-relative bind mounts it keeps (a release is deployed from a checkout of its tag):"
 grep -E '^\s+- (\./|\$\{[A-Z_]+:-\./)' "$OUT" | sed 's/^ */  /' | sort -u

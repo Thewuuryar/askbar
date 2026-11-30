@@ -4,12 +4,12 @@
 //! model can never be handed a way to touch the machine. The server keeps its copy until it calls the
 //! gateway instead (plan step 3.1, second half).
 
-use askbar_proto::gateway::normalize;
-use askbar_proto::{SseEvent, SseParser};
 use futures_util::StreamExt;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
+use tetera_proto::gateway::normalize;
+use tetera_proto::{SseEvent, SseParser};
 use tokio::sync::oneshot;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,7 +58,7 @@ impl Provider {
     }
 }
 
-pub use askbar_proto::gateway::ChatMessage;
+pub use tetera_proto::gateway::ChatMessage;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StreamOutcome {
@@ -134,8 +134,8 @@ impl StreamReport {
     pub fn context_check(&self) -> (Option<u64>, bool) {
         let reported = self.usage.filter(|u| !u.estimated).and_then(|u| u.input);
         match reported {
-            Some(r) if self.estimated_in >= askbar_proto::MIN_TRUNCATION_CHECK_TOKENS => {
-                (Some(r), (r as f32) < askbar_proto::TRUNCATION_RATIO * self.estimated_in as f32)
+            Some(r) if self.estimated_in >= tetera_proto::MIN_TRUNCATION_CHECK_TOKENS => {
+                (Some(r), (r as f32) < tetera_proto::TRUNCATION_RATIO * self.estimated_in as f32)
             }
             _ => (None, false),
         }
@@ -151,10 +151,10 @@ pub struct ReportedError {
 
 pub type HttpClient = reqwest::Client;
 
-/// Provider calls go through the egress proxy when `ASKBAR_EGRESS_PROXY_URL` names one (an address, never a secret; ADR 0056).
+/// Provider calls go through the egress proxy when `TETERA_EGRESS_PROXY_URL` names one (an address, never a secret; ADR 0056).
 /// Unset means direct, as in the native smoke run.
 pub fn http_client() -> HttpClient {
-    client(std::env::var("ASKBAR_EGRESS_PROXY_URL").ok().as_deref().map(str::trim).filter(|u| !u.is_empty()))
+    client(std::env::var("TETERA_EGRESS_PROXY_URL").ok().as_deref().map(str::trim).filter(|u| !u.is_empty()))
 }
 
 /// `cpa` is reached directly on `cpa-gateway`. `.no_proxy()` keeps reqwest from also reading HTTP(S)_PROXY from the environment.
@@ -162,9 +162,9 @@ pub fn client(proxy: Option<&str>) -> HttpClient {
     let mut b = reqwest::Client::builder()
         .no_proxy()
         .connect_timeout(Duration::from_secs(15))
-        .user_agent(concat!("askbar/", env!("CARGO_PKG_VERSION")));
+        .user_agent(concat!("tetera/", env!("CARGO_PKG_VERSION")));
     if let Some(url) = proxy {
-        b = b.proxy(reqwest::Proxy::all(url).expect("ASKBAR_EGRESS_PROXY_URL").no_proxy(reqwest::NoProxy::from_string("cpa")));
+        b = b.proxy(reqwest::Proxy::all(url).expect("TETERA_EGRESS_PROXY_URL").no_proxy(reqwest::NoProxy::from_string("cpa")));
     }
     b.build().expect("reqwest client")
 }

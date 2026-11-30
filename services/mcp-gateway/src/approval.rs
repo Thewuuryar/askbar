@@ -3,9 +3,9 @@
 //! hide: an approval lives `DEFAULT_APPROVAL_TTL_SECS`, and a replay after a restart must still beat that expiry.
 
 use crate::constants::MAX_ONE_TIME_IDS;
-use askbar_service::approval::OneTimeIds;
 use std::collections::HashMap;
 use std::sync::Mutex;
+use tetera_service::approval::OneTimeIds;
 
 #[derive(Default)]
 pub struct OneTimeStore(Mutex<HashMap<String, i64>>);

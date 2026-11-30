@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/askbar-proto", "crates/askbar-service", "crates/askbar-audit", "services/server", "services/admin", "services/cpa-supervisor", "services/bootstrap", "services/auditor", "services/model-gateway", "services/alerter", "services/mcp-gateway", "services/egress-proxy"]
+members = ["crates/tetera-proto", "crates/tetera-service", "crates/tetera-audit", "services/server", "services/admin", "services/cpa-supervisor", "services/bootstrap", "services/auditor", "services/model-gateway", "services/alerter", "services/mcp-gateway", "services/egress-proxy"]
 resolver = "2"
 
 [profile.release]
@@ -37,7 +37,7 @@ opt-level = 3
 unsafe_code = "deny"
 
 [workspace.lints.clippy]
-# ApiError (askbar-proto) carries a whole problem-details body, so every handler's Err is large. It is
+# ApiError (tetera-proto) carries a whole problem-details body, so every handler's Err is large. It is
 # built once per failed request, where its size costs nothing that matters; boxing it would touch every
 # handler's signature.
 result_large_err = "allow"

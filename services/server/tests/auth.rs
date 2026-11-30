@@ -1,4 +1,4 @@
-use askbar_server::AppState;
+use tetera_server::AppState;
 mod common;
 use axum::Router;
 use common::{client, serve};
@@ -18,13 +18,13 @@ async fn start() -> Server {
 
 /// `configured`: whether the admin has pushed a snapshot yet.
 async fn start_with(configured: bool) -> Server {
-    let db = askbar_server::Db::open_in_memory().unwrap();
+    let db = tetera_server::Db::open_in_memory().unwrap();
     let user = db.seed_server().unwrap();
     if configured {
-        askbar_server::testing::update_snapshot(&db, |_| {});
+        tetera_server::testing::update_snapshot(&db, |_| {});
     }
-    let state = AppState::new(db, askbar_server::MIN_CLIENT);
-    let app: Router = askbar_server::client_router(state.clone());
+    let state = AppState::new(db, tetera_server::MIN_CLIENT);
+    let app: Router = tetera_server::client_router(state.clone());
     let addr = serve(app).await;
     Server { addr, state, user, http: client() }
 }
@@ -44,12 +44,12 @@ impl Server {
         r.send().await.unwrap().status().as_u16()
     }
     fn code(&self, ttl: i64) -> String {
-        askbar_server::testing::add_pair_code_expiring(&self.state.db.lock().unwrap(), &self.user, "laptop", ttl)
+        tetera_server::testing::add_pair_code_expiring(&self.state.db.lock().unwrap(), &self.user, "laptop", ttl)
     }
     async fn token(&self) -> String {
         let r = self.pair(&self.code(600)).await;
         assert_eq!(r.status(), 200);
-        r.json::<askbar_proto::PairResponse>().await.unwrap().token
+        r.json::<tetera_proto::PairResponse>().await.unwrap().token
     }
 }
 
@@ -132,25 +132,25 @@ async fn a_refused_token_and_a_bad_pairing_code_are_problems() {
         assert_eq!(r.status(), 401);
         assert_eq!(r.headers()["www-authenticate"], "Bearer");
         assert_eq!(r.headers()["content-type"], "application/problem+json");
-        let p: askbar_proto::Problem = r.json().await.unwrap();
+        let p: tetera_proto::Problem = r.json().await.unwrap();
         assert_eq!(p.error, "unauthorized");
     }
     let r = s.pair("not-a-code").await;
     assert_eq!(r.status(), 401);
-    let p: askbar_proto::Problem = r.json().await.unwrap();
+    let p: tetera_proto::Problem = r.json().await.unwrap();
     assert_eq!(p.error, "unauthorized");
     assert!(p.detail.contains("pairing code"));
     // A body that is not JSON is a bad request problem, not plain text.
     let r = s.http.post(s.url("/api/client/v1/pairings")).header("content-type", "application/json").body("nope").send().await.unwrap();
     assert_eq!(r.status(), 400);
-    assert_eq!(r.json::<askbar_proto::Problem>().await.unwrap().error, "bad_request");
+    assert_eq!(r.json::<tetera_proto::Problem>().await.unwrap().error, "bad_request");
 }
 
 #[tokio::test]
 async fn before_the_first_push_every_client_route_but_health_is_503_not_configured() {
     // ADR 0028 rule 3. The stored snapshot survives a restart, so only a never-configured server is closed.
     let s = start_with(false).await;
-    let version = |r: reqwest::RequestBuilder| r.header("x-askbar-client-version", askbar_server::MIN_CLIENT);
+    let version = |r: reqwest::RequestBuilder| r.header("x-tetera-client-version", tetera_server::MIN_CLIENT);
     assert_eq!(s.http.get(s.url("/api/client/v1/health")).send().await.unwrap().status(), 200);
     for r in [
         version(s.http.get(s.url("/api/client/v1/me"))).bearer_auth("abt_anything"),
@@ -159,12 +159,12 @@ async fn before_the_first_push_every_client_route_but_health_is_503_not_configur
         let r = r.send().await.unwrap();
         assert_eq!(r.status(), 503);
         assert_eq!(r.headers()["retry-after"], "5");
-        let p: askbar_proto::Problem = r.json().await.unwrap();
+        let p: tetera_proto::Problem = r.json().await.unwrap();
         assert_eq!(p.error, "not_configured");
     }
     assert_eq!(s.http.get(s.url("/api/v1/chat")).send().await.unwrap().status(), 426, "the old prefix still says update the app");
     assert_eq!(s.http.get(s.url("/api/client/v1/no-such-route")).send().await.unwrap().status(), 404, "an unknown path is still a 404");
     // The first push opens it.
-    askbar_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |_| {});
+    tetera_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |_| {});
     assert_eq!(version(s.http.get(s.url("/api/client/v1/me"))).bearer_auth("abt_anything").send().await.unwrap().status(), 401);
 }

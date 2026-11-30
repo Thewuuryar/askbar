@@ -1,7 +1,7 @@
 ---
 id: settings/network
 title: Network
-summary: The host name Askbar is reached at, its HTTPS certificate, and which addresses may open the admin site.
+summary: The host name Tetera is reached at, its HTTPS certificate, and which addresses may open the admin site.
 keywords: [network, host name, certificate, HTTPS, allowed addresses, networks, Caddy]
 settings: [network]
 ---
@@ -12,7 +12,7 @@ The host name, its certificate, and which addresses may open this site. The guid
 
 ## Host name
 
-Where the apps and this site are reached. Turn on HTTPS to serve through the Caddy front end. Enter a plain name such as askbar.example.com: no https://, port or path.
+Where the apps and this site are reached. Turn on HTTPS to serve through the Caddy front end. Enter a plain name such as tetera.example.com: no https://, port or path.
 
 ## Certificate
 

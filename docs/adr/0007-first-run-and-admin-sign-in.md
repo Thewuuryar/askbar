@@ -6,11 +6,11 @@ Plan decisions: 6, 7, 34; Finish setup in the admin; Use a single admin
 
 ## Context
 
-An admin must be able to deploy Askbar, sign in, and finish setup in a browser. Only private addresses can reach the admin page upon deployment, which is similar to pfSense. 
+An admin must be able to deploy Tetera, sign in, and finish setup in a browser. Only private addresses can reach the admin page upon deployment, which is similar to pfSense. 
 
 ## Decision
 
-| Area | Askbar |
+| Area | Tetera |
 | --- | --- |
 | Who can reach it | Private addresses only. The admin can add Tailscale later |
 | Encryption | HTTPS with a self-signed certificate from first boot, and a redirect from port 80 |

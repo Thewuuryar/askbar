@@ -3,19 +3,19 @@
 //! fails if the 95th percentile is 20 ms or more, for one caller and for four at once. As the load test does, it fails only if a
 //! second measurement, made at once, is over the limit too: one slow run on a busy machine is noise, two are not.
 //!
-//! Run it with `cargo test -p askbar-auditor --test latency -- --nocapture` to see the figures.
+//! Run it with `cargo test -p tetera-auditor --test latency -- --nocapture` to see the figures.
 
-use askbar_audit::{AuditDb, Recorder};
-use askbar_auditor::{Auditor, Limits};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tetera_audit::{AuditDb, Recorder};
+use tetera_auditor::{Auditor, Limits};
 
 const TOKEN: &str = "tok_latency_secret";
 
 async fn start() -> (String, Arc<Auditor>, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("askbar-auditor-latency-{}", ulid::Ulid::new()));
+    let dir = std::env::temp_dir().join(format!("tetera-auditor-latency-{}", ulid::Ulid::new()));
     let accept = dir.join("tokens/accept");
     std::fs::create_dir_all(&accept).unwrap();
     let hash: String = Sha256::digest(TOKEN.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
@@ -23,7 +23,7 @@ async fn start() -> (String, Arc<Auditor>, std::path::PathBuf) {
     let limits = Limits::default();
     let recorder = Recorder::spawn(AuditDb::open(&dir.join("data/audit.db")).unwrap(), limits.max_queued);
     let auditor = Auditor::new(recorder, limits, Arc::new(|| Some(100 * 1024 * 1024 * 1024)));
-    let app = askbar_auditor::router(auditor.clone(), askbar_auditor::links(&dir.join("tokens")));
+    let app = tetera_auditor::router(auditor.clone(), tetera_auditor::links(&dir.join("tokens")));
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", l.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(l, app).await.unwrap() });

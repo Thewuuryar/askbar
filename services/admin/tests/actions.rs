@@ -3,14 +3,14 @@
 //! made, and a change whose record cannot be appended is refused and changes nothing.
 
 mod common;
-use askbar_admin::actions::{classify, ActionLog, NotRecorded};
-use askbar_admin::routes::api_route_table;
 use axum::http::Method;
 use axum::{extract::State, http::StatusCode, routing::post, Json, Router};
 use reqwest::Method as M;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
+use tetera_admin::actions::{classify, ActionLog, NotRecorded};
+use tetera_admin::routes::api_route_table;
 
 /// Routes that change nothing the admin keeps: signing in and out.
 const NOT_CHANGES: [(&str, &str); 2] = [("POST", "/api/admin/v1/session"), ("DELETE", "/api/admin/v1/session")];
@@ -111,7 +111,7 @@ async fn no_secret_and_no_body_is_in_a_record() {
     t.call(
         M::PUT,
         "/api/admin/v1/settings",
-        json!({ "system_prompt": "SYSTEM-PROMPT-TEXT", "display": askbar_proto::DisplaySettings::default() }),
+        json!({ "system_prompt": "SYSTEM-PROMPT-TEXT", "display": tetera_proto::DisplaySettings::default() }),
     )
     .await;
     let all = serde_json::to_string(&actions(&t)).unwrap();
@@ -136,7 +136,7 @@ async fn a_key_is_recorded_as_a_key_and_a_request_that_is_not_let_in_is_not_reco
     let r = t
         .http
         .post(format!("{}/api/admin/v1/users", t.adm))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .json(&json!({ "name": "Eve" }))
         .send()
         .await
@@ -186,19 +186,19 @@ async fn when_the_auditor_is_away_a_change_is_refused_with_a_sentence_and_change
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         format!("http://{}", l.local_addr().unwrap())
     };
-    let token = askbar_admin::actions::append_token(&t.rig.admin_tokens).unwrap();
-    let admin = askbar_admin::AdminState::build(
-        askbar_admin::AdminDb::open_in_memory().unwrap(),
+    let token = tetera_admin::actions::append_token(&t.rig.admin_tokens).unwrap();
+    let admin = tetera_admin::AdminState::build(
+        tetera_admin::AdminDb::open_in_memory().unwrap(),
         None,
-        askbar_admin::secrets::AdminSecrets::ephemeral(),
+        tetera_admin::secrets::AdminSecrets::ephemeral(),
     );
-    askbar_admin::web::init_password(&*admin.db.lock().await, common::PW).unwrap();
+    tetera_admin::web::init_password(&*admin.db.lock().await, common::PW).unwrap();
     admin.actions.set(ActionLog::new(&dead, token)).ok().unwrap();
-    let adm = common::serve(askbar_admin::router(admin.clone())).await;
+    let adm = common::serve(tetera_admin::router(admin.clone())).await;
     let http = reqwest::Client::new();
     let r = http
         .post(format!("{adm}/api/admin/v1/session"))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .json(&json!({ "password": common::PW }))
         .send()
         .await
@@ -211,7 +211,7 @@ async fn when_the_auditor_is_away_a_change_is_refused_with_a_sentence_and_change
             M::PUT,
             "/api/admin/v1/settings",
             Some(
-                json!({ "system_prompt": "changed", "display": askbar_proto::DisplaySettings::default(), "quick_search_enabled": false, "research_enabled": false }),
+                json!({ "system_prompt": "changed", "display": tetera_proto::DisplaySettings::default(), "quick_search_enabled": false, "research_enabled": false }),
             ),
         ),
         (M::POST, "/api/admin/v1/keys", Some(json!({ "name": "ci" }))),
@@ -220,7 +220,7 @@ async fn when_the_auditor_is_away_a_change_is_refused_with_a_sentence_and_change
         (M::PUT, "/api/admin/v1/roles/chat.manual", Some(json!({ "provider_id": "p", "model": "m" }))),
         (M::POST, "/api/admin/v1/providers", Some(json!({ "name": "p", "type": "openai", "base_url": "http://x/v1", "model": "m" }))),
     ] {
-        let mut r = http.request(m.clone(), format!("{adm}{path}")).header("x-askbar-admin", "1").header("cookie", &cookie);
+        let mut r = http.request(m.clone(), format!("{adm}{path}")).header("x-tetera-admin", "1").header("cookie", &cookie);
         if let Some(b) = &body {
             r = r.json(b);
         }
@@ -268,7 +268,7 @@ async fn stub(status: u16) -> (String, Arc<Mutex<Vec<Value>>>) {
 #[tokio::test]
 async fn the_auditors_answer_decides_which_sentence_the_person_gets() {
     async fn record(log: &ActionLog) -> Result<(), NotRecorded> {
-        let r = askbar_proto::audit::AdminActionStart {
+        let r = tetera_proto::audit::AdminActionStart {
             id: "x".into(),
             at: 1,
             category: "c".into(),
@@ -364,7 +364,7 @@ async fn a_push_to_the_server_and_one_to_the_gateway_are_actions_of_their_own() 
     )
     .await;
     let sync = t.admin.gateway.get().unwrap().sync(&t.admin).await;
-    assert!(matches!(sync, askbar_admin::gateway_link::Sync::Pushed(_)), "{sync:?}");
+    assert!(matches!(sync, tetera_admin::gateway_link::Sync::Pushed(_)), "{sync:?}");
     let rows = actions(&t);
     let gw: Vec<&str> = rows
         .iter()
@@ -389,20 +389,20 @@ async fn a_push_to_the_gateway_waits_when_it_cannot_be_recorded_and_is_made_when
         }),
     ))
     .await;
-    let server_token = askbar_admin::server_link::read_token(&t.dir.join("admin-token")).unwrap();
-    let admin = askbar_admin::AdminState::build(
-        askbar_admin::AdminDb::open_in_memory().unwrap(),
-        Some(askbar_admin::server_link::ServerLink::new(&t.server_api_url, server_token)),
-        askbar_admin::secrets::AdminSecrets::ephemeral(),
+    let server_token = tetera_admin::server_link::read_token(&t.dir.join("admin-token")).unwrap();
+    let admin = tetera_admin::AdminState::build(
+        tetera_admin::AdminDb::open_in_memory().unwrap(),
+        Some(tetera_admin::server_link::ServerLink::new(&t.server_api_url, server_token)),
+        tetera_admin::secrets::AdminSecrets::ephemeral(),
     );
-    askbar_admin::web::init_password(&*admin.db.lock().await, common::PW).unwrap();
+    tetera_admin::web::init_password(&*admin.db.lock().await, common::PW).unwrap();
     admin.actions.set(ActionLog::new(&stub, "t".into())).ok().unwrap();
     // The admin has an audit key (it is what the gateway cannot run without), and a link to the gateway of the first.
-    let adm = common::serve(askbar_admin::router(admin.clone())).await;
+    let adm = common::serve(tetera_admin::router(admin.clone())).await;
     let http = reqwest::Client::new();
     let r = http
         .post(format!("{adm}/api/admin/v1/session"))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .json(&json!({ "password": common::PW }))
         .send()
         .await
@@ -411,7 +411,7 @@ async fn a_push_to_the_gateway_waits_when_it_cannot_be_recorded_and_is_made_when
     let key = json!({ "passphrase": "a passphrase of at least twenty", "confirm": "a passphrase of at least twenty" });
     let r = http
         .put(format!("{adm}/api/admin/v1/setup/audit-key"))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .header("cookie", cookie)
         .json(&key)
         .send()
@@ -423,19 +423,19 @@ async fn a_push_to_the_gateway_waits_when_it_cannot_be_recorded_and_is_made_when
     // The auditor takes nothing: the push is not made and the gateway runs nothing.
     status.store(503, Ordering::Relaxed);
     let sync = gateway.sync(&admin).await;
-    assert!(matches!(sync, askbar_admin::gateway_link::Sync::NotReady(_)), "{sync:?}");
+    assert!(matches!(sync, tetera_admin::gateway_link::Sync::NotReady(_)), "{sync:?}");
     assert!(t.gateway.config_version().is_none(), "the gateway was given nothing");
     // The auditor takes it again: the next round pushes.
     status.store(201, Ordering::Relaxed);
     let sync = gateway.sync(&admin).await;
-    assert!(matches!(sync, askbar_admin::gateway_link::Sync::Pushed(_)), "{sync:?}");
+    assert!(matches!(sync, tetera_admin::gateway_link::Sync::Pushed(_)), "{sync:?}");
     assert!(t.gateway.config_version().is_some());
 }
 
 #[tokio::test]
 async fn a_settings_change_records_the_retention_and_the_kill_switch_but_not_the_prompt() {
     let t = common::start(true).await;
-    let body = json!({ "system_prompt": "NOT-IN-THE-RECORD", "display": askbar_proto::DisplaySettings::default(), "audit_retention_days": 45, "kill_switch": true });
+    let body = json!({ "system_prompt": "NOT-IN-THE-RECORD", "display": tetera_proto::DisplaySettings::default(), "audit_retention_days": 45, "kill_switch": true });
     assert_eq!(t.call(M::PUT, "/api/admin/v1/settings", body).await.0, 204);
     let rows = actions(&t);
     let done = rows.iter().find(|r| r["category"] == "settings" && r["outcome"] == "done").unwrap();
@@ -443,15 +443,15 @@ async fn a_settings_change_records_the_retention_and_the_kill_switch_but_not_the
     assert!(!serde_json::to_string(&rows).unwrap().contains("NOT-IN-THE-RECORD"));
 }
 
-/// `askbar-admin reset` run as a program, with its own data directory and a token directory `bootstrap` made.
+/// `tetera-admin reset` run as a program, with its own data directory and a token directory `bootstrap` made.
 fn run_reset(dir: &std::path::Path, auditor_url: &str) -> (bool, String) {
-    let bin = env!("CARGO_BIN_EXE_askbar-admin");
+    let bin = env!("CARGO_BIN_EXE_tetera-admin");
     let out = std::process::Command::new(bin)
         .arg("reset")
-        .env("ASKBAR_ADMIN_DATA_DIR", dir)
-        .env("ASKBAR_ADMIN_TOKEN_DIR", dir.join("admin-token"))
-        .env("ASKBAR_ADMIN_SECRETS_DIR", dir.join("secrets"))
-        .env("ASKBAR_AUDIT_API_URL", auditor_url)
+        .env("TETERA_ADMIN_DATA_DIR", dir)
+        .env("TETERA_ADMIN_TOKEN_DIR", dir.join("admin-token"))
+        .env("TETERA_ADMIN_SECRETS_DIR", dir.join("secrets"))
+        .env("TETERA_AUDIT_API_URL", auditor_url)
         .output()
         .unwrap();
     (out.status.success(), format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
@@ -461,15 +461,15 @@ fn run_reset(dir: &std::path::Path, auditor_url: &str) -> (bool, String) {
 async fn a_reset_from_the_command_line_is_recorded_first_and_not_made_without_the_record() {
     let dir = std::env::temp_dir().join(format!("ab-reset-{}", &ulid::Ulid::new().to_string()[16..]));
     std::fs::create_dir_all(&dir).unwrap();
-    askbar_bootstrap::install_for_tests(&dir);
+    tetera_bootstrap::install_for_tests(&dir);
     {
         // An admin that has already changed its password: no reset is pending.
-        let db = askbar_admin::AdminDb::open(&dir.join("admin.db")).unwrap();
-        askbar_admin::web::init_password(&db, common::PW).unwrap();
+        let db = tetera_admin::AdminDb::open(&dir.join("admin.db")).unwrap();
+        tetera_admin::web::init_password(&db, common::PW).unwrap();
         db.conn().execute("UPDATE admin_credentials SET must_change = 0", []).unwrap();
     }
     let must_change = || {
-        let db = askbar_admin::AdminDb::open(&dir.join("admin.db")).unwrap();
+        let db = tetera_admin::AdminDb::open(&dir.join("admin.db")).unwrap();
         db.conn().query_row("SELECT must_change FROM admin_credentials WHERE id = 1", [], |r| r.get::<_, i64>(0)).unwrap()
     };
 
@@ -507,8 +507,8 @@ async fn deleting_a_user_asks_the_server_first_then_removes_it_here_and_is_recor
     let server_count = |sql: &str, id: &str| t.server.db.lock().unwrap().conn().query_row(sql, [id], |r| r.get::<_, i64>(0)).unwrap();
     {
         let db = t.server.db.lock().unwrap();
-        let code = askbar_server::testing::add_pair_code_expiring(&db, &alice, "laptop", 600);
-        askbar_server::auth::redeem_pair_code(&db, &code).unwrap().unwrap();
+        let code = tetera_server::testing::add_pair_code_expiring(&db, &alice, "laptop", 600);
+        tetera_server::auth::redeem_pair_code(&db, &code).unwrap().unwrap();
     }
     assert_eq!(server_count("SELECT COUNT(*) FROM clients WHERE user_id = ?1", &alice), 1);
     let path = |id: &str| format!("/api/admin/v1/users/{id}");

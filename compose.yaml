@@ -1,4 +1,4 @@
-# Askbar. Copy .env.example to .env and edit it first.
+# Tetera. Copy .env.example to .env and edit it first.
 #   docker compose up -d                    server, admin, the HTTPS front end (Caddy) and CLIProxyAPI
 #   docker compose --profile dev up -d      plus the mock LLM (tests/e2e/mock_llm.py)
 #
@@ -30,7 +30,7 @@
 # for /admin. One host serves the admin (/admin), the client API (/api/client) and a 404 for the rest: over HTTPS
 # from the first start, with the install's own certificate until a host name with a real one is set.
 
-# Image names. With ASKBAR_IMAGE_REGISTRY and ASKBAR_IMAGE_TAG unset they are exactly `askbar-<service>:latest`, built here.
+# Image names. With TETERA_IMAGE_REGISTRY and TETERA_IMAGE_TAG unset they are exactly `tetera-<service>:latest`, built here.
 # Set them in .env to pull pre-built images instead (`docker compose pull && docker compose up -d --no-build`): the
 # registry with its trailing slash, for example `ghcr.io/thewuuryar/`, and a tag from the guide's "Release channels".
 
@@ -55,8 +55,8 @@ services:
     build:
       context: .
       target: bootstrap
-    image: ${ASKBAR_IMAGE_REGISTRY:-}askbar-bootstrap:${ASKBAR_IMAGE_TAG:-latest}
-    container_name: askbar-bootstrap
+    image: ${TETERA_IMAGE_REGISTRY:-}tetera-bootstrap:${TETERA_IMAGE_TAG:-latest}
+    container_name: tetera-bootstrap
     restart: "no"
     <<: *hardening
     user: "0"
@@ -76,8 +76,8 @@ services:
     build:
       context: .
       target: server
-    image: ${ASKBAR_IMAGE_REGISTRY:-}askbar-server:${ASKBAR_IMAGE_TAG:-latest}
-    container_name: askbar-server
+    image: ${TETERA_IMAGE_REGISTRY:-}tetera-server:${TETERA_IMAGE_TAG:-latest}
+    container_name: tetera-server
     restart: unless-stopped
     <<: *hardening
     mem_limit: 512m
@@ -88,9 +88,9 @@ services:
       # The server's own address on server-api: the alias below exists on that network only, so the
       # server API listens there and nowhere else. The server refuses a wildcard, or a name that resolves
       # to more than one address.
-      ASKBAR_SERVER_API_ADDR: server-api-host:8082
+      TETERA_SERVER_API_ADDR: server-api-host:8082
       # The MCP gateway's front, on mcp-server: quick search asks it for the user's tools and calls them with an approval (plan W5.3).
-      ASKBAR_MCP_GATEWAY_URL: http://mcp-gateway-server-host:8087
+      TETERA_MCP_GATEWAY_URL: http://mcp-gateway-server-host:8087
     networks:
       # Caddy reaches the client API here, on a network of the two of them: `edge` has a route out, and the server has
       # none (ADR 0006, ADR 0054).
@@ -114,8 +114,8 @@ services:
     build:
       context: .
       target: admin
-    image: ${ASKBAR_IMAGE_REGISTRY:-}askbar-admin:${ASKBAR_IMAGE_TAG:-latest}
-    container_name: askbar-admin
+    image: ${TETERA_IMAGE_REGISTRY:-}tetera-admin:${TETERA_IMAGE_TAG:-latest}
+    container_name: tetera-admin
     restart: unless-stopped
     <<: *hardening
     mem_limit: 256m
@@ -123,19 +123,19 @@ services:
       bootstrap:
         condition: service_completed_successfully
     environment:
-      ASKBAR_SERVER_API_URL: http://server-api-host:8082
+      TETERA_SERVER_API_URL: http://server-api-host:8082
       # model-gateway's listener for the admin, on gateway-admin (ADR 0054): the admin gives it the provider keys.
-      ASKBAR_GATEWAY_URL: http://gateway-admin-host:8084
-      ASKBAR_ALERTER_URL: http://alerter-admin-host:8085
+      TETERA_GATEWAY_URL: http://gateway-admin-host:8084
+      TETERA_ALERTER_URL: http://alerter-admin-host:8085
       # The egress proxy's listener for the admin, on egress-admin (ADR 0056): the admin gives it the allowlists.
-      ASKBAR_EGRESS_PROXY_URL: http://egress-admin-host:8086
+      TETERA_EGRESS_PROXY_URL: http://egress-admin-host:8086
       # The MCP gateway's front, on mcp-admin (ADR 0028): the admin gives it the limits, the permissions and the approval public key.
-      ASKBAR_MCP_GATEWAY_URL: http://mcp-gateway-admin-host:8087
+      TETERA_MCP_GATEWAY_URL: http://mcp-gateway-admin-host:8087
       # The auditor, on audit-admin (ADR 0051): the Audit pages read it with the admin's read token.
-      ASKBAR_AUDIT_API_URL: http://auditor:8083
-      ASKBAR_PUBLIC_URL: ${ASKBAR_PUBLIC_URL:-}
+      TETERA_AUDIT_API_URL: http://auditor:8083
+      TETERA_PUBLIC_URL: ${TETERA_PUBLIC_URL:-}
       # An address: the admin writes it into cpa's config as requests.proxy-url (cpa's dialers ignore HTTPS_PROXY).
-      ASKBAR_CPA_PROXY_URL: http://egress-cpa-host:3128
+      TETERA_CPA_PROXY_URL: http://egress-cpa-host:3128
     networks:
       server-api: {}
       # CLIProxyAPI's own API (accounts and logins), on a network of the two of them with no route out.
@@ -174,8 +174,8 @@ services:
     build:
       context: .
       target: auditor
-    image: ${ASKBAR_IMAGE_REGISTRY:-}askbar-auditor:${ASKBAR_IMAGE_TAG:-latest}
-    container_name: askbar-auditor
+    image: ${TETERA_IMAGE_REGISTRY:-}tetera-auditor:${TETERA_IMAGE_TAG:-latest}
+    container_name: tetera-auditor
     restart: unless-stopped
     <<: *hardening
     mem_limit: 256m
@@ -185,8 +185,8 @@ services:
     environment:
       # The token API on the address its alias has on each of the three networks of its callers, never a wildcard, so
       # nothing on audit-caddy reaches it; the ingest listener for Caddy's access lines on audit-caddy alone (ADR 0051).
-      ASKBAR_AUDIT_API_ADDRS: auditor-admin-host:8083,auditor-model-gateway-host:8083,auditor-server-host:8083,auditor-alerter-host:8083,auditor-mcp-gateway-host:8083
-      ASKBAR_AUDIT_INGEST_ADDR: auditor-ingest-host:8086
+      TETERA_AUDIT_API_ADDRS: auditor-admin-host:8083,auditor-model-gateway-host:8083,auditor-server-host:8083,auditor-alerter-host:8083,auditor-mcp-gateway-host:8083
+      TETERA_AUDIT_INGEST_ADDR: auditor-ingest-host:8086
     networks:
       audit-admin:
         aliases: [auditor-admin-host]
@@ -219,8 +219,8 @@ services:
     build:
       context: .
       target: model-gateway
-    image: ${ASKBAR_IMAGE_REGISTRY:-}askbar-model-gateway:${ASKBAR_IMAGE_TAG:-latest}
-    container_name: askbar-model-gateway
+    image: ${TETERA_IMAGE_REGISTRY:-}tetera-model-gateway:${TETERA_IMAGE_TAG:-latest}
+    container_name: tetera-model-gateway
     restart: unless-stopped
     <<: *hardening
     mem_limit: 256m
@@ -228,11 +228,11 @@ services:
       bootstrap:
         condition: service_completed_successfully
     environment:
-      ASKBAR_GATEWAY_SERVER_ADDR: gateway-server-host:8084
-      ASKBAR_GATEWAY_ADMIN_ADDR: gateway-admin-host:8084
-      ASKBAR_AUDIT_API_URL: http://auditor:8083
+      TETERA_GATEWAY_SERVER_ADDR: gateway-server-host:8084
+      TETERA_GATEWAY_ADMIN_ADDR: gateway-admin-host:8084
+      TETERA_AUDIT_API_URL: http://auditor:8083
       # Provider calls leave through the egress proxy (ADR 0056); cpa is reached directly on cpa-gateway.
-      ASKBAR_EGRESS_PROXY_URL: http://egress-model-gateway-host:3128
+      TETERA_EGRESS_PROXY_URL: http://egress-model-gateway-host:3128
     networks:
       gateway-server:
         aliases: [gateway-server-host]
@@ -257,8 +257,8 @@ services:
     build:
       context: .
       target: alerter
-    image: ${ASKBAR_IMAGE_REGISTRY:-}askbar-alerter:${ASKBAR_IMAGE_TAG:-latest}
-    container_name: askbar-alerter
+    image: ${TETERA_IMAGE_REGISTRY:-}tetera-alerter:${TETERA_IMAGE_TAG:-latest}
+    container_name: tetera-alerter
     restart: unless-stopped
     <<: *hardening
     mem_limit: 128m
@@ -266,12 +266,12 @@ services:
       bootstrap:
         condition: service_completed_successfully
     environment:
-      ASKBAR_ALERTER_AUDITOR_ADDR: alerter-auditor-host:8085
-      ASKBAR_ALERTER_ADMIN_ADDR: alerter-admin-host:8085
-      ASKBAR_AUDIT_API_URL: http://auditor:8083
+      TETERA_ALERTER_AUDITOR_ADDR: alerter-auditor-host:8085
+      TETERA_ALERTER_ADMIN_ADDR: alerter-admin-host:8085
+      TETERA_AUDIT_API_URL: http://auditor:8083
       # Addresses: ntfy and the release check go through the proxy's listener, mail through its relay port (ADR 0056).
-      ASKBAR_EGRESS_PROXY_URL: http://egress-alerter-host:3128
-      ASKBAR_EGRESS_RELAY_ADDR: egress-alerter-host:2525
+      TETERA_EGRESS_PROXY_URL: http://egress-alerter-host:3128
+      TETERA_EGRESS_RELAY_ADDR: egress-alerter-host:2525
     networks:
       audit-alerter:
         aliases: [alerter-auditor-host]
@@ -289,13 +289,13 @@ services:
   # because it also sits on egress-fetch. Runs as uid 10007 from the image, with no exception to the hardening above, and 128 MB.
   # Its one volume is its credential volume, read-only. It reaches the auditor on audit-mcp-gateway, searxng on mcp-searxng and
   # the web only through the egress proxy on egress-fetch.
-  # ASKBAR_EGRESS_PROXY_URL is not read until the fetch client lands (P5A.15).
+  # TETERA_EGRESS_PROXY_URL is not read until the fetch client lands (P5A.15).
   mcp-gateway:
     build:
       context: .
       target: mcp-gateway
-    image: ${ASKBAR_IMAGE_REGISTRY:-}askbar-mcp-gateway:${ASKBAR_IMAGE_TAG:-latest}
-    container_name: askbar-mcp-gateway
+    image: ${TETERA_IMAGE_REGISTRY:-}tetera-mcp-gateway:${TETERA_IMAGE_TAG:-latest}
+    container_name: tetera-mcp-gateway
     restart: unless-stopped
     <<: *hardening
     mem_limit: 128m
@@ -303,11 +303,11 @@ services:
       bootstrap:
         condition: service_completed_successfully
     environment:
-      ASKBAR_MCP_GATEWAY_SERVER_ADDR: mcp-gateway-server-host:8087
-      ASKBAR_MCP_GATEWAY_ADMIN_ADDR: mcp-gateway-admin-host:8087
-      ASKBAR_AUDIT_API_URL: http://auditor-mcp-gateway-host:8083
-      ASKBAR_EGRESS_PROXY_URL: http://egress-fetch-host:3128
-      ASKBAR_SEARXNG_ADDR: searxng-host:8080
+      TETERA_MCP_GATEWAY_SERVER_ADDR: mcp-gateway-server-host:8087
+      TETERA_MCP_GATEWAY_ADMIN_ADDR: mcp-gateway-admin-host:8087
+      TETERA_AUDIT_API_URL: http://auditor-mcp-gateway-host:8083
+      TETERA_EGRESS_PROXY_URL: http://egress-fetch-host:3128
+      TETERA_SEARXNG_ADDR: searxng-host:8080
     networks:
       mcp-server:
         aliases: [mcp-gateway-server-host]
@@ -331,8 +331,8 @@ services:
     build:
       context: .
       target: searxng
-    image: ${ASKBAR_IMAGE_REGISTRY:-}askbar-searxng:${ASKBAR_IMAGE_TAG:-latest}
-    container_name: askbar-searxng
+    image: ${TETERA_IMAGE_REGISTRY:-}tetera-searxng:${TETERA_IMAGE_TAG:-latest}
+    container_name: tetera-searxng
     restart: unless-stopped
     <<: *hardening
     mem_limit: 512m
@@ -361,8 +361,8 @@ services:
     build:
       context: .
       target: egress-proxy
-    image: ${ASKBAR_IMAGE_REGISTRY:-}askbar-egress-proxy:${ASKBAR_IMAGE_TAG:-latest}
-    container_name: askbar-egress-proxy
+    image: ${TETERA_IMAGE_REGISTRY:-}tetera-egress-proxy:${TETERA_IMAGE_TAG:-latest}
+    container_name: tetera-egress-proxy
     restart: unless-stopped
     <<: *hardening
     mem_limit: 128m
@@ -370,9 +370,9 @@ services:
       bootstrap:
         condition: service_completed_successfully
     environment:
-      ASKBAR_EGRESS_PROXY_ADMIN_ADDR: egress-admin-host:8086
-      ASKBAR_EGRESS_PROXY_SOURCES: model-gateway=egress-model-gateway-host:3128,cpa=egress-cpa-host:3128,alerter=egress-alerter-host:3128,fetch=egress-fetch-host:3128,searxng=egress-searxng-host:3128
-      ASKBAR_EGRESS_PROXY_RELAYS: alerter=egress-alerter-host:2525
+      TETERA_EGRESS_PROXY_ADMIN_ADDR: egress-admin-host:8086
+      TETERA_EGRESS_PROXY_SOURCES: model-gateway=egress-model-gateway-host:3128,cpa=egress-cpa-host:3128,alerter=egress-alerter-host:3128,fetch=egress-fetch-host:3128,searxng=egress-searxng-host:3128
+      TETERA_EGRESS_PROXY_RELAYS: alerter=egress-alerter-host:2525
     networks:
       egress-admin:
         aliases: [egress-admin-host]
@@ -412,8 +412,8 @@ services:
     build:
       context: .
       target: caddy
-    image: ${ASKBAR_IMAGE_REGISTRY:-}askbar-caddy:${ASKBAR_IMAGE_TAG:-latest}
-    container_name: askbar-caddy
+    image: ${TETERA_IMAGE_REGISTRY:-}tetera-caddy:${TETERA_IMAGE_TAG:-latest}
+    container_name: tetera-caddy
     restart: unless-stopped
     <<: *hardening
     # Binding 80 and 443 is the one capability Caddy keeps. It reads the admin's key and token files
@@ -459,15 +459,15 @@ services:
     build:
       context: .
       target: cpa
-    image: ${ASKBAR_IMAGE_REGISTRY:-}askbar-cpa:${ASKBAR_IMAGE_TAG:-latest}
-    container_name: askbar-cpa
+    image: ${TETERA_IMAGE_REGISTRY:-}tetera-cpa:${TETERA_IMAGE_TAG:-latest}
+    container_name: tetera-cpa
     # Root, as CLIProxyAPI writes /root/.cli-proxy-api, in the admin's group (10001) like Caddy: with every
     # capability dropped, the supervisor writes the admin's restart-done (mode 0660) through the group bit.
     # cpa mounts nothing else group 10001 could open.
     user: "0:10001"
     restart: unless-stopped
     # No exception needed (tested with v8.0.51; not yet with v8.0.77, CI's cpa-image job checks the login API): logins go to cpa-auth, and the admin writes the config. CPA
-    # logs a warning that it cannot make /cpa-config/static, its own web panel, which Askbar does not use.
+    # logs a warning that it cannot make /cpa-config/static, its own web panel, which Tetera does not use.
     <<: *hardening
     mem_limit: 512m
     depends_on:
@@ -550,7 +550,7 @@ networks:
   # listeners are bound to the addresses of its internal networks, so it answers nothing here.
   egress-outbound:
 
-# The volumes of earlier versions `askbar-secrets`, `audit-data` and `control-token` are no longer declared (1.0). An install that has them
+# The volumes of earlier versions `tetera-secrets`, `audit-data` and `control-token` are no longer declared (1.0). An install that has them
 # keeps them on disk, mounted by nothing; the guide ("Deleting the retired volumes") says how to remove them.
 volumes:
   # The auditor's audit.db (ADR 0051). Docker makes it empty and owned by uid 10003, as the image's /audit is.

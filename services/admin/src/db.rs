@@ -564,7 +564,7 @@ mod tests {
         }
         conn.execute_batch(&format!("PRAGMA user_version = {before}")).unwrap();
         conn.execute_batch(
-            "UPDATE network_settings SET hostname = 'askbar.example.org', tls_enabled = 1, staging_ca = 1, cloudflare_token = x'0102'",
+            "UPDATE network_settings SET hostname = 'tetera.example.org', tls_enabled = 1, staging_ca = 1, cloudflare_token = x'0102'",
         )
         .unwrap();
         assert!(conn.prepare("SELECT acme_challenge FROM network_settings").is_err(), "the column is not there before the step");
@@ -581,7 +581,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             row,
-            ("askbar.example.org".to_string(), 1, 1, "dns".to_string(), vec![1, 2]),
+            ("tetera.example.org".to_string(), 1, 1, "dns".to_string(), vec![1, 2]),
             "nothing changed, and it is still the DNS challenge"
         );
         db.conn.execute("UPDATE network_settings SET acme_challenge = 'http'", []).unwrap();
@@ -601,13 +601,13 @@ mod tests {
             }
         }
         conn.execute_batch(&format!("PRAGMA user_version = {before}")).unwrap();
-        conn.execute_batch("UPDATE network_settings SET hostname = 'askbar.example.org'").unwrap();
+        conn.execute_batch("UPDATE network_settings SET hostname = 'tetera.example.org'").unwrap();
         assert!(conn.prepare("SELECT 1 FROM backup_keys").is_err(), "the table is not there before the step");
         let db = AdminDb::init(conn).unwrap();
         let v: i64 = db.conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
         assert_eq!(v as usize, MIGRATIONS.len());
         let host: String = db.conn.query_row("SELECT hostname FROM network_settings", [], |r| r.get(0)).unwrap();
-        assert_eq!(host, "askbar.example.org", "nothing else changed");
+        assert_eq!(host, "tetera.example.org", "nothing else changed");
         assert_eq!(backup_key_count(&db.conn).unwrap(), 0);
         assert!(active_backup_key(&db.conn).unwrap().is_none());
         let row = |n: &str, at: i64| BackupKeyRow {

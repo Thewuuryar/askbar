@@ -3,10 +3,10 @@
 //! The public key and version stay here for the MCP front's push (`mcp_link`). No key is logged, shown or returned by anything here.
 
 use crate::secrets::AdminSecrets;
-use askbar_proto::gateway::ApprovalSigningKey;
-use askbar_service::approval::generate_keypair;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use rusqlite::{params, Connection, OptionalExtension};
+use tetera_proto::gateway::ApprovalSigningKey;
+use tetera_service::approval::generate_keypair;
 
 /// Make the key if there is none.
 pub fn ensure(conn: &Connection, secrets: &AdminSecrets) -> Result<(), String> {

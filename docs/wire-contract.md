@@ -2,7 +2,7 @@
 
 This page describes the code on `main`. The accepted v1 target differs: see [architecture.md](architecture.md] and the [ADRs](adr/README.md). Where they disagree, build to the ADR.
 
-What an Askbar app (a *client*) and the server agree on. The types live in `askbar-proto`;
+What an Tetera app (a *client*) and the server agree on. The types live in `tetera-proto`;
 this page says what they mean. Everything is JSON over HTTPS except the chat stream.
 `/api/client/v1` is the client API. The server API (`/api/server/v1`, for the admin service
 only) and the admin API (`/api/admin/v1`) are described in the sections below and in
@@ -32,7 +32,7 @@ Tests check that each file lists exactly the routes the code registers.
 ## Authentication and the version gate
 
 - Every request except `GET /api/client/v1/health` carries
-  `x-askbar-client-version: <major.minor.patch>` (a leading `v` and a `-suffix` are
+  `x-tetera-client-version: <major.minor.patch>` (a leading `v` and a `-suffix` are
   ignored).
 - The gate runs before authentication:
   - header missing or not a version: `400`;
@@ -49,7 +49,7 @@ Tests check that each file lists exactly the routes the code registers.
 
 ### Pairing
 
-1. The admin shows a pairing key: `askbar-pair:<base64url(json {"url", "code", "cert_sha256"?})>`
+1. The admin shows a pairing key: `tetera-pair:<base64url(json {"url", "code", "cert_sha256"?})>`
    (no padding). The code works once and expires after 10 minutes. `cert_sha256` (64 lowercase hex
    digits) is present while the server uses the install's own certificate instead of a publicly trusted
    one: the client then trusts exactly the certificate with that SHA-256 for this server, whatever name
@@ -380,7 +380,7 @@ read older content.
 
 ### audit.db
 
-A separate SQLite file (`ASKBAR_AUDIT_DIR/audit.db`, the `audit-data` volume in the compose
+A separate SQLite file (`TETERA_AUDIT_DIR/audit.db`, the `audit-data` volume in the compose
 setup), with its own migrations and `PRAGMA user_version`, written only by the server.
 
 - `spans(id, trace_id, parent_id, kind, name, status, started_at, ended_at, provider_id, model,
@@ -397,20 +397,20 @@ setup), with its own migrations and `PRAGMA user_version`, written only by the s
 
 ## Errors
 
-Every failure of every Askbar API is `application/problem+json` (RFC 9457):
+Every failure of every Tetera API is `application/problem+json` (RFC 9457):
 
 ```json
-{"type": "urn:askbar:problem:budget_exceeded", "title": "A usage limit has been reached",
+{"type": "urn:tetera:problem:budget_exceeded", "title": "A usage limit has been reached",
  "status": 429, "detail": "The usage limit for today has been reached. ...",
  "error": "budget_exceeded", "period": "daily"}
 ```
 
 `error` is the stable code a program branches on; `title` is fixed per code; `detail` is a
 sentence for a person; extra members such as `period` ride alongside. Status codes and
-`Retry-After` are part of the contract. The codes (`crates/askbar-proto/src/problem.rs`):
+`Retry-After` are part of the contract. The codes (`crates/tetera-proto/src/problem.rs`):
 
 The full list of codes, with their statuses, is the `error` enum of the `Problem` schema in each
-OpenAPI file below; the source is `crates/askbar-proto/src/problem.rs`. A test keeps the files and the code the
+OpenAPI file below; the source is `crates/tetera-proto/src/problem.rs`. A test keeps the files and the code the
 same.
 
 A refusal never starts a

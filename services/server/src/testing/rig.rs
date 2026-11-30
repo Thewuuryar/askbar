@@ -6,19 +6,19 @@
 //! [`Rig::sync`] (after every change to providers or keys), and reads what was recorded with [`Rig::rows`].
 
 use crate::AppState;
-use askbar_audit::{AuditDb, Recorder};
-use askbar_auditor::{disk::FreeSpace, Auditor, Limits};
-use askbar_proto::gateway::{GatewayConfig, GatewayProvider, Role};
-use askbar_proto::CatalogEntry;
-use askbar_service::audit_client::AuditClient;
-use askbar_service::restart::Restarter;
-use askbar_service::status::BootId;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tetera_audit::{AuditDb, Recorder};
+use tetera_auditor::{disk::FreeSpace, Auditor, Limits};
+use tetera_proto::gateway::{GatewayConfig, GatewayProvider, Role};
+use tetera_proto::CatalogEntry;
+use tetera_service::audit_client::AuditClient;
+use tetera_service::restart::Restarter;
+use tetera_service::status::BootId;
 
 fn hex(s: &str) -> String {
     Sha256::digest(s.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
@@ -35,7 +35,7 @@ pub struct Rig {
     pub dir: PathBuf,
     pub auditor: Arc<Auditor>,
     pub audit_url: String,
-    pub gateway: Arc<askbar_model_gateway::Gateway>,
+    pub gateway: Arc<tetera_model_gateway::Gateway>,
     pub gateway_url: String,
     /// What the auditor thinks its disk has free; set low to make it refuse new spans.
     pub free: Arc<AtomicU64>,
@@ -58,7 +58,7 @@ impl Drop for Rig {
 
 impl Rig {
     pub async fn start() -> Rig {
-        let dir = std::env::temp_dir().join(format!("askbar-rig-{}", crate::ids::new_id()));
+        let dir = std::env::temp_dir().join(format!("tetera-rig-{}", crate::ids::new_id()));
         let (audit_tokens, gw_tokens, server_tokens) = (dir.join("audit-token"), dir.join("gateway-token"), dir.join("server-token"));
         let admin_tokens = dir.join("admin-token");
         for d in [&audit_tokens, &gw_tokens, &server_tokens, &admin_tokens] {
@@ -87,17 +87,17 @@ impl Rig {
         let f = free.clone();
         let free_space: FreeSpace = Arc::new(move || Some(f.load(Ordering::Relaxed)));
         let auditor = Auditor::new(recorder, limits, free_space);
-        let audit_url = serve(askbar_auditor::router(auditor.clone(), askbar_auditor::links(&audit_tokens))).await;
+        let audit_url = serve(tetera_auditor::router(auditor.clone(), tetera_auditor::links(&audit_tokens))).await;
 
         let client = AuditClient::new(&audit_url, gw_tokens.clone(), "model-gateway-auditor");
         let boot = BootId::new();
         let restarter = Restarter::for_tests(boot.clone(), Duration::ZERO, Duration::from_secs(1), || {}, || {});
-        let gateway = askbar_model_gateway::Gateway::new(client.clone(), boot.clone(), restarter);
-        gateway.set_usage_reader(askbar_model_gateway::usage::Reader::new(&audit_url, gw_tokens.clone()));
+        let gateway = tetera_model_gateway::Gateway::new(client.clone(), boot.clone(), restarter);
+        gateway.set_usage_reader(tetera_model_gateway::usage::Reader::new(&audit_url, gw_tokens.clone()));
         tokio::spawn(gateway.clone().watch_usage());
         tokio::spawn(client.clone().hello_until_done(boot.as_str().to_string()));
         tokio::spawn(client.clone().drain_forever());
-        let gateway_url = serve(askbar_model_gateway::server_router(gateway.clone(), askbar_model_gateway::server_links(&gw_tokens))).await;
+        let gateway_url = serve(tetera_model_gateway::server_router(gateway.clone(), tetera_model_gateway::server_links(&gw_tokens))).await;
         let deadline = Instant::now() + Duration::from_secs(5);
         while !client.ready() {
             assert!(Instant::now() < deadline, "the gateway never said hello");
@@ -116,7 +116,7 @@ impl Rig {
             unpinned: Default::default(),
             approval_pkcs8: base64::Engine::encode(
                 &base64::engine::general_purpose::URL_SAFE_NO_PAD,
-                askbar_service::approval::generate_keypair().unwrap().0,
+                tetera_service::approval::generate_keypair().unwrap().0,
             ),
         }
     }
@@ -220,8 +220,8 @@ impl Rig {
             // Every provider's own model is approved, and the snapshot's default provider's is the default (else the first by name).
             catalog,
             default_model: default_model.clone(),
-            approval_key: Some(askbar_proto::gateway::ApprovalSigningKey { version: 1, pkcs8: self.approval_pkcs8.clone() }),
-            approval_ttl_secs: askbar_proto::DEFAULT_APPROVAL_TTL_SECS,
+            approval_key: Some(tetera_proto::gateway::ApprovalSigningKey { version: 1, pkcs8: self.approval_pkcs8.clone() }),
+            approval_ttl_secs: tetera_proto::DEFAULT_APPROVAL_TTL_SECS,
             // The quick search and research roles run on the default model, so a test sees the role on the turn, not another model.
             role_pins: [Role::SearchQuery, Role::SearchWriter, Role::ResearchResearcher, Role::ResearchWriter, Role::JudgeReview]
                 .into_iter()
@@ -248,9 +248,9 @@ impl Rig {
         payload: Option<(&str, crate::seal::Sealed)>,
         done: bool,
     ) -> String {
-        use askbar_proto::audit as wire;
+        use tetera_proto::audit as wire;
         let client = self.gateway.audit();
-        let (at, ms) = askbar_service::audit_client::now_parts();
+        let (at, ms) = tetera_service::audit_client::now_parts();
         let id = crate::ids::new_id();
         let start = wire::SpanStart {
             id: id.clone(),
@@ -304,11 +304,11 @@ impl Rig {
         stmt.query_map([], |r| {
             Ok((0..n)
                 .map(|i| match r.get_ref(i).unwrap() {
-                    askbar_audit::rusqlite::types::ValueRef::Null => Value::Null,
-                    askbar_audit::rusqlite::types::ValueRef::Integer(v) => json!(v),
-                    askbar_audit::rusqlite::types::ValueRef::Real(v) => json!(v),
-                    askbar_audit::rusqlite::types::ValueRef::Text(t) => json!(String::from_utf8_lossy(t)),
-                    askbar_audit::rusqlite::types::ValueRef::Blob(b) => json!(format!("blob:{}", b.len())),
+                    tetera_audit::rusqlite::types::ValueRef::Null => Value::Null,
+                    tetera_audit::rusqlite::types::ValueRef::Integer(v) => json!(v),
+                    tetera_audit::rusqlite::types::ValueRef::Real(v) => json!(v),
+                    tetera_audit::rusqlite::types::ValueRef::Text(t) => json!(String::from_utf8_lossy(t)),
+                    tetera_audit::rusqlite::types::ValueRef::Blob(b) => json!(format!("blob:{}", b.len())),
                 })
                 .collect())
         })

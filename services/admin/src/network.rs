@@ -4,11 +4,11 @@
 
 use crate::web::{err, Failure};
 use crate::AdminState;
-use askbar_proto::http::ApiJson;
 use axum::{extract::State, http::StatusCode, Json};
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
 use std::sync::Arc;
+use tetera_proto::http::ApiJson;
 
 /// How Caddy proves to Let's Encrypt that it owns the host name (ADR 0015).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -33,7 +33,7 @@ impl AcmeChallenge {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Network {
     pub tls_enabled: bool,
-    /// The API's name, for example `askbar.example.com`. The admin site is at `/admin` on the same name.
+    /// The API's name, for example `tetera.example.com`. The admin site is at `/admin` on the same name.
     pub hostname: String,
     /// Space- or comma-separated addresses and CIDRs allowed to open the admin site.
     pub admin_cidr: String,
@@ -167,7 +167,7 @@ async fn save(state: &AdminState, input: NetworkInput) -> Result<(), Failure> {
     let mut n = input.network;
     n.hostname = n.hostname.trim().to_ascii_lowercase();
     if !n.hostname.is_empty() && !valid_hostname(&n.hostname) {
-        return Err(bad("The hostname must be a plain DNS name such as askbar.example.com (no https://, port or path)."));
+        return Err(bad("The hostname must be a plain DNS name such as tetera.example.com (no https://, port or path)."));
     }
     let cidrs =
         if n.admin_cidr.trim().is_empty() {
@@ -252,15 +252,15 @@ mod tests {
 
     #[test]
     fn hostnames() {
-        for ok in ["askbar.orraitu.com", "a-b.example.org", "nas.local", "x1.y2.z3"] {
+        for ok in ["tetera.orraitu.com", "a-b.example.org", "nas.local", "x1.y2.z3"] {
             assert!(valid_hostname(ok), "{ok}");
         }
         for bad in [
             "",
             "localhost",
-            "https://askbar.example.com",
-            "askbar.example.com:8443",
-            "askbar.example.com/x",
+            "https://tetera.example.com",
+            "tetera.example.com:8443",
+            "tetera.example.com/x",
             "-a.example.com",
             "a..b",
             "a b.example.com",

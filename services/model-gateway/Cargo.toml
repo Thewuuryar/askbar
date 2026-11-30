@@ -1,5 +1,5 @@
 [package]
-name = "askbar-model-gateway"
+name = "tetera-model-gateway"
 license = "AGPL-3.0-or-later"
 publish = false
 version = "1.0.0"
@@ -7,8 +7,8 @@ edition = "2021"
 description = "Provider calls and provider keys in their own container: /api/model-gateway/v1 (ADR 0054)"
 
 [dependencies]
-askbar-proto = { path = "../../crates/askbar-proto", features = ["axum"] }
-askbar-service = { path = "../../crates/askbar-service", features = ["approval", "pii"] }
+tetera-proto = { path = "../../crates/tetera-proto", features = ["axum"] }
+tetera-service = { path = "../../crates/tetera-service", features = ["approval", "pii"] }
 axum = "0.8"
 base64 = "0.22"
 crypto_box = { version = "0.9", features = ["seal"] }
@@ -26,8 +26,8 @@ ulid = "1"
 
 [dev-dependencies]
 # The tests run a real auditor in the process, and read what it stored.
-askbar-audit = { path = "../../crates/askbar-audit" }
-askbar-auditor = { path = "../auditor" }
+tetera-audit = { path = "../../crates/tetera-audit" }
+tetera-auditor = { path = "../auditor" }
 # YAML in safe Rust, to read our own OpenAPI files (as the server and the auditor do).
 serde-saphyr = { version = "2.1", default-features = false, features = ["deserialize"] }
 

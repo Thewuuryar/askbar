@@ -3,12 +3,12 @@
 //! snapshot, and the version of the notice, which changes when its wording or the audit retention does.
 
 mod common;
-use askbar_proto::{notice_version, Policy, DEFAULT_AI_WARNING, DEFAULT_PRIVACY_NOTICE};
 use reqwest::Method as M;
 use serde_json::{json, Value};
+use tetera_proto::{notice_version, Policy, DEFAULT_AI_WARNING, DEFAULT_PRIVACY_NOTICE};
 
 fn settings(extra: Value) -> Value {
-    let mut base = json!({ "system_prompt": "p", "display": askbar_proto::DisplaySettings::default() });
+    let mut base = json!({ "system_prompt": "p", "display": tetera_proto::DisplaySettings::default() });
     base.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
     base
 }
@@ -16,7 +16,7 @@ fn settings(extra: Value) -> Value {
 /// The policy the server holds from the admin's last push.
 fn pushed(t: &common::T) -> Policy {
     let db = t.server.db.lock().unwrap();
-    askbar_server::snapshot::current(&db).unwrap().expect("a snapshot").policy.expect("the admin sends a policy")
+    tetera_server::snapshot::current(&db).unwrap().expect("a snapshot").policy.expect("the admin sends a policy")
 }
 
 #[tokio::test]

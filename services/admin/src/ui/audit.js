@@ -4,7 +4,7 @@
 // server (provider names, ids, error codes) goes in through textContent, never as HTML.
 (() => {
   'use strict';
-  const { api, registerTab, show, $, openSession, closeSession } = window.askbarAdmin;
+  const { api, registerTab, show, $, openSession, closeSession } = window.teteraAdmin;
   const { ui } = window;
 
   const PAGE = document.body.dataset.page;
@@ -93,7 +93,7 @@
   }
 
   function startSealed() {
-    window.askbarAudit = { session, sessionFromStatus, loadSession, loadAccess, failureClass };
+    window.teteraAudit = { session, sessionFromStatus, loadSession, loadAccess, failureClass };
 
     setInterval(() => {
       if (!session.open) return;
@@ -224,7 +224,7 @@
   }
 
   function startRouting() {
-    window.askbarAudit = { session: { open: false }, sessionFromStatus() {}, loadSession() {}, loadAccess() {}, failureClass, loadRouting };
+    window.teteraAudit = { session: { open: false }, sessionFromStatus() {}, loadSession() {}, loadAccess() {}, failureClass, loadRouting };
     $('routing-window').addEventListener('change', loadRouting);
     registerTab({ id: PAGE, load: loadRouting });
   }

@@ -16,7 +16,7 @@
 // DOCS_MAX_BYTES is saved as a JPEG instead, and the script says so. Commit those only after looking at them.
 //
 // Stray processes: the script kills the stack it started on exit (including on Ctrl-C). Check with
-//   pgrep -af "target/debug/askbar-|page-shots"
+//   pgrep -af "target/debug/tetera-|page-shots"
 // after a run; it should print nothing.
 const { chromium } = require('playwright');
 const { spawn, spawnSync, execFileSync } = require('node:child_process');
@@ -74,52 +74,52 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130)
 // Boots the real stack and makes the traffic. Returns the admin's base URL (through the TCP forwarder) and the client API port.
 async function bootStack() {
   const [api, adminPort, serverApiPort, mockPort] = [await freePort(), await freePort(), await freePort(), await freePort()];
-  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'askbar-page-shots-'));
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tetera-page-shots-'));
   const data = dataDir;
   const d = { serverData: path.join(data, 'data'), serverSecrets: path.join(data, 'data', 'secrets'), adminData: path.join(data, 'admin-data'), adminSecrets: path.join(data, 'admin-secrets'), creds: path.join(data, 'credentials'), run: path.join(data, 'run') };
   for (const dir of [d.run, path.join(data, 'audit'), path.join(data, 'backup'), path.join(data, 'alerter-data'), path.join(data, 'cpa-config')]) fs.mkdirSync(dir, { recursive: true });
-  execFileSync(path.join(ROOT, 'target/debug/askbar-bootstrap'), [], { env: { ...process.env, ASKBAR_BOOTSTRAP_ROOT: d.creds }, stdio: 'inherit' });
+  execFileSync(path.join(ROOT, 'target/debug/tetera-bootstrap'), [], { env: { ...process.env, TETERA_BOOTSTRAP_ROOT: d.creds }, stdio: 'inherit' });
   const sock = path.join(d.run, 'admin.sock');
   const run = (cmd, argv, env) => { const c = spawn(cmd, argv, { env: { ...process.env, ...env }, stdio: 'ignore' }); children.push(c); return c; };
 
   const [gatewayAdminPort, gatewayServerPort, auditPort, alerterAuditorPort, alerterAdminPort, ntfyPort, smtpPort, smtpSeenPort, releasesPort, cpaPort] = await Promise.all(Array.from({ length: 10 }, freePort));
   run('python3', ['-u', path.join(ROOT, 'tests/e2e/mock_llm.py'), String(mockPort)], {});
-  run(path.join(ROOT, 'target/debug/askbar-auditor'), [], { ASKBAR_AUDIT_API_ADDR: '127.0.0.1:' + auditPort, ASKBAR_AUDIT_DIR: path.join(data, 'audit'), ASKBAR_AUDITOR_TOKEN_DIR: path.join(d.creds, 'auditor-token') });
+  run(path.join(ROOT, 'target/debug/tetera-auditor'), [], { TETERA_AUDIT_API_ADDR: '127.0.0.1:' + auditPort, TETERA_AUDIT_DIR: path.join(data, 'audit'), TETERA_AUDITOR_TOKEN_DIR: path.join(d.creds, 'auditor-token') });
   run('python3', ['-u', path.join(ROOT, 'tests/e2e/ntfy_sink.py'), String(ntfyPort)], {});
   run('python3', ['-u', path.join(ROOT, 'tests/e2e/smtp_sink.py'), String(smtpPort), String(smtpSeenPort)], {});
   run('python3', ['-u', path.join(ROOT, 'tests/e2e/releases_mock.py'), String(releasesPort)], {});
   await waitForPort(releasesPort);
-  run(path.join(ROOT, 'target/debug/askbar-alerter'), [], {
-    ASKBAR_ALERTER_AUDITOR_ADDR: '127.0.0.1:' + alerterAuditorPort, ASKBAR_ALERTER_ADMIN_ADDR: '127.0.0.1:' + alerterAdminPort,
-    ASKBAR_ALERTER_TOKEN_DIR: path.join(d.creds, 'alerter-token'), ASKBAR_ALERTER_DATA_DIR: path.join(data, 'alerter-data'),
-    ASKBAR_ALERTER_RELEASES_URL: 'http://127.0.0.1:' + releasesPort + '/repos/Thewuuryar/askbar/releases/latest',
-    ASKBAR_AUDIT_API_URL: 'http://127.0.0.1:' + auditPort,
+  run(path.join(ROOT, 'target/debug/tetera-alerter'), [], {
+    TETERA_ALERTER_AUDITOR_ADDR: '127.0.0.1:' + alerterAuditorPort, TETERA_ALERTER_ADMIN_ADDR: '127.0.0.1:' + alerterAdminPort,
+    TETERA_ALERTER_TOKEN_DIR: path.join(d.creds, 'alerter-token'), TETERA_ALERTER_DATA_DIR: path.join(data, 'alerter-data'),
+    TETERA_ALERTER_RELEASES_URL: 'http://127.0.0.1:' + releasesPort + '/repos/Thewuuryar/tetera/releases/latest',
+    TETERA_AUDIT_API_URL: 'http://127.0.0.1:' + auditPort,
   });
-  run(path.join(ROOT, 'target/debug/askbar-model-gateway'), [], {
-    ASKBAR_GATEWAY_SERVER_ADDR: '127.0.0.1:' + gatewayServerPort, ASKBAR_GATEWAY_ADMIN_ADDR: '127.0.0.1:' + gatewayAdminPort,
-    ASKBAR_GATEWAY_TOKEN_DIR: path.join(d.creds, 'model-gateway-token'), ASKBAR_AUDIT_API_URL: 'http://127.0.0.1:' + auditPort,
+  run(path.join(ROOT, 'target/debug/tetera-model-gateway'), [], {
+    TETERA_GATEWAY_SERVER_ADDR: '127.0.0.1:' + gatewayServerPort, TETERA_GATEWAY_ADMIN_ADDR: '127.0.0.1:' + gatewayAdminPort,
+    TETERA_GATEWAY_TOKEN_DIR: path.join(d.creds, 'model-gateway-token'), TETERA_AUDIT_API_URL: 'http://127.0.0.1:' + auditPort,
   });
-  run(path.join(ROOT, 'target/debug/askbar-admin'), [], {
-    ASKBAR_ADMIN_SOCKET: sock, ASKBAR_ADMIN_DATA_DIR: d.adminData, ASKBAR_ADMIN_SECRETS_DIR: d.adminSecrets,
-    ASKBAR_ADMIN_TOKEN_DIR: path.join(d.creds, 'admin-token'), ASKBAR_SERVER_API_URL: 'http://127.0.0.1:' + serverApiPort,
-    ASKBAR_GATEWAY_URL: 'http://127.0.0.1:' + gatewayAdminPort, ASKBAR_AUDIT_API_URL: 'http://127.0.0.1:' + auditPort,
-    ASKBAR_ALERTER_URL: 'http://127.0.0.1:' + alerterAdminPort, ASKBAR_PUBLIC_URL: 'http://localhost:' + api,
-    ASKBAR_BACKUP_DIR: path.join(data, 'backup'),
-    ASKBAR_CPA_CONFIG_DIR: path.join(data, 'cpa-config'), ASKBAR_CPA_URL: 'http://127.0.0.1:' + cpaPort,
+  run(path.join(ROOT, 'target/debug/tetera-admin'), [], {
+    TETERA_ADMIN_SOCKET: sock, TETERA_ADMIN_DATA_DIR: d.adminData, TETERA_ADMIN_SECRETS_DIR: d.adminSecrets,
+    TETERA_ADMIN_TOKEN_DIR: path.join(d.creds, 'admin-token'), TETERA_SERVER_API_URL: 'http://127.0.0.1:' + serverApiPort,
+    TETERA_GATEWAY_URL: 'http://127.0.0.1:' + gatewayAdminPort, TETERA_AUDIT_API_URL: 'http://127.0.0.1:' + auditPort,
+    TETERA_ALERTER_URL: 'http://127.0.0.1:' + alerterAdminPort, TETERA_PUBLIC_URL: 'http://localhost:' + api,
+    TETERA_BACKUP_DIR: path.join(data, 'backup'),
+    TETERA_CPA_CONFIG_DIR: path.join(data, 'cpa-config'), TETERA_CPA_URL: 'http://127.0.0.1:' + cpaPort,
   });
   for (let i = 0; i < 100 && !fs.existsSync(sock); i++) await new Promise((r) => setTimeout(r, 50));
   forwarder = net.createServer((c) => { const u = net.connect(sock); c.pipe(u); u.pipe(c); c.on('error', () => u.destroy()); u.on('error', () => c.destroy()); }).on('error', (e) => { console.error('forwarder cannot listen on ' + adminPort + ': ' + e.message); process.exit(1); }).listen(adminPort, '127.0.0.1');
-  run(path.join(ROOT, 'target/debug/askbar-server'), [], {
-    ASKBAR_CLIENT_API_ADDR: '127.0.0.1:' + api, ASKBAR_SERVER_API_ADDR: '127.0.0.1:' + serverApiPort,
-    ASKBAR_SERVER_TOKEN_HASH_FILE: path.join(d.creds, 'server-token', 'accept', 'admin-server.sha256'),
-    ASKBAR_DATA_DIR: d.serverData, ASKBAR_SECRETS_DIR: d.serverSecrets, ASKBAR_AUDIT_DIR: path.join(data, 'audit'),
-    ASKBAR_SERVER_TOKEN_DIR: path.join(d.creds, 'server-token'), ASKBAR_GATEWAY_URL: 'http://127.0.0.1:' + gatewayServerPort, ASKBAR_AUDIT_API_URL: 'http://127.0.0.1:' + auditPort,
+  run(path.join(ROOT, 'target/debug/tetera-server'), [], {
+    TETERA_CLIENT_API_ADDR: '127.0.0.1:' + api, TETERA_SERVER_API_ADDR: '127.0.0.1:' + serverApiPort,
+    TETERA_SERVER_TOKEN_HASH_FILE: path.join(d.creds, 'server-token', 'accept', 'admin-server.sha256'),
+    TETERA_DATA_DIR: d.serverData, TETERA_SECRETS_DIR: d.serverSecrets, TETERA_AUDIT_DIR: path.join(data, 'audit'),
+    TETERA_SERVER_TOKEN_DIR: path.join(d.creds, 'server-token'), TETERA_GATEWAY_URL: 'http://127.0.0.1:' + gatewayServerPort, TETERA_AUDIT_API_URL: 'http://127.0.0.1:' + auditPort,
   });
   await Promise.all([waitForPort(adminPort), waitForPort(api), waitForPort(mockPort)]);
 
   // First-run setup over the admin API, so the browser lands in the app.
   const base = `http://127.0.0.1:${adminPort}`;
-  const H = { 'x-askbar-admin': '1', 'content-type': 'application/json' };
+  const H = { 'x-tetera-admin': '1', 'content-type': 'application/json' };
   let cookie = '';
   const admin = async (method, p, body) => {
     const r = await fetch(base + p, { method, headers: { ...H, cookie }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -146,8 +146,8 @@ async function bootStack() {
   await admin('PUT', '/api/admin/v1/settings', { system_prompt: 'x', display: (await admin('GET', '/api/admin/v1/settings')).body.display });
   await admin('POST', '/api/admin/v1/users', { name: 'shots' }).then(async (u) => {
     const pairing = (await admin('POST', '/api/admin/v1/users/' + u.body.id + '/pairing-keys', { name: 'shots' })).body.pairing;
-    const { code } = JSON.parse(Buffer.from(pairing.slice('askbar-pair:'.length), 'base64url').toString());
-    const h = { 'content-type': 'application/json', 'x-askbar-client-version': '0.6.0' };
+    const { code } = JSON.parse(Buffer.from(pairing.slice('tetera-pair:'.length), 'base64url').toString());
+    const h = { 'content-type': 'application/json', 'x-tetera-client-version': '0.6.0' };
     const { token } = await (await fetch(`http://127.0.0.1:${api}/api/client/v1/pairings`, { method: 'POST', headers: h, body: JSON.stringify({ code }) })).json();
     const spaces = await (await fetch(`http://127.0.0.1:${api}/api/client/v1/spaces`, { headers: { ...h, authorization: 'Bearer ' + token } })).json();
     const space = spaces.find((s) => s.kind === 'personal').id;

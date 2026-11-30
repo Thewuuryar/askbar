@@ -5,19 +5,19 @@
 //! one version, checked to be plain digits before it is kept, so nothing GitHub says can reach an alert or a page as text. The
 //! state is a small JSON file on the alerter's volume, written atomically; a file that cannot be read starts the state empty.
 
-use askbar_proto::alerter::ReleaseStatus;
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
+use tetera_proto::alerter::ReleaseStatus;
 
 /// The repository is public (ADR 0017).
-pub const DEFAULT_URL: &str = "https://api.github.com/repos/Thewuuryar/askbar/releases/latest";
-/// What `ASKBAR_ALERTER_RELEASES_URL` is set to for no check at all.
+pub const DEFAULT_URL: &str = "https://api.github.com/repos/Thewuuryar/tetera/releases/latest";
+/// What `TETERA_ALERTER_RELEASES_URL` is set to for no check at all.
 pub const OFF: &str = "off";
 /// The same for every install, and never anything about it.
-pub const USER_AGENT: &str = "askbar-release-check";
+pub const USER_AGENT: &str = "tetera-release-check";
 pub const FILE: &str = "releases.json";
 const TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_BODY: usize = 256 * 1024;
@@ -234,7 +234,7 @@ mod tests {
 
     #[test]
     fn a_check_is_due_after_a_day_and_a_failed_one_after_an_hour() {
-        let d = std::env::temp_dir().join(format!("askbar-releases-{}", ulid::Ulid::new()));
+        let d = std::env::temp_dir().join(format!("tetera-releases-{}", ulid::Ulid::new()));
         let c = Checker::new(&d, "http://x".into(), "0.6.0".into());
         assert_eq!(c.due_in(1000), 0, "never checked");
         c.update(|s| s.checked_at = Some(1000));
@@ -248,7 +248,7 @@ mod tests {
 
     #[test]
     fn the_state_survives_a_restart_and_a_corrupt_file_starts_empty() {
-        let d = std::env::temp_dir().join(format!("askbar-releases-{}", ulid::Ulid::new()));
+        let d = std::env::temp_dir().join(format!("tetera-releases-{}", ulid::Ulid::new()));
         let c = Checker::new(&d, "http://x".into(), "0.6.0".into());
         c.update(|s| {
             s.latest = Some("1.0.0".into());

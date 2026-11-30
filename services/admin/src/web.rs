@@ -5,8 +5,6 @@
 use crate::{auth::SESSION_TTL_SECS, AdminState};
 use argon2::password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
-use askbar_proto::http::{ApiError, ApiJson};
-use askbar_proto::problem::ErrorCode;
 use axum::{
     extract::{Request, State},
     http::{header, HeaderMap, HeaderValue, Method, StatusCode},
@@ -17,14 +15,16 @@ use axum::{
 use rusqlite::OptionalExtension;
 use serde::Deserialize;
 use std::sync::Arc;
+use tetera_proto::http::{ApiError, ApiJson};
+use tetera_proto::problem::ErrorCode;
 
 /// The session cookie (ADR 0029): `__Secure-` makes a browser accept it only with `Secure` from a
 /// secure origin, and `Path=/api/admin` sends it to the admin API and nowhere else on the host.
-pub const COOKIE_NAME: &str = "__Secure-askbar_admin";
-pub const CSRF_HEADER: &str = "x-askbar-admin";
+pub const COOKIE_NAME: &str = "__Secure-tetera_admin";
+pub const CSRF_HEADER: &str = "x-tetera-admin";
 pub use crate::constants::{ADMIN_USERNAME, MAX_PASSWORD_CHARS, MIN_PASSWORD_CHARS};
 /// The published first-run password (ADR 0007). It works until it is changed, and nothing but the
-/// change is allowed while it is in use. Also what `askbar-admin reset` restores.
+/// change is allowed while it is in use. Also what `tetera-admin reset` restores.
 pub const DEFAULT_PASSWORD: &str = "admin";
 
 pub type Failure = ApiError;
@@ -83,7 +83,7 @@ pub fn ensure_default_credentials(db: &crate::AdminDb) -> rusqlite::Result<bool>
     Ok(n == 1)
 }
 
-/// `askbar-admin reset` (a host command, ADR 0007): put the published password back, marked as needing a
+/// `tetera-admin reset` (a host command, ADR 0007): put the published password back, marked as needing a
 /// change, and record the reset in the admin's action log. Sessions of a running admin live in its memory;
 /// restart the admin afterwards to end them.
 pub fn reset_to_default(db: &crate::AdminDb) -> rusqlite::Result<()> {
@@ -109,7 +109,7 @@ pub async fn password_change_required(state: &AdminState) -> bool {
 /// the session, and changing the password.
 fn allowed_before_change(req: &Request) -> bool {
     let path = req.uri().path();
-    let (session, password) = (format!("{}/session", askbar_proto::paths::ADMIN_V1), format!("{}/password", askbar_proto::paths::ADMIN_V1));
+    let (session, password) = (format!("{}/session", tetera_proto::paths::ADMIN_V1), format!("{}/password", tetera_proto::paths::ADMIN_V1));
     (path == session && matches!(*req.method(), Method::GET | Method::DELETE)) || (path == password && *req.method() == Method::PUT)
 }
 
@@ -128,7 +128,7 @@ pub(crate) fn session_cookie(headers: &HeaderMap) -> Option<String> {
 fn set_cookie(value: &str, max_age: i64) -> HeaderValue {
     // Always `Secure`: the site is served over HTTPS from the first start (ADR 0034), and a browser
     // also treats http://localhost and 127.0.0.1 as secure, which is what the tests use.
-    let c = format!("{COOKIE_NAME}={value}; Secure; HttpOnly; SameSite=Strict; Path={}; Max-Age={max_age}", askbar_proto::paths::ADMIN_API);
+    let c = format!("{COOKIE_NAME}={value}; Secure; HttpOnly; SameSite=Strict; Path={}; Max-Age={max_age}", tetera_proto::paths::ADMIN_API);
     HeaderValue::from_str(&c).expect("cookie is plain ASCII")
 }
 
@@ -162,7 +162,7 @@ fn check_new_password(pw: &str) -> Result<(), Failure> {
 /// A change made from a browser must come from the admin site itself (ADR 0029):
 /// - `Sec-Fetch-Site`, when the browser sends it, must be `same-origin` (or `none`, typed by the
 ///   person). A `cross-site` or `same-site` change is refused, whatever else it carries.
-/// - It must carry `X-Askbar-Admin: 1`. A cross-site form or simple request can't add custom
+/// - It must carry `X-Tetera-Admin: 1`. A cross-site form or simple request can't add custom
 ///   headers, and cross-origin scripts need a CORS preflight we never approve.
 ///
 /// Reads need neither. (An API key is not a cookie, so a request made with one skips this: see
@@ -176,7 +176,7 @@ fn browser_change_refused(req: &Request) -> Option<ApiError> {
         return Some(ApiError::new(ErrorCode::Forbidden, "Changes are accepted only from the admin site itself.").no_challenge());
     }
     if req.headers().get(CSRF_HEADER).and_then(|v| v.to_str().ok()) != Some("1") {
-        return Some(ApiError::new(ErrorCode::Forbidden, "A change needs the header `X-Askbar-Admin: 1`.").no_challenge());
+        return Some(ApiError::new(ErrorCode::Forbidden, "A change needs the header `X-Tetera-Admin: 1`.").no_challenge());
     }
     None
 }
@@ -227,7 +227,7 @@ pub async fn require_session(State(state): State<Arc<AdminState>>, req: Request,
 }
 
 /// Either the person's session (cookie, plus the browser header on a change) or an admin API key
-/// (`Authorization: Bearer askbar-admin-...`). If an `Authorization` header is present it alone is
+/// (`Authorization: Bearer tetera-admin-...`). If an `Authorization` header is present it alone is
 /// judged: a wrong key is never rescued by a cookie. Failed keys count toward the same lockout as
 /// wrong passwords.
 pub async fn require_admin_auth(State(state): State<Arc<AdminState>>, req: Request, next: Next) -> Result<Response, ApiError> {

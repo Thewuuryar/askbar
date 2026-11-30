@@ -8,12 +8,12 @@
 
 use crate::web::{err, Failure};
 use crate::AdminState;
-use askbar_proto::http::ApiJson;
-use askbar_proto::CatalogEntry;
 use axum::{extract::State, http::StatusCode, Json};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use tetera_proto::http::ApiJson;
+use tetera_proto::CatalogEntry;
 
 /// The most models approved at once, and the longest model name.
 const MAX_MODELS: usize = 500;

@@ -59,16 +59,16 @@ async function waitIdle(page) {
   await step("the footer's source link asks first, shows the address, and opens only through the backend (AGPL notice)", async () => {
     const lp = await open(browser);
     assert.equal(await lp.locator('#foot #source-link').count(), 1, 'the link is in the footer');
-    assert.equal(await lp.getAttribute('#source-link', 'href'), 'https://github.com/Thewuuryar/askbar');
+    assert.equal(await lp.getAttribute('#source-link', 'href'), 'https://github.com/Thewuuryar/tetera');
     const picker = await lp.evaluate(() => { const r = document.getElementById('model-picker').getBoundingClientRect(); return [r.left, r.width]; });
     await lp.click('#source-link');
     assert.equal(await lp.isVisible('#link-confirm'), true);
-    assert.equal(await lp.innerText('#link-confirm-url'), 'https://github.com/Thewuuryar/askbar');
+    assert.equal(await lp.innerText('#link-confirm-url'), 'https://github.com/Thewuuryar/tetera');
     assert.equal((await calls(lp, 'open_url')).length, 0, 'nothing opened yet');
     assert.ok(lp.url().endsWith('ui/index.html'), 'the page did not navigate');
     await lp.click('#link-open');
     assert.equal(await lp.isHidden('#link-confirm'), true);
-    assert.deepEqual(await calls(lp, 'open_url'), [{ url: 'https://github.com/Thewuuryar/askbar' }], 'opened through the backend, once');
+    assert.deepEqual(await calls(lp, 'open_url'), [{ url: 'https://github.com/Thewuuryar/tetera' }], 'opened through the backend, once');
     const after = await lp.evaluate(() => { const r = document.getElementById('model-picker').getBoundingClientRect(); return [r.left, r.width]; });
     assert.deepEqual(after, picker, 'the link does not move the model picker');
     await lp.context().close();
@@ -385,7 +385,7 @@ async function waitIdle(page) {
       await p2.evaluate(() => {
         const c = window.__db.convs.find((x) => x.id === '7');
         c.pending = [{ generationId: 'g9', status: 'running', prompt: 'from elsewhere', replyText: 'Started on another app.' }];
-        window.__listeners['askbar:shown']();
+        window.__listeners['tetera:shown']();
       });
       await p2.waitForFunction(() => window.__calls.some((c) => c[0] === 'attach' && c[1].generationId === 'g9'));
       await waitIdle(p2);
@@ -609,13 +609,13 @@ async function waitIdle(page) {
   });
   await step('a local override wins, for its own field only', async () => {
     await page.evaluate(() => { window.__opts.override = { theme: 'light' }; });
-    await page.evaluate(() => window.__listeners['askbar:shown']());
+    await page.evaluate(() => window.__listeners['tetera:shown']());
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
     assert.equal(await page.evaluate(() => document.documentElement.style.getPropertyValue('--card-w')), '900px', 'width still follows the server');
   });
   await step('resetting the override returns the server default', async () => {
     await page.evaluate(() => { window.__opts.override = null; });
-    await page.evaluate(() => window.__listeners['askbar:shown']());
+    await page.evaluate(() => window.__listeners['tetera:shown']());
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
     assert.equal(await page.evaluate(() => document.documentElement.style.getPropertyValue('--card-w')), '900px');
   });
@@ -657,7 +657,7 @@ async function waitIdle(page) {
   });
   await step('a local override of the order wins over the server default', async () => {
     await page.evaluate(() => { window.__opts.override = { newest_first: false }; });
-    await page.evaluate(() => window.__listeners['askbar:shown']());
+    await page.evaluate(() => window.__listeners['tetera:shown']());
     await page.waitForFunction(() => document.getElementById('thread').dataset.order === 'oldest');
     const rows = await drawn(page);
     assert.equal(rows[0].text, 'First question', 'oldest first again');
@@ -668,7 +668,7 @@ async function waitIdle(page) {
   await page.context().close();
 
   // ------------------------------------------------- notice + dark theme
-  page = await open(browser, { notice: 'Welcome. Add your API key in /home/u/.config/askbar/config.yaml, then ask away.', theme: 'dark' });
+  page = await open(browser, { notice: 'Welcome. Add your API key in /home/u/.config/tetera/config.yaml, then ask away.', theme: 'dark' });
   await step('first-run notice appears, offers the config, and dismisses', async () => {
     assert.equal(await page.isVisible('#notice'), true);
     assert.match(await page.innerText('#notice-text'), /Add your API key/);
@@ -690,7 +690,7 @@ async function waitIdle(page) {
 
   await step('re-showing the window (event) re-selects the draft and refreshes settings', async () => {
     await page.fill('#input', 'half typed');
-    await page.evaluate(() => window.__listeners['askbar:shown']());
+    await page.evaluate(() => window.__listeners['tetera:shown']());
     await page.waitForTimeout(100);
     assert.equal(await page.evaluate(() => document.activeElement.id), 'input');
     assert.equal(await page.evaluate(() => { const i = document.getElementById('input'); return i.selectionStart === 0 && i.selectionEnd === i.value.length; }), true);
@@ -760,7 +760,7 @@ async function waitIdle(page) {
   const STATES = {
     offline: { kind: 'offline', message: 'Server offline. Could not reach http://localhost:8080. Check that it is running and that you are on the right network.' },
     rejected: { kind: 'rejected', message: 'Token rejected. The server no longer accepts this app; it may have been revoked.' },
-    update_needed: { kind: 'update_needed', message: 'Update needed. This version of Askbar is too old for the server.' },
+    update_needed: { kind: 'update_needed', message: 'Update needed. This version of Tetera is too old for the server.' },
     model_missing: { kind: 'model_missing', message: 'The model you picked is not approved any more. Pick another.', models: [{ id: 'p1/m', label: 'm via alpha' }, { id: 'p2/m', label: 'm via beta' }] },
   };
 
@@ -877,7 +877,7 @@ async function waitIdle(page) {
   });
   await step('server_status is re-checked when the window is shown again', async () => {
     await page.evaluate(() => { window.__opts.status = { kind: 'offline', message: 'Server offline.' }; });
-    await page.evaluate(() => window.__listeners['askbar:shown']());
+    await page.evaluate(() => window.__listeners['tetera:shown']());
     await page.waitForSelector('#status:not([hidden])');
     assert.equal(await page.getAttribute('#status', 'data-kind'), 'offline');
   });
@@ -902,7 +902,7 @@ async function waitIdle(page) {
     await page.click('#pair-submit');
     await page.waitForSelector('#pair-error:not([hidden])');
     assert.match(await page.innerText('#pair-error'), /not a pairing key/);
-    await page.fill('#pair-input', 'askbar-pair:bad');
+    await page.fill('#pair-input', 'tetera-pair:bad');
     await page.click('#pair-submit');
     await page.waitForFunction(() => /wrong, expired/.test(document.getElementById('pair-error').textContent));
     assert.equal(await page.isVisible('#pair'), true);
@@ -911,21 +911,21 @@ async function waitIdle(page) {
     await page.press('#pair-input', 'Escape');
     assert.equal(await page.isHidden('#pair'), true);
     assert.equal((await calls(page, 'hide_window')).length, 0);
-    await page.evaluate(() => window.__listeners['askbar:pair']());
+    await page.evaluate(() => window.__listeners['tetera:pair']());
     assert.equal(await page.isVisible('#pair'), true);
   });
   await step('a good pairing key pairs, clears the banner and lets you ask', async () => {
-    await page.fill('#pair-input', 'askbar-pair:abc');
+    await page.fill('#pair-input', 'tetera-pair:abc');
     await page.press('#pair-input', 'Enter');
     await page.waitForSelector('#pair', { state: 'hidden' });
     await page.waitForSelector('#status', { state: 'hidden' });
-    assert.deepEqual((await calls(page, 'pair')).pop(), { pairing: 'askbar-pair:abc' });
+    assert.deepEqual((await calls(page, 'pair')).pop(), { pairing: 'tetera-pair:abc' });
     await ask(page, 'hello after pairing');
     await waitIdle(page);
     assert.equal(await page.locator('.msg.assistant').count(), 1);
   });
   await step('Pair another app makes a key to copy, shows a refusal, and Esc closes it', async () => {
-    await page.evaluate(() => window.__listeners['askbar:pair-another']());
+    await page.evaluate(() => window.__listeners['tetera:pair-another']());
     assert.equal(await page.isVisible('#share'), true);
     assert.equal(await page.isHidden('#share-out'), true);
     assert.equal(await page.evaluate(() => document.activeElement.id), 'share-name');
@@ -936,7 +936,7 @@ async function waitIdle(page) {
     await page.fill('#share-name', 'Work laptop');
     await page.click('#share-submit');
     await page.waitForSelector('#share-out:not([hidden])');
-    assert.equal(await page.inputValue('#share-key'), 'askbar-pair:shared-key');
+    assert.equal(await page.inputValue('#share-key'), 'tetera-pair:shared-key');
     assert.equal(await page.isHidden('#share-error'), true);
     assert.deepEqual((await calls(page, 'new_pairing_key')).pop(), { name: 'Work laptop' });
     await shot(page, '11-pair-another');
@@ -946,7 +946,7 @@ async function waitIdle(page) {
   });
   await step('rejected token also offers the pairing screen', async () => {
     await page.evaluate(() => { window.__opts.status = { kind: 'rejected', message: 'Token rejected.' }; });
-    await page.evaluate(() => window.__listeners['askbar:shown']());
+    await page.evaluate(() => window.__listeners['tetera:shown']());
     await page.waitForSelector('#status-actions [data-action="pair"]');
   });
   await step('no JavaScript errors on the pairing screen', async () => {
@@ -987,7 +987,7 @@ async function waitIdle(page) {
     // The app only remembers the version it showed: it sends nothing back (there is no command for it).
     assert.deepEqual(await p.evaluate(() => window.__calls.map((c) => c[0]).filter((c) => /ack|consent|notice/i.test(c))), []);
     // Shown again when the window opens with the same version: no.
-    await p.evaluate(() => window.__listeners['askbar:shown']());
+    await p.evaluate(() => window.__listeners['tetera:shown']());
     await p.waitForFunction(() => window.__calls.filter((c) => c[0] === 'bootstrap').length >= 2);
     assert.equal(await p.isHidden('#privacy'), true, 'the same version is not shown twice');
     // And after a reload (the version was kept).
@@ -996,17 +996,17 @@ async function waitIdle(page) {
     assert.equal(await p.isHidden('#privacy'), true, 'it was kept across a restart');
     // The administrator changes the retention: a new version, and the new number.
     await p.evaluate((np) => { window.__opts.policy = np; }, policy({ notice: { version: 'v2', retention_days: 1 } }));
-    await p.evaluate(() => window.__listeners['askbar:shown']());
+    await p.evaluate(() => window.__listeners['tetera:shown']());
     await p.waitForSelector('#privacy:not([hidden])');
     assert.equal(await p.innerText('#privacy-days'), 'Audit records are kept for 1 day.');
     // A response that says nothing leaves what is shown as it is.
     await p.evaluate(() => { window.__opts.policy = null; });
-    await p.evaluate(() => window.__listeners['askbar:shown']());
+    await p.evaluate(() => window.__listeners['tetera:shown']());
     await p.waitForFunction(() => window.__calls.filter((c) => c[0] === 'bootstrap').length >= 3);
     assert.equal(await p.isVisible('#privacy'), true);
     // Switched off by the administrator: gone, whatever the version.
     await p.evaluate((np) => { window.__opts.policy = np; }, policy({ notice: { enabled: false, version: 'v3' } }));
-    await p.evaluate(() => window.__listeners['askbar:shown']());
+    await p.evaluate(() => window.__listeners['tetera:shown']());
     await p.waitForSelector('#privacy', { state: 'hidden' });
     await p.context().close();
   });
@@ -1015,8 +1015,8 @@ async function waitIdle(page) {
     await p.waitForSelector('#privacy:not([hidden])');
     await p.click('#privacy-ok');
     assert.equal(await p.isHidden('#privacy'), true);
-    await p.evaluate(() => window.__listeners['askbar:pair']());
-    await p.fill('#pair-input', 'askbar-pair:abc');
+    await p.evaluate(() => window.__listeners['tetera:pair']());
+    await p.fill('#pair-input', 'tetera-pair:abc');
     await p.press('#pair-input', 'Enter');
     await p.waitForSelector('#pair', { state: 'hidden' });
     await p.waitForSelector('#privacy:not([hidden])');

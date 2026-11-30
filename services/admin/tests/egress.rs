@@ -3,7 +3,6 @@
 //! when it cannot record, and puts no token, key or topic in a push.
 
 mod common;
-use askbar_admin::egress_link::{EgressLink, Sync};
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, put};
@@ -12,6 +11,7 @@ use common::{serve, T};
 use reqwest::Method as M;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
+use tetera_admin::egress_link::{EgressLink, Sync};
 
 const TOKEN: &str = "admegr_test_token";
 const TOPIC: &str = "marker-topic-8d3f";
@@ -61,7 +61,7 @@ async fn config(State(f): State<Fake>, h: HeaderMap, Json(body): Json<Value>) ->
     if !authorized(&h) {
         return Err(StatusCode::UNAUTHORIZED);
     }
-    let cfg: askbar_proto::egress::EgressConfig = serde_json::from_value(body.clone()).map_err(|_| StatusCode::BAD_REQUEST)?;
+    let cfg: tetera_proto::egress::EgressConfig = serde_json::from_value(body.clone()).map_err(|_| StatusCode::BAD_REQUEST)?;
     *f.running.lock().unwrap() = Some(cfg.version());
     f.pushes.lock().unwrap().push(body);
     Ok(Json(json!({})))
@@ -138,10 +138,10 @@ async fn the_allowlists_come_from_providers_ntfy_and_smtp_and_a_change_or_a_rest
 
     // ntfy and SMTP.
     {
-        use askbar_proto::alerter::{NtfyConfig, SmtpConfig, SmtpTls};
+        use tetera_proto::alerter::{NtfyConfig, SmtpConfig, SmtpTls};
         let db = t.admin.db.lock().await;
         let ntfy = NtfyConfig { server: "http://ntfy.lan:8080".into(), topic: TOPIC.into(), token: Some(NTFY_TOKEN.into()) };
-        askbar_admin::alerter_link::write_ntfy(db.conn(), &t.admin.secrets, Some(&ntfy)).unwrap();
+        tetera_admin::alerter_link::write_ntfy(db.conn(), &t.admin.secrets, Some(&ntfy)).unwrap();
         let mail = SmtpConfig {
             host: "Smtp.Example.com".into(),
             port: 587,
@@ -151,7 +151,7 @@ async fn the_allowlists_come_from_providers_ntfy_and_smtp_and_a_change_or_a_rest
             from: "a@example.com".into(),
             to: "b@example.com".into(),
         };
-        askbar_admin::alerter_link::write_email(db.conn(), &t.admin.secrets, Some(&mail)).unwrap();
+        tetera_admin::alerter_link::write_email(db.conn(), &t.admin.secrets, Some(&mail)).unwrap();
     }
     link.sync(&t.admin).await;
     let push = fake.pushes.lock().unwrap().last().cloned().unwrap();
@@ -193,8 +193,8 @@ async fn each_push_is_recorded_without_a_host_and_is_not_made_when_it_cannot_be_
     // An auditor that takes nothing: the push is not made.
     let auditor =
         serve(Router::new().route("/api/audit/v1/admin-actions", axum::routing::post(|| async { StatusCode::SERVICE_UNAVAILABLE }))).await;
-    let admin = askbar_admin::AdminState::new(askbar_admin::AdminDb::open_in_memory().unwrap());
-    admin.actions.set(askbar_admin::actions::ActionLog::new(&auditor, "t".into())).ok().unwrap();
+    let admin = tetera_admin::AdminState::new(tetera_admin::AdminDb::open_in_memory().unwrap());
+    admin.actions.set(tetera_admin::actions::ActionLog::new(&auditor, "t".into())).ok().unwrap();
     let n = fake.pushes.lock().unwrap().len();
     assert!(matches!(link.sync(&admin).await, Sync::NotReady(_)));
     assert_eq!(fake.pushes.lock().unwrap().len(), n, "nothing was pushed");
@@ -316,7 +316,7 @@ async fn searxng_and_fetch_are_pushed_only_to_a_proxy_that_reports_them_and_none
     *fake.listeners.lock().unwrap() = vec!["searxng", "fetch"];
     assert!(matches!(link.sync(&t.admin).await, Sync::Pushed(_)));
     let push = fake.pushes.lock().unwrap().last().cloned().unwrap();
-    let want: Vec<String> = askbar_admin::constants::SEARXNG_EGRESS_HOSTS.iter().map(|h| h.to_string()).collect();
+    let want: Vec<String> = tetera_admin::constants::SEARXNG_EGRESS_HOSTS.iter().map(|h| h.to_string()).collect();
     let mut got = hosts(&push, "searxng");
     assert!(got.iter().all(|e| e.1 == 443 && !e.2 && !e.3));
     got.sort();
@@ -393,7 +393,7 @@ async fn restarting_the_egress_proxy_is_audited_and_gives_the_new_process_its_al
     let r = t
         .http
         .post(format!("{}/api/admin/v1/services/egress-proxy/restart", t.adm))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .bearer_auth(made["key"].as_str().unwrap())
         .send()
         .await
@@ -403,20 +403,20 @@ async fn restarting_the_egress_proxy_is_audited_and_gives_the_new_process_its_al
 
 #[tokio::test]
 async fn a_restart_of_the_egress_proxy_is_refused_when_the_record_cannot_be_appended() {
-    let db = askbar_admin::AdminDb::open_in_memory().unwrap();
-    askbar_admin::web::init_password(&db, common::PW).unwrap();
-    let admin = askbar_admin::AdminState::new(db);
+    let db = tetera_admin::AdminDb::open_in_memory().unwrap();
+    tetera_admin::web::init_password(&db, common::PW).unwrap();
+    let admin = tetera_admin::AdminState::new(db);
     let fake = Fake::default();
     let proxy = serve(Router::new().route("/api/egress-proxy/v1/restart", axum::routing::post(restart)).with_state(fake.clone())).await;
     admin.egress.set(EgressLink::new(&proxy, TOKEN.into())).ok().unwrap();
     let auditor =
         serve(Router::new().route("/api/audit/v1/admin-actions", axum::routing::post(|| async { StatusCode::SERVICE_UNAVAILABLE }))).await;
-    admin.actions.set(askbar_admin::actions::ActionLog::new(&auditor, "t".into())).ok().unwrap();
-    let adm = serve(askbar_admin::router(admin.clone())).await;
+    admin.actions.set(tetera_admin::actions::ActionLog::new(&auditor, "t".into())).ok().unwrap();
+    let adm = serve(tetera_admin::router(admin.clone())).await;
     let http = reqwest::Client::new();
     let r = http
         .post(format!("{adm}/api/admin/v1/session"))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .json(&json!({ "password": common::PW }))
         .send()
         .await
@@ -424,7 +424,7 @@ async fn a_restart_of_the_egress_proxy_is_refused_when_the_record_cannot_be_appe
     let cookie = r.headers()["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_string();
     let r = http
         .post(format!("{adm}/api/admin/v1/services/egress-proxy/restart"))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .header("cookie", cookie)
         .send()
         .await

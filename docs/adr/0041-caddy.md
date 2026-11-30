@@ -3,7 +3,7 @@
 Status: Accepted
 Date: 2026-11-08
 Kind: component
-Source: plan step 1.14 ([plan-v1.md](https://github.com/Thewuuryar/askbar/blob/504481bc62e9290bb20be6401dfcf379a3bdedb6/docs/plan-v1.md)); owner rule that every component has an ADR of its own (2026-11-07)
+Source: plan step 1.14 ([plan-v1.md](https://github.com/Thewuuryar/tetera/blob/504481bc62e9290bb20be6401dfcf379a3bdedb6/docs/plan-v1.md)); owner rule that every component has an ADR of its own (2026-11-07)
 
 ## Context
 
@@ -11,7 +11,7 @@ Caddy, a third-party web server, is the stack's only entry point. It existed bef
 
 ## Decision
 
-- **What it is:** the Dockerfile's `caddy` target, image `askbar-caddy`: Caddy 2 rebuilt with `xcaddy` and the Cloudflare DNS plugin (both Caddy images pinned by digest, the plugin to a release, [0017](0017-dependencies-and-patches.md)), plus `deploy/caddy/bootstrap.Caddyfile`. The bootstrap file only moves Caddy's admin API onto a unix socket (`/run/caddy/admin.sock`, mode 0660, group 10001); it serves nothing. The admin pushes the real configuration through that socket, and `--resume` brings the last one back after a restart.
+- **What it is:** the Dockerfile's `caddy` target, image `tetera-caddy`: Caddy 2 rebuilt with `xcaddy` and the Cloudflare DNS plugin (both Caddy images pinned by digest, the plugin to a release, [0017](0017-dependencies-and-patches.md)), plus `deploy/caddy/bootstrap.Caddyfile`. The bootstrap file only moves Caddy's admin API onto a unix socket (`/run/caddy/admin.sock`, mode 0660, group 10001); it serves nothing. The admin pushes the real configuration through that socket, and `--resume` brings the last one back after a restart.
 - **What it serves**, on one host name ([0022](0022-api-path-conventions.md)):
   - `/admin` and `/api/admin` to the admin's unix socket, open to private addresses by default (`remote_ip` allowlist);
   - `/api/client` (and the old `/api/v1`, which the server answers with 426) to `server:8080`, unbuffered for the chat stream;
@@ -37,7 +37,7 @@ Not recorded: Caddy predates this record.
 
 ## Amendments
 
-- 2026-11-08: both Caddy images are pinned by digest and the Cloudflare plugin to v0.2.4, so the 0017 mismatch is gone (Thewuuryar/askbar#26).
+- 2026-11-08: both Caddy images are pinned by digest and the Cloudflare plugin to v0.2.4, so the 0017 mismatch is gone (Thewuuryar/tetera#26).
 - 2026-11-11: body brought up to date with the code on `main`: the networks `edge`, `client-api` and `audit-caddy`, and the access lines to the auditor; the 'no auditor yet' disagreement with 0010 is removed. No decision changed (#70).
 - 2026-11-11: design for plan step 5.3 (#70, D19): HTTP-01 beside the DNS challenge, chosen by `acme_challenge`; port 80 also serves the challenge. The code PR adds the 'built' line.
 - 2026-11-12: built HTTP-01 (plan step 5.3, PR AG, #84). Built so: with `acme_challenge` = `http` the Caddyfile has no `acme_dns` line, so Caddy's own automatic HTTPS answers Let's Encrypt's HTTP-01 request on port 80 (already published) and redirects the rest of port 80 to HTTPS; the token file Caddy could read is not written when the DNS challenge is not chosen. The staging CA and the admin allowlist apply to both challenges. The compose file is unchanged.

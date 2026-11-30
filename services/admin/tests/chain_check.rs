@@ -4,12 +4,12 @@
 //! `audit.db` and one with an older copy of the file put back.
 
 mod common;
-use askbar_admin::auditor_link::AuditorLink;
-use askbar_admin::chain_check::State;
-use askbar_admin::{server_link::ServerLink, web, AdminDb, AdminState};
 use axum::{extract::Path, extract::State as AxState, http::StatusCode, routing::get, Json, Router};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
+use tetera_admin::auditor_link::AuditorLink;
+use tetera_admin::chain_check::State;
+use tetera_admin::{server_link::ServerLink, web, AdminDb, AdminState};
 
 #[derive(Default)]
 struct Stub {
@@ -126,7 +126,7 @@ async fn a_stored_head_of_zero_is_nothing_yet_and_moves_to_the_first_entries() {
     // A head stored as seq 0 (what earlier versions stored at the first check of an empty chain).
     {
         let db = a.db.lock().await;
-        askbar_admin::chain_check::anchor_head(db.conn(), 0, &"0".repeat(64));
+        tetera_admin::chain_check::anchor_head(db.conn(), 0, &"0".repeat(64));
     }
     s.grow_to(4);
     a.chain.check(&a, &link, false).await;
@@ -254,11 +254,11 @@ async fn the_status_endpoint_carries_the_finding_for_the_banner() {
     let (url, s) = stub().await;
     let a = admin(&url).await;
     let link = a.auditor.get().unwrap().clone();
-    let adm = common::serve(askbar_admin::router(a.clone())).await;
+    let adm = common::serve(tetera_admin::router(a.clone())).await;
     let http = reqwest::Client::new();
     let login = http
         .post(format!("{adm}/api/admin/v1/session"))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .json(&json!({ "password": common::PW }))
         .send()
         .await
@@ -281,8 +281,8 @@ async fn the_status_endpoint_carries_the_finding_for_the_banner() {
 
 // ------------------------------------------------------------------ the real auditor
 
-use askbar_server::audit::Kind;
-use askbar_server::testing::Rig;
+use tetera_server::audit::Kind;
+use tetera_server::testing::Rig;
 
 fn read_token(rig: &Rig) -> String {
     std::fs::read_to_string(rig.admin_tokens.join("call/admin-auditor-read.token")).unwrap().trim().to_string()
@@ -300,7 +300,7 @@ async fn a_row_edited_in_audit_db_is_found_by_the_full_check() {
     assert_eq!(stored(&a).unwrap().0, 4, "two spans, each started and finished");
 
     // Someone with the file edits a finished span (the store's own triggers are the first thing they remove).
-    let conn = askbar_audit::rusqlite::Connection::open(rig.dir.join("audit/audit.db")).unwrap();
+    let conn = tetera_audit::rusqlite::Connection::open(rig.dir.join("audit/audit.db")).unwrap();
     conn.execute_batch(
         "DROP TRIGGER spans_change_only_while_running; UPDATE spans SET status = 'error', error_code = 'edited' WHERE trace_id = 't1';",
     )
@@ -324,7 +324,7 @@ async fn an_older_copy_of_audit_db_put_back_is_a_rollback() {
     rig.seed("t1", Kind::Turn, "reply", None, true).await;
     // A copy of the file as it is now (the backup someone will restore later).
     let older = rig.dir.join("older.db");
-    askbar_audit::rusqlite::Connection::open(rig.dir.join("audit/audit.db"))
+    tetera_audit::rusqlite::Connection::open(rig.dir.join("audit/audit.db"))
         .unwrap()
         .execute("VACUUM INTO ?1", [older.to_str().unwrap()])
         .unwrap();
@@ -335,10 +335,10 @@ async fn an_older_copy_of_audit_db_put_back_is_a_rollback() {
 
     // A second auditor starts on the older copy: a whole, valid chain, only shorter.
     let tokens = rig.dir.join("audit-token");
-    let recorder = askbar_audit::Recorder::spawn(askbar_audit::AuditDb::open(&older).unwrap(), 1000);
-    let free: askbar_auditor::disk::FreeSpace = Arc::new(|| Some(100 * 1024 * 1024 * 1024));
-    let auditor = askbar_auditor::Auditor::new(recorder, askbar_auditor::Limits::default(), free);
-    let restored_url = common::serve(askbar_auditor::router(auditor, askbar_auditor::links(&tokens))).await;
+    let recorder = tetera_audit::Recorder::spawn(tetera_audit::AuditDb::open(&older).unwrap(), 1000);
+    let free: tetera_auditor::disk::FreeSpace = Arc::new(|| Some(100 * 1024 * 1024 * 1024));
+    let auditor = tetera_auditor::Auditor::new(recorder, tetera_auditor::Limits::default(), free);
+    let restored_url = common::serve(tetera_auditor::router(auditor, tetera_auditor::links(&tokens))).await;
     let restored = AuditorLink::new(&restored_url, read_token(&rig));
     a.chain.check(&a, &restored, true).await;
     assert_eq!(a.chain.state(), State::Rollback { stored: 6, current: 2 });

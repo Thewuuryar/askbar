@@ -12,31 +12,31 @@ use std::path::{Path, PathBuf};
 
 /// A server state whose audit recorder writes `audit.db` in a fresh temp directory, with a
 /// provider pointing at the mock on `mock_port`.
-async fn audit_state(mock_port: u16) -> (std::sync::Arc<askbar_server::AppState>, PathBuf) {
-    let (state, dir, _rig) = askbar_server::testing::state_with_audit(&format!("http://127.0.0.1:{mock_port}/v1")).await;
+async fn audit_state(mock_port: u16) -> (std::sync::Arc<tetera_server::AppState>, PathBuf) {
+    let (state, dir, _rig) = tetera_server::testing::state_with_audit(&format!("http://127.0.0.1:{mock_port}/v1")).await;
     (state, dir)
 }
 
 /// Runs one chat to the end through the generation code and returns its generation id.
-async fn run_chat(state: &std::sync::Arc<askbar_server::AppState>, prompt: &str) -> String {
+async fn run_chat(state: &std::sync::Arc<tetera_server::AppState>, prompt: &str) -> String {
     run_in(state, None, prompt).await.0
 }
 
 /// Runs one message to the end in `conversation` (a new one when `None`): (generation id, conversation id).
-async fn run_in(state: &std::sync::Arc<askbar_server::AppState>, conversation: Option<String>, prompt: &str) -> (String, String) {
+async fn run_in(state: &std::sync::Arc<tetera_server::AppState>, conversation: Option<String>, prompt: &str) -> (String, String) {
     use futures_util::StreamExt;
     let (user, client) = {
         let db = state.db.lock().unwrap();
         let user = db.seed_server().unwrap();
-        let code = askbar_server::testing::add_pair_code(&db, &user, "laptop");
-        askbar_server::auth::redeem_pair_code(&db, &code).unwrap().unwrap();
+        let code = tetera_server::testing::add_pair_code(&db, &user, "laptop");
+        tetera_server::auth::redeem_pair_code(&db, &code).unwrap().unwrap();
         let client: String = db.conn().query_row("SELECT id FROM clients ORDER BY created_at DESC LIMIT 1", [], |r| r.get(0)).unwrap();
         (user, client)
     };
-    let sub = askbar_server::generation::submit(
+    let sub = tetera_server::generation::submit(
         state,
-        askbar_server::generation::Submit {
-            space: askbar_server::testing::personal_space(state, &user),
+        tetera_server::generation::Submit {
+            space: tetera_server::testing::personal_space(state, &user),
             user_id: user,
             client_id: client,
             conversation_id: conversation,
@@ -90,7 +90,7 @@ async fn the_turn_span_names_the_space_and_the_conversation() {
         read(&dir).query_row("SELECT attrs_json FROM spans WHERE trace_id = ?1 AND kind = 'turn'", [&trace], |r| r.get(0)).unwrap();
     let attrs: serde_json::Value = serde_json::from_str(&attrs).unwrap();
     let user: String = state.db.lock().unwrap().conn().query_row("SELECT id FROM users", [], |r| r.get(0)).unwrap();
-    let space = askbar_server::testing::personal_space(&state, &user);
+    let space = tetera_server::testing::personal_space(&state, &user);
     assert_eq!(attrs["space_id"], space.id.as_str());
     let conversation: String = space.lock().conn().query_row("SELECT id FROM conversations", [], |r| r.get(0)).unwrap();
     assert_eq!(attrs["conversation_id"], conversation.as_str());
@@ -186,16 +186,16 @@ async fn a_queued_message_records_a_gate_span_named_queue_from_enqueue_to_start(
     let (user, client) = {
         let db = state.db.lock().unwrap();
         let user = db.seed_server().unwrap();
-        let code = askbar_server::testing::add_pair_code(&db, &user, "laptop");
-        askbar_server::auth::redeem_pair_code(&db, &code).unwrap().unwrap();
+        let code = tetera_server::testing::add_pair_code(&db, &user, "laptop");
+        tetera_server::auth::redeem_pair_code(&db, &code).unwrap().unwrap();
         let client: String = db.conn().query_row("SELECT id FROM clients", [], |r| r.get(0)).unwrap();
         (user, client)
     };
     let send = |conversation: Option<String>, prompt: &str| {
-        askbar_server::generation::submit(
+        tetera_server::generation::submit(
             &state,
-            askbar_server::generation::Submit {
-                space: askbar_server::testing::personal_space(&state, &user),
+            tetera_server::generation::Submit {
+                space: tetera_server::testing::personal_space(&state, &user),
                 user_id: user.clone(),
                 client_id: client.clone(),
                 conversation_id: conversation,
@@ -252,11 +252,11 @@ async fn a_queued_message_records_a_gate_span_named_queue_from_enqueue_to_start(
 /// key so a test can read what was sealed. (The test helpers already include it; this makes it
 /// explicit and survives a snapshot that was changed.)
 #[allow(dead_code)]
-fn install_audit_key(state: &std::sync::Arc<askbar_server::AppState>) -> [u8; 32] {
-    askbar_server::testing::update_snapshot(&state.db.lock().unwrap(), |s| {
-        s.audit_public_key = Some(askbar_server::testing::test_audit_key())
+fn install_audit_key(state: &std::sync::Arc<tetera_server::AppState>) -> [u8; 32] {
+    tetera_server::testing::update_snapshot(&state.db.lock().unwrap(), |s| {
+        s.audit_public_key = Some(tetera_server::testing::test_audit_key())
     });
-    askbar_server::testing::TEST_AUDIT_SECRET
+    tetera_server::testing::TEST_AUDIT_SECRET
 }
 
 #[tokio::test]
@@ -285,15 +285,15 @@ async fn a_generation_with_no_audit_key_is_refused_with_503_audit_key_missing() 
     let mock = MockLlm::start();
     let port = mock.port;
     let (state, _dir) = audit_state(port).await;
-    askbar_server::testing::update_snapshot(&state.db.lock().unwrap(), |s| s.audit_public_key = None); // the admin has not made a key
+    tetera_server::testing::update_snapshot(&state.db.lock().unwrap(), |s| s.audit_public_key = None); // the admin has not made a key
     let (user, client) = {
         let db = state.db.lock().unwrap();
         (db.seed_server().unwrap(), "d1".to_string())
     };
-    let refused = askbar_server::generation::submit(
+    let refused = tetera_server::generation::submit(
         &state,
-        askbar_server::generation::Submit {
-            space: askbar_server::testing::personal_space(&state, &user),
+        tetera_server::generation::Submit {
+            space: tetera_server::testing::personal_space(&state, &user),
             user_id: user,
             client_id: client,
             conversation_id: None,
@@ -316,10 +316,10 @@ async fn a_generation_with_no_audit_key_is_refused_with_503_audit_key_missing() 
         let db = state.db.lock().unwrap();
         (db.seed_server().unwrap(), "d1".to_string())
     };
-    assert!(askbar_server::generation::submit(
+    assert!(tetera_server::generation::submit(
         &state,
-        askbar_server::generation::Submit {
-            space: askbar_server::testing::personal_space(&state, &user),
+        tetera_server::generation::Submit {
+            space: tetera_server::testing::personal_space(&state, &user),
             user_id: user,
             client_id: client,
             conversation_id: None,
@@ -360,7 +360,7 @@ async fn the_request_and_the_reply_are_stored_sealed_on_their_spans_and_open_wit
     state.audit.flush().await;
 
     let opened = open_payloads(&dir, &trace, secret);
-    let key_id = askbar_server::testing::test_audit_key().key_id;
+    let key_id = tetera_server::testing::test_audit_key().key_id;
     assert!(opened.iter().all(|p| p.2 == key_id), "each payload names the key that sealed it");
     let request = opened.iter().find(|p| p.1 == "request").expect("a request payload");
     assert_eq!(request.0, "turn", "the request belongs to the turn the gateway opened: the server only knows that span");
@@ -468,8 +468,8 @@ async fn history_is_trimmed_to_the_providers_context_limit_and_the_turn_records_
     {
         let db = state.db.lock().unwrap();
         let base = format!("http://127.0.0.1:{}/v1", mock.port);
-        let p = askbar_proto::SnapshotProvider { context_tokens: Some(1000), ..askbar_server::testing::provider("p1", "mock", &base, "m") };
-        askbar_server::testing::add_provider(&db, p);
+        let p = tetera_proto::SnapshotProvider { context_tokens: Some(1000), ..tetera_server::testing::provider("p1", "mock", &base, "m") };
+        tetera_server::testing::add_provider(&db, p);
     }
     let prompt = "word ".repeat(400); // about 500 tokens
     let (first, conversation) = run_in(&state, None, &prompt).await;

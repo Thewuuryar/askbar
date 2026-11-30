@@ -20,9 +20,9 @@ async fn catalog(t: &common::T) -> Value {
     c
 }
 
-async fn config(t: &common::T) -> askbar_proto::gateway::GatewayConfig {
+async fn config(t: &common::T) -> tetera_proto::gateway::GatewayConfig {
     let db = t.admin.db.lock().await;
-    askbar_admin::gateway_link::build_config(db.conn(), &t.admin.secrets, None).unwrap()
+    tetera_admin::gateway_link::build_config(db.conn(), &t.admin.secrets, None).unwrap()
 }
 
 #[tokio::test]

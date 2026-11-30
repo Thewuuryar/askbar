@@ -14,15 +14,15 @@ async fn with_sealed_reply() -> (T, String) {
     let t = common::start(true).await;
     let (st, _) = t.call(M::PUT, "/api/admin/v1/setup/audit-key", json!({ "passphrase": PASS, "confirm": PASS })).await;
     assert_eq!(st, 200);
-    let key = askbar_server::snapshot::current(&t.server.db.lock().unwrap()).unwrap().unwrap().audit_public_key.unwrap();
-    let public = askbar_server::snapshot::parse_hex(&key.public_key).unwrap();
+    let key = tetera_server::snapshot::current(&t.server.db.lock().unwrap()).unwrap().unwrap().audit_public_key.unwrap();
+    let public = tetera_server::snapshot::parse_hex(&key.public_key).unwrap();
     let span = t
         .rig
         .seed(
             "trace-1",
-            askbar_server::audit::Kind::Turn,
+            tetera_server::audit::Kind::Turn,
             "chat",
-            Some(("reply", askbar_server::seal::seal(&public, b"sealed reply text").unwrap())),
+            Some(("reply", tetera_server::seal::seal(&public, b"sealed reply text").unwrap())),
             true,
         )
         .await;
@@ -130,7 +130,7 @@ async fn a_session_seals_itself_after_its_idle_time_or_its_total_time_and_the_en
     // An hour in all, however it is used.
     unseal(&t).await;
     t.admin.sealed.rewind(Duration::from_secs(61 * 60));
-    askbar_admin::sealed::sweep(&t.admin).await;
+    tetera_admin::sealed::sweep(&t.admin).await;
     assert_eq!(t.call(M::GET, "/api/admin/v1/audit/session", json!(null)).await.1["open"], false);
 }
 
@@ -142,7 +142,7 @@ async fn signing_out_seals_what_that_sign_in_unsealed_and_another_sign_in_does_n
     let r = t
         .http
         .post(format!("{}/api/admin/v1/session", t.adm))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .json(&json!({ "password": common::PW }))
         .send()
         .await
@@ -154,7 +154,7 @@ async fn signing_out_seals_what_that_sign_in_unsealed_and_another_sign_in_does_n
     let r = t
         .http
         .delete(format!("{}/api/admin/v1/session", t.adm))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .header("cookie", &t.cookie)
         .send()
         .await
@@ -183,7 +183,7 @@ async fn an_unseal_and_a_change_of_the_timeouts_are_alerts_in_the_banner_status(
     assert!(s["alerts"][0]["text"].as_str().unwrap().contains("15 minutes"));
     assert!(!s.to_string().contains(PASS));
 
-    let disp = serde_json::to_value(askbar_proto::DisplaySettings::default()).unwrap();
+    let disp = serde_json::to_value(tetera_proto::DisplaySettings::default()).unwrap();
     let save = |idle: u32, total: u32| json!({ "system_prompt": "x", "display": disp, "unseal_idle_minutes": idle, "unseal_total_minutes": total });
     assert_eq!(t.call(M::PUT, "/api/admin/v1/settings", save(5, 120)).await.0, 204);
     let s = status().await;
@@ -202,7 +202,7 @@ async fn an_unseal_and_a_change_of_the_timeouts_are_alerts_in_the_banner_status(
 #[tokio::test]
 async fn the_timeouts_are_bounded_and_the_idle_time_cannot_exceed_the_total() {
     let (t, _) = with_sealed_reply().await;
-    let disp = serde_json::to_value(askbar_proto::DisplaySettings::default()).unwrap();
+    let disp = serde_json::to_value(tetera_proto::DisplaySettings::default()).unwrap();
     let save = |idle: u32, total: u32| json!({ "system_prompt": "x", "display": disp, "unseal_idle_minutes": idle, "unseal_total_minutes": total });
     for (idle, total, status) in [(1, 1, 204), (720, 720, 204), (0, 60, 400), (15, 721, 400), (721, 721, 400), (90, 60, 400)] {
         assert_eq!(t.call(M::PUT, "/api/admin/v1/settings", save(idle, total)).await.0, status, "{idle}/{total}");
@@ -231,27 +231,27 @@ async fn an_unseal_and_a_view_are_refused_when_their_record_cannot_be_written() 
         }),
     ))
     .await;
-    let server_token = askbar_admin::server_link::read_token(&t.dir.join("admin-token")).unwrap();
-    let admin = askbar_admin::AdminState::build(
-        askbar_admin::AdminDb::open_in_memory().unwrap(),
-        Some(askbar_admin::server_link::ServerLink::new(&t.server_api_url, server_token)),
-        askbar_admin::secrets::AdminSecrets::ephemeral(),
+    let server_token = tetera_admin::server_link::read_token(&t.dir.join("admin-token")).unwrap();
+    let admin = tetera_admin::AdminState::build(
+        tetera_admin::AdminDb::open_in_memory().unwrap(),
+        Some(tetera_admin::server_link::ServerLink::new(&t.server_api_url, server_token)),
+        tetera_admin::secrets::AdminSecrets::ephemeral(),
     );
-    askbar_admin::web::init_password(&*admin.db.lock().await, common::PW).unwrap();
+    tetera_admin::web::init_password(&*admin.db.lock().await, common::PW).unwrap();
     admin
         .auditor
-        .set(askbar_admin::auditor_link::AuditorLink::new(
+        .set(tetera_admin::auditor_link::AuditorLink::new(
             &t.rig.audit_url,
-            askbar_admin::auditor_link::read_token(&t.rig.admin_tokens).unwrap(),
+            tetera_admin::auditor_link::read_token(&t.rig.admin_tokens).unwrap(),
         ))
         .ok()
         .unwrap();
-    admin.actions.set(askbar_admin::actions::ActionLog::new(&stub, "t".into())).ok().unwrap();
-    let adm = common::serve(askbar_admin::router(admin.clone())).await;
+    admin.actions.set(tetera_admin::actions::ActionLog::new(&stub, "t".into())).ok().unwrap();
+    let adm = common::serve(tetera_admin::router(admin.clone())).await;
     let http = reqwest::Client::new();
     let r = http
         .post(format!("{adm}/api/admin/v1/session"))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .json(&json!({ "password": common::PW }))
         .send()
         .await
@@ -260,7 +260,7 @@ async fn an_unseal_and_a_view_are_refused_when_their_record_cannot_be_written() 
     let call = |m: M, path: String, body: Option<Value>| {
         let (http, adm, cookie) = (http.clone(), adm.clone(), cookie.clone());
         async move {
-            let mut r = http.request(m, format!("{adm}{path}")).header("x-askbar-admin", "1").header("cookie", cookie);
+            let mut r = http.request(m, format!("{adm}{path}")).header("x-tetera-admin", "1").header("cookie", cookie);
             if let Some(b) = body {
                 r = r.json(&b);
             }
@@ -273,7 +273,7 @@ async fn an_unseal_and_a_view_are_refused_when_their_record_cannot_be_written() 
 
     status.store(503, Ordering::Relaxed);
     assert_eq!(call(M::POST, "/api/admin/v1/audit/session".into(), Some(json!({ "passphrase": PASS }))).await, 503, "no record, no unseal");
-    assert!(!admin.sealed.belongs_to(&askbar_admin::auth::AdminAuth::hash_token(cookie.split_once('=').unwrap().1)));
+    assert!(!admin.sealed.belongs_to(&tetera_admin::auth::AdminAuth::hash_token(cookie.split_once('=').unwrap().1)));
     status.store(201, Ordering::Relaxed);
     assert_eq!(call(M::POST, "/api/admin/v1/audit/session".into(), Some(json!({ "passphrase": PASS }))).await, 201);
     status.store(503, Ordering::Relaxed);

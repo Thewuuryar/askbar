@@ -1,12 +1,6 @@
 //! `POST /models` and `POST /providers/{id}/test` on the admin's listener (moved from the server, ADR 0054): the
 //! gateway asks a provider for its models and tries it with one short message, with the key only it holds.
 
-use askbar_model_gateway::{admin_links, admin_router, Gateway};
-use askbar_proto::gateway::{GatewayConfig, GatewayProvider};
-use askbar_proto::AuditKey;
-use askbar_service::audit_client::AuditClient;
-use askbar_service::restart::Restarter;
-use askbar_service::status::BootId;
 use axum::{
     extract::Query,
     http::HeaderMap,
@@ -17,6 +11,12 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::time::Duration;
+use tetera_model_gateway::{admin_links, admin_router, Gateway};
+use tetera_proto::gateway::{GatewayConfig, GatewayProvider};
+use tetera_proto::AuditKey;
+use tetera_service::audit_client::AuditClient;
+use tetera_service::restart::Restarter;
+use tetera_service::status::BootId;
 
 const ADM: &str = "tok_admgw_models";
 const KEY: &str = "good";
@@ -72,7 +72,7 @@ impl Drop for G {
 
 fn audit_key() -> AuditKey {
     let public = *crypto_box::SecretKey::from([3u8; 32]).public_key().as_bytes();
-    AuditKey { key_id: askbar_model_gateway::seal::key_id(&public), public_key: public.iter().map(|b| format!("{b:02x}")).collect() }
+    AuditKey { key_id: tetera_model_gateway::seal::key_id(&public), public_key: public.iter().map(|b| format!("{b:02x}")).collect() }
 }
 
 /// A gateway with the providers `up` serves, saved under the id `saved`.
@@ -121,7 +121,7 @@ async fn gateway(up: &str) -> G {
         catalog: vec![],
         default_model: None,
         approval_key: None,
-        approval_ttl_secs: askbar_proto::DEFAULT_APPROVAL_TTL_SECS,
+        approval_ttl_secs: tetera_proto::DEFAULT_APPROVAL_TTL_SECS,
     };
     let r = http.put(format!("{url}/api/model-gateway/v1/config")).bearer_auth(ADM).json(&cfg).send().await.unwrap();
     assert_eq!(r.status(), 200);

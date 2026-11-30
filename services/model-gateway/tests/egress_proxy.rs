@@ -1,7 +1,7 @@
 //! Provider calls go through the egress proxy; `cpa` calls do not (plan step P4.3a).
 
-use askbar_model_gateway::llm::client;
 use std::sync::{Arc, Mutex};
+use tetera_model_gateway::llm::client;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 

@@ -2,9 +2,6 @@
 //! 10 minutes, audited, pushed to the front and to `model-gateway` at once) and no key material anywhere.
 
 mod common;
-use askbar_admin::mcp_link::McpLink;
-use askbar_proto::approval::ToolAction;
-use askbar_service::approval::{sign, verify, OneTimeIds};
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::{get, put};
@@ -14,6 +11,9 @@ use common::serve;
 use reqwest::Method as M;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
+use tetera_admin::mcp_link::McpLink;
+use tetera_proto::approval::ToolAction;
+use tetera_service::approval::{sign, verify, OneTimeIds};
 
 const PASS: &str = "a long enough passphrase for tests";
 
@@ -44,7 +44,7 @@ impl OneTimeIds for Ids {
 /// The front reports the version it computes from the config it was given, as the real one does.
 fn front_router(f: &F) -> Router {
     let cfg = |State(f): State<F>, Json(body): Json<Value>| async move {
-        let v = serde_json::from_value::<askbar_mcp_gateway::config::Config>(body.clone()).map(|c| c.version()).unwrap_or(0);
+        let v = serde_json::from_value::<tetera_mcp_gateway::config::Config>(body.clone()).map(|c| c.version()).unwrap_or(0);
         let mut b = body;
         b["version"] = json!(v);
         config(State(f), Json(b)).await
@@ -106,14 +106,14 @@ async fn status_reports_the_front_and_the_egress_rows_and_an_unconfigured_front_
         }),
     ))
     .await;
-    let eg = askbar_admin::egress_link::EgressLink::new(&proxy, "t".into());
+    let eg = tetera_admin::egress_link::EgressLink::new(&proxy, "t".into());
     t.admin.egress.set(eg.clone()).ok().unwrap();
     eg.status_now().await;
     let (st, b) = t.call(M::GET, "/api/admin/v1/egress/status", json!(null)).await;
     assert_eq!((st, b["online"].clone()), (200, json!(true)), "{b}");
     let s = &b["sources"];
     assert_eq!((s["searxng"]["allowed"].clone(), s["searxng"]["denied"].clone()), (json!(7), json!({ "not_listed": 2 })));
-    assert_eq!(s["searxng"]["entries"].as_array().unwrap().len(), askbar_admin::constants::SEARXNG_EGRESS_HOSTS.len());
+    assert_eq!(s["searxng"]["entries"].as_array().unwrap().len(), tetera_admin::constants::SEARXNG_EGRESS_HOSTS.len());
     let fetch = s["fetch"]["entries"].as_array().unwrap();
     assert!(fetch.len() == 2 && fetch.iter().all(|e| e["any_public"] == json!(true)));
     assert_eq!(s["fetch"]["allowed"], json!(3));
@@ -137,19 +137,19 @@ async fn a_rotation_is_pushed_to_the_front_and_the_gateway_and_the_old_key_is_re
             .with_state(gw.clone()),
     )
     .await;
-    let glink = askbar_admin::gateway_link::GatewayLink::new(&gw_url, "t".into());
+    let glink = tetera_admin::gateway_link::GatewayLink::new(&gw_url, "t".into());
     t.admin.mcp.set(link.clone()).ok().unwrap();
     t.admin.gateway.set(glink.clone()).ok().unwrap();
     let (st, _) = t.call(M::PUT, "/api/admin/v1/setup/audit-key", json!({ "passphrase": PASS, "confirm": PASS })).await;
     assert_eq!(st, 200);
-    askbar_admin::approval_key::ensure(t.admin.db.lock().await.conn(), &t.admin.secrets).unwrap();
+    tetera_admin::approval_key::ensure(t.admin.db.lock().await.conn(), &t.admin.secrets).unwrap();
     tokio::spawn(link.run(t.admin.clone()));
     tokio::spawn(glink.run(t.admin.clone()));
     until("the first pushes", || front_key(&front).is_some() && gw.config.lock().unwrap().is_some()).await;
 
     let old_private = {
         let db = t.admin.db.lock().await;
-        URL_SAFE_NO_PAD.decode(askbar_admin::approval_key::signing_key(db.conn(), &t.admin.secrets).unwrap().pkcs8).unwrap()
+        URL_SAFE_NO_PAD.decode(tetera_admin::approval_key::signing_key(db.conn(), &t.admin.secrets).unwrap().pkcs8).unwrap()
     };
     let old_public = front_key(&front).unwrap();
     let a = sign(&action(), "task", "U1", "one", i64::MAX, &old_private).unwrap();
@@ -188,43 +188,43 @@ async fn the_session_only_routes_refuse_an_api_key_and_a_rotation_needs_a_recent
     let key = made["key"].as_str().unwrap();
     for (m, p) in [(M::GET, "/mcp/status"), (M::GET, "/egress/status"), (M::POST, "/mcp/approval-key/rotate")] {
         let r =
-            t.http.request(m, format!("{}/api/admin/v1{p}", t.adm)).header("x-askbar-admin", "1").bearer_auth(key).send().await.unwrap();
+            t.http.request(m, format!("{}/api/admin/v1{p}", t.adm)).header("x-tetera-admin", "1").bearer_auth(key).send().await.unwrap();
         assert_eq!(r.status(), 401, "{p}");
     }
-    let before = askbar_admin::approval_key::public_key(t.admin.db.lock().await.conn());
+    let before = tetera_admin::approval_key::public_key(t.admin.db.lock().await.conn());
     t.admin.auth.backdate_session(t.cookie.split_once('=').unwrap().1, 11 * 60);
     let (st, b) = t.call(M::POST, "/api/admin/v1/mcp/approval-key/rotate", json!(null)).await;
     assert_eq!(st, 403, "{b}");
-    assert_eq!(askbar_admin::approval_key::public_key(t.admin.db.lock().await.conn()), before, "nothing changed");
+    assert_eq!(tetera_admin::approval_key::public_key(t.admin.db.lock().await.conn()), before, "nothing changed");
 }
 
 #[tokio::test]
 async fn a_rotation_is_refused_when_the_record_cannot_be_appended() {
-    let db = askbar_admin::AdminDb::open_in_memory().unwrap();
-    askbar_admin::web::init_password(&db, common::PW).unwrap();
-    let admin = askbar_admin::AdminState::new(db);
-    askbar_admin::approval_key::ensure(admin.db.lock().await.conn(), &admin.secrets).unwrap();
+    let db = tetera_admin::AdminDb::open_in_memory().unwrap();
+    tetera_admin::web::init_password(&db, common::PW).unwrap();
+    let admin = tetera_admin::AdminState::new(db);
+    tetera_admin::approval_key::ensure(admin.db.lock().await.conn(), &admin.secrets).unwrap();
     let auditor =
         serve(Router::new().route("/api/audit/v1/admin-actions", axum::routing::post(|| async { StatusCode::SERVICE_UNAVAILABLE }))).await;
-    admin.actions.set(askbar_admin::actions::ActionLog::new(&auditor, "t".into())).ok().unwrap();
-    let adm = serve(askbar_admin::router(admin.clone())).await;
+    admin.actions.set(tetera_admin::actions::ActionLog::new(&auditor, "t".into())).ok().unwrap();
+    let adm = serve(tetera_admin::router(admin.clone())).await;
     let http = reqwest::Client::new();
     let r = http
         .post(format!("{adm}/api/admin/v1/session"))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .json(&json!({ "password": common::PW }))
         .send()
         .await
         .unwrap();
     let cookie = r.headers()["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_string();
-    let before = askbar_admin::approval_key::public_key(admin.db.lock().await.conn());
+    let before = tetera_admin::approval_key::public_key(admin.db.lock().await.conn());
     let r = http
         .post(format!("{adm}/api/admin/v1/mcp/approval-key/rotate"))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .header("cookie", cookie)
         .send()
         .await
         .unwrap();
     assert_eq!(r.status(), 503);
-    assert_eq!(askbar_admin::approval_key::public_key(admin.db.lock().await.conn()), before, "the key was not rotated");
+    assert_eq!(tetera_admin::approval_key::public_key(admin.db.lock().await.conn()), before, "the key was not rotated");
 }

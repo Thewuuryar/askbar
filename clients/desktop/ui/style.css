@@ -1,4 +1,4 @@
-/* Askbar: a quiet card. The input bar is the only loud thing. */
+/* Tetera: a quiet card. The input bar is the only loud thing. */
 
 :root {
   --pad: 32px;                 /* transparent margin that holds the shadow; keep in sync with PAD in main.js */

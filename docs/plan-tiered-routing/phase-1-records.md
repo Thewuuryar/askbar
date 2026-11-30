@@ -4,36 +4,36 @@ Previous: [Phase 0](phase-0-docs.md) · Next: [Phase 2](phase-2-shadow.md) · Tr
 
 Part of [the tiered routing plan](../plan-tiered-routing.md). Its How to run, Owner gates and Assumptions sections apply to every step here.
 
-Models, tiers, prices, decision records, dollar budgets and subscription reads. No routing change: every call goes where it goes today. Needs G0 and G1. Every behaviour value a step adds goes in `constants.rs`, bounds in `askbar-proto` when a service checks it.
+Models, tiers, prices, decision records, dollar budgets and subscription reads. No routing change: every call goes where it goes today. Needs G0 and G1. Every behaviour value a step adds goes in `constants.rs`, bounds in `tetera-proto` when a service checks it.
 
 - [ ] **P1.1** `feat(proto): add routing config and chat request fields` · haiku · after G1
-  Files: `crates/askbar-proto/src/gateway.rs`, tests.
+  Files: `crates/tetera-proto/src/gateway.rs`, tests.
   Do: add `Tier`, `Role`, `Effort`, `ModelRouting {input, output, cached_in, effort, tier, weight}`, `RoutingConfig`, `DecisionRecord`; `ChatRequest` gains optional `role`, `tier`, `tier_user_set`, `task_id`, `effort`, `share`; the first SSE `span` event gains optional `decision_id`, `tier_final`. All `#[serde(default, skip_serializing_if)]`.
   Accept: tests parse the old `GatewayConfig`, `ChatRequest` and event JSON unchanged, and the new ones round-trip.
 - [ ] **P1.1a** `feat(proto): add shared bounds and defaults for routing values` · haiku · after P1.1, G0
-  Files: `crates/askbar-proto/src/gateway.rs`, tests.
+  Files: `crates/tetera-proto/src/gateway.rs`, tests.
   Do: keep today's grouping by topic (general defaults in `lib.rs`, audit in `audit.rs`): put each routing constant in `gateway.rs` next to the `GatewayConfig` field it bounds; if the file grows unwieldy, split them into a `gateway/limits.rs` submodule re-exported from `gateway`. Don't move existing constants. `MIN_`/`MAX_`/`DEFAULT_` constants for every value a service checks: weight range 1 to 100, `decider.timeout_ms`, cut-off range, `max_tries`, `skip_failing_s`, chat budget step-down point, task tool-call default 8 and range 1 to 32, research waits (8 s, 90 s) and summary size (800 tokens), approval expiry (60 s), library thresholds, decider thresholds. Doc comment per value.
   Accept: constants compile and are unit-tested for `MIN <= DEFAULT <= MAX`; nothing else changes.
 - [ ] **P1.1e** `refactor(proto): share the generation timeout maximum` · haiku · after G0
-  Files: `crates/askbar-proto/src/lib.rs`, `services/server/src/snapshot.rs`, `services/admin/src/constants.rs`.
+  Files: `crates/tetera-proto/src/lib.rs`, `services/server/src/snapshot.rs`, `services/admin/src/constants.rs`.
   Do: move `MAX_GENERATION_TIMEOUT_SECS` (3600, today defined separately in the server's `snapshot.rs` and the admin's `constants.rs`) into `lib.rs` beside `DEFAULT_GENERATION_TIMEOUT_SECS`; both services use or re-export it. Do the same for any other bound the two copy, found with a grep for matching `MIN_`/`MAX_` names.
   Accept: one definition per bound; behaviour unchanged; existing tests pass untouched.
 - [ ] **P1.1b** `feat(admin): add routing values to constants.rs` · haiku · after P1.1a
   Files: `services/admin/src/constants.rs`, its tests.
-  Do: every routing behaviour value, each with MIN_/MAX_/DEFAULT_ and a doc comment: the P1.1a values (re-exported from `askbar_proto`, as `DEFAULT_GENERATION_TIMEOUT_SECS` is), plus admin-only ones: price bands for tier suggestion, budget and subscription alert points (75, 90; the 100% stop), subscription poll interval (5 min). Add them to the struct served as `/admin/constants.json`. Nothing secret.
+  Do: every routing behaviour value, each with MIN_/MAX_/DEFAULT_ and a doc comment: the P1.1a values (re-exported from `tetera_proto`, as `DEFAULT_GENERATION_TIMEOUT_SECS` is), plus admin-only ones: price bands for tier suggestion, budget and subscription alert points (75, 90; the 100% stop), subscription poll interval (5 min). Add them to the struct served as `/admin/constants.json`. Nothing secret.
   Accept: a test checks the served JSON has no secret-looking keys (`key`, `token`, `secret`, `password`, `prompt`); existing constants tests pass untouched.
 - [ ] **P1.1c** `feat(admin): push constants in each service's config` · sonnet · after P1.1b
-  Files: `services/admin/src/{gateway_link,server_link}.rs`, `crates/askbar-proto/src/gateway.rs`, `services/model-gateway/src/{lib,models}.rs`, `services/server/src/snapshot.rs`, tests.
-  Do: each link includes only the values that service uses, as additive defaulted fields inside its existing config push (`PUT /config`, the snapshot); admin-edited settings override the default within the range, validated before pushing; the config version hash covers them. The receiving side rejects a value outside the `askbar-proto` bounds and keeps its old config; before its first push it uses the `askbar-proto` defaults. Hard floors set by ADRs (audit retention at least 7 days) stay compiled into the enforcing service too.
-  Accept: tests: a changed constant changes the version and re-pushes; an out-of-bounds value is rejected and the old config stays; a service before its first push uses the `askbar-proto` defaults; an old payload without the fields parses.
-- [ ] **P1.1d** `docs(adr): amend 0028: constants in pushed config` · haiku · after P1.1c. Files: `0028-service-boundaries-and-config-delivery.md`. Constants travel in each service's pushed config; bounds live in `askbar-proto`. Decision amendment: owner approves in PR.
+  Files: `services/admin/src/{gateway_link,server_link}.rs`, `crates/tetera-proto/src/gateway.rs`, `services/model-gateway/src/{lib,models}.rs`, `services/server/src/snapshot.rs`, tests.
+  Do: each link includes only the values that service uses, as additive defaulted fields inside its existing config push (`PUT /config`, the snapshot); admin-edited settings override the default within the range, validated before pushing; the config version hash covers them. The receiving side rejects a value outside the `tetera-proto` bounds and keeps its old config; before its first push it uses the `tetera-proto` defaults. Hard floors set by ADRs (audit retention at least 7 days) stay compiled into the enforcing service too.
+  Accept: tests: a changed constant changes the version and re-pushes; an out-of-bounds value is rejected and the old config stays; a service before its first push uses the `tetera-proto` defaults; an old payload without the fields parses.
+- [ ] **P1.1d** `docs(adr): amend 0028: constants in pushed config` · haiku · after P1.1c. Files: `0028-service-boundaries-and-config-delivery.md`. Constants travel in each service's pushed config; bounds live in `tetera-proto`. Decision amendment: owner approves in PR.
 - [ ] **P1.2** `feat(model-gateway): accept and validate routing config` · sonnet · after P1.1, P1.1a
   Files: `services/model-gateway/src/{lib,models}.rs`, `tests/{models,api}.rs`, `docs/openapi/model-gateway.v1.yaml`.
-  Do: store `routing` from `PUT /config`; reject the push (existing rejection path) for an unapproved model, unknown tier, weight outside the `askbar-proto` range (1 to 100; defaults and range live in `constants.rs`, no literals), negative price; show routing summary and version in `/status` (no keys).
+  Do: store `routing` from `PUT /config`; reject the push (existing rejection path) for an unapproved model, unknown tier, weight outside the `tetera-proto` range (1 to 100; defaults and range live in `constants.rs`, no literals), negative price; show routing summary and version in `/status` (no keys).
   Accept: bad pushes leave the old config live; version hash changes with routing; OpenAPI test passes.
 - [ ] **P1.3** `feat(model-gateway): add weights and in-tier choice` · haiku · after P1.2
   Files: `services/model-gateway/src/routing.rs` (new), `lib.rs` (mod line).
-  Do: pure functions: blended price (60% input, 40% output), weight `100*(pmin+0.01)/(p+0.01)` rounded and clamped to the weight range (1 to 100, from `askbar-proto`; `constants.rs` holds the default and range), override wins, `choose(tier, available)` = highest weight, ties to lower price.
+  Do: pure functions: blended price (60% input, 40% output), weight `100*(pmin+0.01)/(p+0.01)` rounded and clamped to the weight range (1 to 100, from `tetera-proto`; `constants.rs` holds the default and range), override wins, `choose(tier, available)` = highest weight, ties to lower price.
   Accept: unit tests for $0 vs $1 (about 1), ties, override, empty tier.
 - [ ] **P1.4** `feat(model-gateway): record a routing decision on each chat span` · sonnet · after P1.2
   Files: `services/model-gateway/src/{lib,llm}.rs`, `tests/streaming.rs`, `docs/style/logging-and-audit.md`, `docs/openapi/model-gateway.v1.yaml`.
@@ -73,7 +73,7 @@ Models, tiers, prices, decision records, dollar budgets and subscription reads. 
   Accept: old consumers still parse.
 - [ ] **P1.13** `feat(model-gateway): compute spend in dollars` · sonnet · after P1.12, P1.2
   Files: `services/model-gateway/src/{usage,lib}.rs`, `tests/api.rs`, OpenAPI.
-  Do: dollar cost from per-model prices; config `budget.unit` (`tokens` default, `dollars`) and optional `daily_usd`, `monthly_usd` per user (any new limit or interval, such as a maximum dollar amount, goes in `constants.rs` with bounds in `askbar-proto`); `gates()` uses the active unit; both are tracked every 60 s. Under `dollars`, a model with no price refuses the call (fail closed).
+  Do: dollar cost from per-model prices; config `budget.unit` (`tokens` default, `dollars`) and optional `daily_usd`, `monthly_usd` per user (any new limit or interval, such as a maximum dollar amount, goes in `constants.rs` with bounds in `tetera-proto`); `gates()` uses the active unit; both are tracked every 60 s. Under `dollars`, a model with no price refuses the call (fail closed).
   Accept: every existing token-budget test passes untouched; new tests for dollars, missing price, and the unit switch mid-day.
 - [ ] **P1.14** `feat(admin): set budgets in dollars and switch the unit` · sonnet · after P1.13, P1.10
   Files: `services/admin/src/{admin_api,budget_watch,db}.rs`, OpenAPI.
@@ -89,7 +89,7 @@ Models, tiers, prices, decision records, dollar budgets and subscription reads. 
   Accept: fixtures from the design's sources parse; a third address is refused in code; the admin never reads the account token.
 - [ ] **P1.17** `feat(admin): poll subscription limits and estimate tokens left` · sonnet · after P1.16, P1.8, P1.1b
   Files: `services/admin/src/subscriptions.rs` (new), `db.rs` migration, one spawn line in `lib.rs`.
-  Do: every poll interval (5 minutes, from `constants.rs`) list `auth-files`, read each account; store snapshots; tokens-per-1% estimator from Askbar's tokens per account and model between reads (from the auditor counts); low confidence when percent moves with no Askbar traffic.
+  Do: every poll interval (5 minutes, from `constants.rs`) list `auth-files`, read each account; store snapshots; tokens-per-1% estimator from Tetera's tokens per account and model between reads (from the auditor counts); low confidence when percent moves with no Tetera traffic.
   Accept: estimator unit tests (including zero change, a reset, and outside traffic); a failed read never blocks model calls.
 - [ ] **P1.18** `feat(admin): alert at 75 and 90 percent of a subscription window` · sonnet · after P1.17
   Files: `services/admin/src/{subscriptions,alerter_link}.rs`.

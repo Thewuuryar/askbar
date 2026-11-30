@@ -1,7 +1,7 @@
 //! Scheduled backups (ADR 0013, D27 to D29, plan step 6.4): the admin makes a backup every day at 03:30 UTC and keeps it on the `backup` volume
 //! (`/backup`), where the host may have mounted a NAS share.
 //!
-//! - **All or nothing.** A backup is written to `.askbar-backup-<time>.tar.partial`, synced, and renamed to `askbar-backup-<time>.tar`. A
+//! - **All or nothing.** A backup is written to `.tetera-backup-<time>.tar.partial`, synced, and renamed to `tetera-backup-<time>.tar`. A
 //!   partial file is never taken for a backup, and one left by a crash is removed at the next run.
 //! - **An unavailable destination does not keep the admin down.** A share that has gone away makes filesystem calls hang, not fail. Every
 //!   call on `/backup` runs on a blocking thread with a time limit; one that does not answer in time is given up on, the run fails with a
@@ -14,15 +14,12 @@
 //! - **The restore drill** is due every 90 days: the status says so, and "drill done" starts the count again.
 //! - **Nothing without a key.** With no backup key set, no backup is made and none is missed.
 //!
-//! What a person sees: whether `/backup` is writable, whether it is on the same disk as Askbar (`st_dev`: a backup there does not survive
+//! What a person sees: whether `/backup` is writable, whether it is on the same disk as Tetera (`st_dev`: a backup there does not survive
 //! the disk), the files in it, the limits, when the last backup was tried and how it ended, and when the next is due.
 
 use crate::admin_api::St;
 use crate::web::{err, Failure};
 use crate::AdminState;
-use askbar_proto::alerter::{Fields, Kind};
-use askbar_proto::http::{ApiError, ApiJson};
-use askbar_proto::ErrorCode;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::{Extension, Json};
@@ -34,6 +31,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tetera_proto::alerter::{Fields, Kind};
+use tetera_proto::http::{ApiError, ApiJson};
+use tetera_proto::ErrorCode;
 
 pub use crate::constants::{
     BACKUP_MISSED_AFTER_SECS as MISSED_AFTER_SECS, BACKUP_RETRY_AFTER_SECS as RETRY_AFTER_SECS, BACKUP_RUN_AT_SECS as RUN_AT_SECS,
@@ -41,10 +41,10 @@ pub use crate::constants::{
 };
 /// A failure that goes on is alerted about once in this long.
 const FAILURE_ALERT_EVERY_SECS: i64 = 23 * 3600;
-const PREFIX: &str = "askbar-backup-";
+const PREFIX: &str = "tetera-backup-";
 const SUFFIX: &str = ".tar";
 const PARTIAL: &str = ".partial";
-const PROBE: &str = ".askbar-write-test";
+const PROBE: &str = ".tetera-write-test";
 
 /// How long a call on the destination may take before it is given up on.
 #[derive(Debug, Clone, Copy)]
@@ -73,7 +73,7 @@ pub struct Backups {
 impl Default for Backups {
     fn default() -> Backups {
         Backups {
-            dir: Mutex::new(PathBuf::from(crate::env_or("ASKBAR_BACKUP_DIR", "/backup"))),
+            dir: Mutex::new(PathBuf::from(crate::env_or("TETERA_BACKUP_DIR", "/backup"))),
             timing: Mutex::new(Timing::default()),
             stuck: Arc::default(),
             running: AtomicBool::new(false),
@@ -184,7 +184,7 @@ fn file_name(at: i64) -> String {
     format!("{PREFIX}{at}{SUFFIX}")
 }
 
-/// When a file name says it was made, if it is one of ours (`askbar-backup-<unix seconds>.tar`).
+/// When a file name says it was made, if it is one of ours (`tetera-backup-<unix seconds>.tar`).
 fn made_at(name: &str) -> Option<i64> {
     name.strip_prefix(PREFIX)?.strip_suffix(SUFFIX)?.parse::<i64>().ok().filter(|t| *t > 0)
 }
@@ -616,14 +616,14 @@ mod tests {
 
     #[test]
     fn only_our_files_are_backups_and_the_newest_is_never_deleted() {
-        assert_eq!(made_at("askbar-backup-1700000000.tar"), Some(1_700_000_000));
+        assert_eq!(made_at("tetera-backup-1700000000.tar"), Some(1_700_000_000));
         for no in [
-            "askbar-backup-1700000000.tar.partial",
-            "askbar-backup-x.tar",
+            "tetera-backup-1700000000.tar.partial",
+            "tetera-backup-x.tar",
             "backup-1.tar",
-            "askbar-backup-0.tar",
-            ".askbar-write-test",
-            "askbar-backup-1.tar.age",
+            "tetera-backup-0.tar",
+            ".tetera-write-test",
+            "tetera-backup-1.tar.age",
         ] {
             assert_eq!(made_at(no), None, "{no}");
         }

@@ -7,14 +7,14 @@
 //! error the caller must treat as a refusal. Only `decision: judge` is taken until P5.8.
 
 use crate::{bad, cut, finish, seal, start_turn, valid_id, Failure, Gateway, MAX_PAYLOAD_BYTES};
-use askbar_proto::decide::{DecideRequest, DecideResponse, Decision};
-use askbar_proto::gateway::{pinned_model, ChatEvent, ChatMessage, ChatRequest, Role};
-use askbar_proto::http::{default_detail, ApiError};
-use askbar_proto::research::{JudgeInput, JudgeOutput, JudgeReason};
-use askbar_proto::ErrorCode;
 use axum::extract::State;
 use axum::Json;
 use std::sync::Arc;
+use tetera_proto::decide::{DecideRequest, DecideResponse, Decision};
+use tetera_proto::gateway::{pinned_model, ChatEvent, ChatMessage, ChatRequest, Role};
+use tetera_proto::http::{default_detail, ApiError};
+use tetera_proto::research::{JudgeInput, JudgeOutput, JudgeReason};
+use tetera_proto::ErrorCode;
 
 /// The question, summaries and draft together may not be longer than this, so the sealed prompt is never cut.
 const MAX_INPUT_BYTES: usize = 200 * 1024;

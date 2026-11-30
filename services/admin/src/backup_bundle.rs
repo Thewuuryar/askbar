@@ -16,9 +16,6 @@
 
 use crate::web::{err, Failure};
 use crate::AdminState;
-use askbar_proto::http::ApiError;
-use askbar_proto::ErrorCode;
-use askbar_service::backup::{self, Manifest, Part};
 use axum::extract::State;
 use axum::http::{header, StatusCode};
 use axum::response::Response;
@@ -26,6 +23,9 @@ use sha2::{Digest, Sha256};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use tetera_proto::http::ApiError;
+use tetera_proto::ErrorCode;
+use tetera_service::backup::{self, Manifest, Part};
 
 type St = State<Arc<AdminState>>;
 
@@ -98,7 +98,7 @@ fn export_admin(
     let sink = Hashing { inner: std::fs::File::create(out)?, sha: Sha256::new(), bytes: 0 };
     let mut tar = backup::encrypt_to(recipient, sink).map_err(|e| e.to_string())?;
     let size = std::fs::metadata(&copy)?.len();
-    askbar_service::tar::write_file(&mut tar, "admin.db", size, &mut std::fs::File::open(&copy)?, now)?;
+    tetera_service::tar::write_file(&mut tar, "admin.db", size, &mut std::fs::File::open(&copy)?, now)?;
     std::fs::remove_file(&copy)?;
     for (dir, prefix, names) in [(secrets, "admin-secrets", &ADMIN_SECRET_FILES[..]), (caddy, "caddy-secrets", &CADDY_SECRET_FILES[..])] {
         let Some(dir) = dir else { continue };
@@ -106,11 +106,11 @@ fn export_admin(
             let path = dir.join(name);
             if path.is_file() {
                 let size = std::fs::metadata(&path)?.len();
-                askbar_service::tar::write_file(&mut tar, &format!("{prefix}/{name}"), size, &mut std::fs::File::open(&path)?, now)?;
+                tetera_service::tar::write_file(&mut tar, &format!("{prefix}/{name}"), size, &mut std::fs::File::open(&path)?, now)?;
             }
         }
     }
-    askbar_service::tar::write_end(&mut tar)?;
+    tetera_service::tar::write_end(&mut tar)?;
     let sink = tar.finish()?;
     sink.inner.sync_all()?;
     Ok(Staged { name: "admin.age", path: out.to_path_buf(), sha256: hex(sink.sha.finalize()), bytes: sink.bytes })
@@ -119,7 +119,7 @@ fn export_admin(
 /// The server's export, read from its link into a work file as it arrives. Not the admin's to open: it is already encrypted.
 async fn stage_server(state: &AdminState, out: &Path) -> Result<Staged, Failure> {
     let link = state.server.as_ref().ok_or_else(|| err(StatusCode::SERVICE_UNAVAILABLE, "No link to the server is set up."))?;
-    let path = askbar_proto::paths::join(askbar_proto::paths::SERVER_V1, "/exports");
+    let path = tetera_proto::paths::join(tetera_proto::paths::SERVER_V1, "/exports");
     let offline = || err(StatusCode::BAD_GATEWAY, "The server is offline. Nothing was backed up.");
     let resp = link.request_stream(reqwest::Method::POST, &path).await.map_err(|_| offline())?;
     let status = resp.status().as_u16();
@@ -254,12 +254,12 @@ impl Built {
 
     /// The bundle as a tar: the manifest, the protected key, then each part, the admin's first and the auditor's last.
     pub fn write<W: Write>(&self, w: &mut W) -> std::io::Result<()> {
-        askbar_service::tar::write_bytes(w, backup::MANIFEST_FILE, &self.manifest_json, self.now)?;
-        askbar_service::tar::write_bytes(w, backup::KEY_FILE, &self.protected, self.now)?;
+        tetera_service::tar::write_bytes(w, backup::MANIFEST_FILE, &self.manifest_json, self.now)?;
+        tetera_service::tar::write_bytes(w, backup::KEY_FILE, &self.protected, self.now)?;
         for p in &self.parts {
-            askbar_service::tar::write_file(w, p.name, p.bytes, &mut std::fs::File::open(&p.path)?, self.now)?;
+            tetera_service::tar::write_file(w, p.name, p.bytes, &mut std::fs::File::open(&p.path)?, self.now)?;
         }
-        askbar_service::tar::write_end(w)?;
+        tetera_service::tar::write_end(w)?;
         w.flush()
     }
 
@@ -330,7 +330,7 @@ pub async fn download(State(state): St, notes: Option<axum::Extension<crate::act
         n.add("parts", serde_json::json!(built.part_names));
     }
     let (length, now) = (built.length(), built.created_at());
-    let (mut writer, body) = askbar_service::stream::body();
+    let (mut writer, body) = tetera_service::stream::body();
     tokio::task::spawn_blocking(move || {
         // The work files go when the bundle has been written, or the client has gone.
         if built.write(&mut writer).is_err() {
@@ -340,7 +340,7 @@ pub async fn download(State(state): St, notes: Option<axum::Extension<crate::act
     Response::builder()
         .header(header::CONTENT_TYPE, "application/x-tar")
         .header(header::CONTENT_LENGTH, length)
-        .header(header::CONTENT_DISPOSITION, format!("attachment; filename=\"askbar-backup-{now}.tar\""))
+        .header(header::CONTENT_DISPOSITION, format!("attachment; filename=\"tetera-backup-{now}.tar\""))
         .body(body)
         .map_err(|_| internal())
 }

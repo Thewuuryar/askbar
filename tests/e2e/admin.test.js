@@ -1,4 +1,4 @@
-// Run: node tests/e2e/admin.test.js   (E2E_VIEWPORT=390 runs one width only; needs `cargo build -p askbar-server -p askbar-admin -p askbar-bootstrap` and `playwright` with Chromium)
+// Run: node tests/e2e/admin.test.js   (E2E_VIEWPORT=390 runs one width only; needs `cargo build -p tetera-server -p tetera-admin -p tetera-bootstrap` and `playwright` with Chromium)
 // Starts the real server, the real admin service and tests/e2e/mock_llm.py, then drives the admin site in a browser.
 // The admin listens on a unix socket only, so the test puts a small TCP forwarder in front of it for the browser.
 const { chromium } = require('playwright');
@@ -57,7 +57,7 @@ async function runViewport(viewport) {
   isPhone = viewport.width <= PHONE_MAX_WIDTH;
   counts[vpLabel] = { ok: 0, fail: 0 };
   const [api, adminPort, serverApiPort, mockPort] = [await freePort(), await freePort(), await freePort(), await freePort()];
-  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'askbar-admin-'));
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'tetera-admin-'));
   const dirs = {
     serverData: path.join(data, 'data'), serverSecrets: path.join(data, 'data', 'secrets'),
     adminData: path.join(data, 'admin-data'), adminSecrets: path.join(data, 'admin-secrets'),
@@ -68,28 +68,28 @@ async function runViewport(viewport) {
   fs.mkdirSync(path.join(data, 'alerter-data'), { recursive: true });
   // The tokens come from bootstrap, as in the stack (ADR 0049); here its volumes are plain directories.
   const hashFile = path.join(dirs.creds, 'server-token', 'accept', 'admin-server.sha256');
-  const bootstrapBin = path.join(ROOT, 'target/debug/askbar-bootstrap');
-  if (!fs.existsSync(bootstrapBin)) execFileSync('cargo', ['build', '-q', '-p', 'askbar-bootstrap'], { cwd: ROOT, stdio: 'inherit' });
-  execFileSync(bootstrapBin, [], { env: { ...process.env, ASKBAR_BOOTSTRAP_ROOT: dirs.creds }, stdio: 'inherit' });
+  const bootstrapBin = path.join(ROOT, 'target/debug/tetera-bootstrap');
+  if (!fs.existsSync(bootstrapBin)) execFileSync('cargo', ['build', '-q', '-p', 'tetera-bootstrap'], { cwd: ROOT, stdio: 'inherit' });
+  execFileSync(bootstrapBin, [], { env: { ...process.env, TETERA_BOOTSTRAP_ROOT: dirs.creds }, stdio: 'inherit' });
   // The gateway holds the provider keys and does the model lists and provider tests (ADR 0054).
-  const gatewayBin = path.join(ROOT, 'target/debug/askbar-model-gateway');
-  if (!fs.existsSync(gatewayBin)) execFileSync('cargo', ['build', '-q', '-p', 'askbar-model-gateway'], { cwd: ROOT, stdio: 'inherit' });
+  const gatewayBin = path.join(ROOT, 'target/debug/tetera-model-gateway');
+  if (!fs.existsSync(gatewayBin)) execFileSync('cargo', ['build', '-q', '-p', 'tetera-model-gateway'], { cwd: ROOT, stdio: 'inherit' });
   const gatewayAdminPort = await freePort();
   const [gatewayServerPort, auditPort] = [await freePort(), await freePort()];
   // The alerter delivers alerts (ADR 0055), here to a stand-in ntfy server and a stand-in mail server.
-  const alerterBin = path.join(ROOT, 'target/debug/askbar-alerter');
-  if (!fs.existsSync(alerterBin)) execFileSync('cargo', ['build', '-q', '-p', 'askbar-alerter'], { cwd: ROOT, stdio: 'inherit' });
+  const alerterBin = path.join(ROOT, 'target/debug/tetera-alerter');
+  if (!fs.existsSync(alerterBin)) execFileSync('cargo', ['build', '-q', '-p', 'tetera-alerter'], { cwd: ROOT, stdio: 'inherit' });
   // The egress proxy (ADR 0056): the Services page lists what it refuses.
-  const egressBin = path.join(ROOT, 'target/debug/askbar-egress-proxy');
-  if (!fs.existsSync(egressBin)) execFileSync('cargo', ['build', '-q', '-p', 'askbar-egress-proxy'], { cwd: ROOT, stdio: 'inherit' });
+  const egressBin = path.join(ROOT, 'target/debug/tetera-egress-proxy');
+  if (!fs.existsSync(egressBin)) execFileSync('cargo', ['build', '-q', '-p', 'tetera-egress-proxy'], { cwd: ROOT, stdio: 'inherit' });
   const [egressAdminPort, egressSourcePort, egressAlerterPort, egressCpaPort] = [await freePort(), await freePort(), await freePort(), await freePort()];
   const [alerterAuditorPort, alerterAdminPort, ntfyPort, smtpPort, smtpSeenPort, releasesPort] = [await freePort(), await freePort(), await freePort(), await freePort(), await freePort(), await freePort()];
-  const auditorBin = path.join(ROOT, 'target/debug/askbar-auditor');
-  if (!fs.existsSync(auditorBin)) execFileSync('cargo', ['build', '-q', '-p', 'askbar-auditor'], { cwd: ROOT, stdio: 'inherit' });
+  const auditorBin = path.join(ROOT, 'target/debug/tetera-auditor');
+  if (!fs.existsSync(auditorBin)) execFileSync('cargo', ['build', '-q', '-p', 'tetera-auditor'], { cwd: ROOT, stdio: 'inherit' });
   const LOGIN_MARKER = 'marker-account-login-3e91d7a2';
-  // The supervisor from the `askbar-cpa` image answers the admin's export request (ADR 0013), here with a stand-in for CLIProxyAPI.
-  const supervisorBin = path.join(ROOT, 'target/debug/askbar-cpa-supervisor');
-  if (!fs.existsSync(supervisorBin)) execFileSync('cargo', ['build', '-q', '-p', 'askbar-cpa-supervisor'], { cwd: ROOT, stdio: 'inherit' });
+  // The supervisor from the `tetera-cpa` image answers the admin's export request (ADR 0013), here with a stand-in for CLIProxyAPI.
+  const supervisorBin = path.join(ROOT, 'target/debug/tetera-cpa-supervisor');
+  if (!fs.existsSync(supervisorBin)) execFileSync('cargo', ['build', '-q', '-p', 'tetera-cpa-supervisor'], { cwd: ROOT, stdio: 'inherit' });
   const sock = path.join(dirs.run, 'admin.sock');
   const children = [];
   const run = (cmd, args, env) => { const c = spawn(cmd, args, { env: { ...process.env, ...env }, stdio: 'ignore' }); children.push(c); return c; };
@@ -100,17 +100,17 @@ async function runViewport(viewport) {
   let browser = null;
   try {
 
-  const startServer = () => run(path.join(ROOT, 'target/debug/askbar-server'), [], {
-    ASKBAR_CLIENT_API_ADDR: '127.0.0.1:' + api,
-    ASKBAR_SERVER_API_ADDR: '127.0.0.1:' + serverApiPort, ASKBAR_SERVER_TOKEN_HASH_FILE: hashFile,
-    ASKBAR_DATA_DIR: dirs.serverData, ASKBAR_SERVER_TOKEN_DIR: path.join(dirs.creds, 'server-token'),
-    ASKBAR_GATEWAY_URL: 'http://127.0.0.1:' + gatewayServerPort, ASKBAR_AUDIT_API_URL: 'http://127.0.0.1:' + auditPort,
+  const startServer = () => run(path.join(ROOT, 'target/debug/tetera-server'), [], {
+    TETERA_CLIENT_API_ADDR: '127.0.0.1:' + api,
+    TETERA_SERVER_API_ADDR: '127.0.0.1:' + serverApiPort, TETERA_SERVER_TOKEN_HASH_FILE: hashFile,
+    TETERA_DATA_DIR: dirs.serverData, TETERA_SERVER_TOKEN_DIR: path.join(dirs.creds, 'server-token'),
+    TETERA_GATEWAY_URL: 'http://127.0.0.1:' + gatewayServerPort, TETERA_AUDIT_API_URL: 'http://127.0.0.1:' + auditPort,
   });
   run('python3', ['-u', path.join(ROOT, 'tests/e2e/mock_llm.py'), String(mockPort)], {});
   // The auditor records every reply before a provider is called (ADR 0051), so the Audit tab has a real trail to show.
   run(auditorBin, [], {
-    ASKBAR_AUDIT_API_ADDR: '127.0.0.1:' + auditPort, ASKBAR_AUDIT_DIR: path.join(data, 'audit'),
-    ASKBAR_AUDITOR_TOKEN_DIR: path.join(dirs.creds, 'auditor-token'),
+    TETERA_AUDIT_API_ADDR: '127.0.0.1:' + auditPort, TETERA_AUDIT_DIR: path.join(data, 'audit'),
+    TETERA_AUDITOR_TOKEN_DIR: path.join(dirs.creds, 'auditor-token'),
   });
   run('python3', ['-u', path.join(ROOT, 'tests/e2e/ntfy_sink.py'), String(ntfyPort)], {});
   run('python3', ['-u', path.join(ROOT, 'tests/e2e/smtp_sink.py'), String(smtpPort), String(smtpSeenPort)], {});
@@ -118,18 +118,18 @@ async function runViewport(viewport) {
   // The alerter asks it as soon as it starts, and a check that fails is tried again only after an hour.
   await listening(releasesPort);
   run(alerterBin, [], {
-    ASKBAR_ALERTER_AUDITOR_ADDR: '127.0.0.1:' + alerterAuditorPort, ASKBAR_ALERTER_ADMIN_ADDR: '127.0.0.1:' + alerterAdminPort,
-    ASKBAR_ALERTER_TOKEN_DIR: path.join(dirs.creds, 'alerter-token'), ASKBAR_ALERTER_DATA_DIR: path.join(data, 'alerter-data'),
-    ASKBAR_ALERTER_RELEASES_URL: 'http://127.0.0.1:' + releasesPort + '/repos/Thewuuryar/askbar/releases/latest',
-    ASKBAR_AUDIT_API_URL: 'http://127.0.0.1:' + auditPort,
+    TETERA_ALERTER_AUDITOR_ADDR: '127.0.0.1:' + alerterAuditorPort, TETERA_ALERTER_ADMIN_ADDR: '127.0.0.1:' + alerterAdminPort,
+    TETERA_ALERTER_TOKEN_DIR: path.join(dirs.creds, 'alerter-token'), TETERA_ALERTER_DATA_DIR: path.join(data, 'alerter-data'),
+    TETERA_ALERTER_RELEASES_URL: 'http://127.0.0.1:' + releasesPort + '/repos/Thewuuryar/tetera/releases/latest',
+    TETERA_AUDIT_API_URL: 'http://127.0.0.1:' + auditPort,
   });
   run(egressBin, [], {
-    ASKBAR_EGRESS_PROXY_TOKEN_DIR: path.join(dirs.creds, 'egress-proxy-token'), ASKBAR_EGRESS_PROXY_ADMIN_ADDR: '127.0.0.1:' + egressAdminPort,
-    ASKBAR_EGRESS_PROXY_SOURCES: 'model-gateway=127.0.0.1:' + egressSourcePort + ',alerter=127.0.0.1:' + egressAlerterPort + ',cpa=127.0.0.1:' + egressCpaPort, ASKBAR_EGRESS_PROXY_RELAYS: '',
+    TETERA_EGRESS_PROXY_TOKEN_DIR: path.join(dirs.creds, 'egress-proxy-token'), TETERA_EGRESS_PROXY_ADMIN_ADDR: '127.0.0.1:' + egressAdminPort,
+    TETERA_EGRESS_PROXY_SOURCES: 'model-gateway=127.0.0.1:' + egressSourcePort + ',alerter=127.0.0.1:' + egressAlerterPort + ',cpa=127.0.0.1:' + egressCpaPort, TETERA_EGRESS_PROXY_RELAYS: '',
   });
   run(gatewayBin, [], {
-    ASKBAR_GATEWAY_SERVER_ADDR: '127.0.0.1:' + gatewayServerPort, ASKBAR_GATEWAY_ADMIN_ADDR: '127.0.0.1:' + gatewayAdminPort,
-    ASKBAR_GATEWAY_TOKEN_DIR: path.join(dirs.creds, 'model-gateway-token'), ASKBAR_AUDIT_API_URL: 'http://127.0.0.1:' + auditPort,
+    TETERA_GATEWAY_SERVER_ADDR: '127.0.0.1:' + gatewayServerPort, TETERA_GATEWAY_ADMIN_ADDR: '127.0.0.1:' + gatewayAdminPort,
+    TETERA_GATEWAY_TOKEN_DIR: path.join(dirs.creds, 'model-gateway-token'), TETERA_AUDIT_API_URL: 'http://127.0.0.1:' + auditPort,
   });
   // A stand-in for the MCP gateway's front (admin listener): GET /status and PUT /config, as the admin's link calls them. It keeps the last
   // config it was given and answers the version the admin computes (the first 8 bytes of the SHA-256 of the config in the front's field order).
@@ -152,21 +152,21 @@ async function runViewport(viewport) {
       send(404, '{}');
     });
   }).listen(frontPort, '127.0.0.1');
-  run(path.join(ROOT, 'target/debug/askbar-admin'), [], {
-    ASKBAR_MCP_GATEWAY_URL: 'http://127.0.0.1:' + frontPort,
-    ASKBAR_ADMIN_SOCKET: sock, ASKBAR_ADMIN_DATA_DIR: dirs.adminData, ASKBAR_ADMIN_SECRETS_DIR: dirs.adminSecrets,
-    ASKBAR_ADMIN_TOKEN_DIR: path.join(dirs.creds, 'admin-token'), ASKBAR_SERVER_API_URL: 'http://127.0.0.1:' + serverApiPort,
-    ASKBAR_GATEWAY_URL: 'http://127.0.0.1:' + gatewayAdminPort, ASKBAR_AUDIT_API_URL: 'http://127.0.0.1:' + auditPort,
-    ASKBAR_ALERTER_URL: 'http://127.0.0.1:' + alerterAdminPort, ASKBAR_EGRESS_PROXY_URL: 'http://127.0.0.1:' + egressAdminPort,
-    ASKBAR_PUBLIC_URL: 'http://localhost:' + api,
-    ASKBAR_BACKUP_DIR: path.join(data, 'backup'),
-    ASKBAR_CPA_CONFIG_DIR: path.join(data, 'cpa-config'), ASKBAR_CPA_URL: 'http://127.0.0.1:' + await freePort(),
+  run(path.join(ROOT, 'target/debug/tetera-admin'), [], {
+    TETERA_MCP_GATEWAY_URL: 'http://127.0.0.1:' + frontPort,
+    TETERA_ADMIN_SOCKET: sock, TETERA_ADMIN_DATA_DIR: dirs.adminData, TETERA_ADMIN_SECRETS_DIR: dirs.adminSecrets,
+    TETERA_ADMIN_TOKEN_DIR: path.join(dirs.creds, 'admin-token'), TETERA_SERVER_API_URL: 'http://127.0.0.1:' + serverApiPort,
+    TETERA_GATEWAY_URL: 'http://127.0.0.1:' + gatewayAdminPort, TETERA_AUDIT_API_URL: 'http://127.0.0.1:' + auditPort,
+    TETERA_ALERTER_URL: 'http://127.0.0.1:' + alerterAdminPort, TETERA_EGRESS_PROXY_URL: 'http://127.0.0.1:' + egressAdminPort,
+    TETERA_PUBLIC_URL: 'http://localhost:' + api,
+    TETERA_BACKUP_DIR: path.join(data, 'backup'),
+    TETERA_CPA_CONFIG_DIR: path.join(data, 'cpa-config'), TETERA_CPA_URL: 'http://127.0.0.1:' + await freePort(),
   });
   for (let i = 0; i < 100 && !fs.existsSync(sock); i++) await new Promise((r) => setTimeout(r, 50));
   fs.mkdirSync(path.join(data, 'backup'), { recursive: true });
   fs.mkdirSync(path.join(data, 'cpa-auth'), { recursive: true });
   fs.writeFileSync(path.join(data, 'cpa-auth', 'claude-e2e.json'), '{"access_token":"' + LOGIN_MARKER + '"}');
-  run(supervisorBin, ['sleep', '100000'], { ASKBAR_CPA_CONFIG_DIR: path.join(data, 'cpa-config'), ASKBAR_CPA_AUTH_DIR: path.join(data, 'cpa-auth') });
+  run(supervisorBin, ['sleep', '100000'], { TETERA_CPA_CONFIG_DIR: path.join(data, 'cpa-config'), TETERA_CPA_AUTH_DIR: path.join(data, 'cpa-auth') });
   forwarder = net.createServer((c) => {
     const u = net.connect(sock);
     c.pipe(u); u.pipe(c);
@@ -423,7 +423,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     assert.match(await page.innerText('#setup-audit-stored-error'), /stored the passphrase/);
     assert.equal(await page.evaluate(() => document.activeElement.id), 'setup-audit-stored', 'the unchecked box is focused');
     assert.equal(await page.isHidden('#app'), true);
-    const st = await (await fetch(`http://127.0.0.1:${adminPort}/api/admin/v1/setup`, { headers: { 'x-askbar-admin': '1' } })).json();
+    const st = await (await fetch(`http://127.0.0.1:${adminPort}/api/admin/v1/setup`, { headers: { 'x-tetera-admin': '1' } })).json();
     assert.equal(st.audit_key_set, false, 'no key yet');
   });
   await step('setup: saving shows the key id, then Continue goes on to the backup passphrase', async () => {
@@ -473,7 +473,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     await page.click('#setup-backup-form button[type=submit]');
     assert.match(await page.innerText('#setup-backup-stored-error'), /stored the passphrase/);
     assert.equal(await page.isHidden('#app'), true);
-    const st = await (await fetch(`http://127.0.0.1:${adminPort}/api/admin/v1/setup`, { headers: { 'x-askbar-admin': '1' } })).json();
+    const st = await (await fetch(`http://127.0.0.1:${adminPort}/api/admin/v1/setup`, { headers: { 'x-tetera-admin': '1' } })).json();
     assert.equal(st.backup_key_set, false, 'no backup key yet');
   });
   await step('setup: saving shows the fingerprint and the next steps, then Continue opens the app', async () => {
@@ -701,7 +701,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
       document.querySelector('#app main').append(el('div', { id: 't-misc' },
         el('input', { id: 't-f', type: 'text' }), el('p', { id: 't-f-error', hidden: true }),
         el('div', { id: 't-row' }, el('button', { type: 'button', id: 't-restart', text: 'Restart' })),
-        el('code', { id: 't-secret', text: 'askbar-admin-xyz' }), el('button', { type: 'button', id: 't-copy', class: 'btn btn-icon', 'aria-label': 'Copy', 'data-copy': 't-secret' })));
+        el('code', { id: 't-secret', text: 'tetera-admin-xyz' }), el('button', { type: 'button', id: 't-copy', class: 'btn btn-icon', 'aria-label': 'Copy', 'data-copy': 't-secret' })));
       window.ui.fieldError('t-f', 'Not a host name.');
       out.invalid = document.getElementById('t-f').getAttribute('aria-invalid');
       out.error = document.getElementById('t-f-error').hidden ? null : document.getElementById('t-f-error').textContent;
@@ -766,7 +766,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     assert.deepEqual(r2, { before: 'ab?c', refresh: 'ab?c', force: 'ab?c', sameNode: true, reorder: 'cb?a', hidden: true, gone: 'ac' });
     await page.click('#t-copy');
     await page.waitForFunction(() => document.getElementById('t-copy').getAttribute('aria-label') === 'Copied');
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'askbar-admin-xyz');
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'tetera-admin-xyz');
     await page.evaluate(() => document.getElementById('t-misc').remove());
   });
   await step('approved models: none at first; tick two in the picker, choose the default, the save bar appears labelled Save, and it persists', async () => {
@@ -960,13 +960,13 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
   });
   await step('a refusal reaches the page as a problem: a stable code and a sentence', async () => {
     const r = await page.evaluate(async () => {
-      const res = await fetch('/api/admin/v1/providers/no-such-provider/test', { method: 'POST', headers: { 'X-Askbar-Admin': '1' } });
+      const res = await fetch('/api/admin/v1/providers/no-such-provider/test', { method: 'POST', headers: { 'X-Tetera-Admin': '1' } });
       return { status: res.status, type: res.headers.get('content-type'), body: await res.json() };
     });
     assert.equal(r.status, 404);
     assert.equal(r.type, 'application/problem+json');
     assert.equal(r.body.error, 'not_found');
-    assert.ok(r.body.detail && r.body.title && r.body.type === 'urn:askbar:problem:not_found', JSON.stringify(r.body));
+    assert.ok(r.body.detail && r.body.title && r.body.type === 'urn:tetera:problem:not_found', JSON.stringify(r.body));
   });
   await step('CLIProxyAPI: the accounts panel is on the Providers page, and says so when CLIProxyAPI is not answering', async () => {
     await openPage('providers');
@@ -1001,7 +1001,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     assert.equal(await page.isHidden('#cpa-login'), true);
     assert.equal(await page.isHidden('#cpa-paste'), true);
     // A domain, the login still going: the paste step stays away.
-    hostname = 'askbar.example.com';
+    hostname = 'tetera.example.com';
     await page.click('#cpa-connect-anthropic');
     await page.waitForSelector('#cpa-login:not([hidden])');
     assert.equal(await page.isHidden('#cpa-paste'), true, 'a domain is set and the login is not over: no paste step');
@@ -1167,9 +1167,9 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     // The alerter runs here too (ADR 0055), so it joins the list between the gateway and the admin.
     assert.match(await page.innerText('#services tr[data-name="alerter"]'), /running/i);
     // Its daily release check asked the stand-in GitHub, with a fixed User-Agent and nothing else about the install, and the row says so (ADR 0055).
-    await page.waitForFunction(() => /Askbar is up to date \(/.test(document.querySelector('#services tr[data-name="alerter"]').innerText), null, { timeout: 15000 });
+    await page.waitForFunction(() => /Tetera is up to date \(/.test(document.querySelector('#services tr[data-name="alerter"]').innerText), null, { timeout: 15000 });
     const releaseRequests = JSON.parse(await new Promise((resolve, reject) => { http.get({ host: '127.0.0.1', port: releasesPort, path: '/_seen' }, (res) => { let b = ''; res.on('data', (c) => (b += c)); res.on('end', () => resolve(b)); }).on('error', reject); }));
-    assert.ok(releaseRequests.length >= 1 && releaseRequests.every((r) => r.user_agent === 'askbar-release-check' && r.headers.every((h) => ['host', 'user-agent', 'accept'].includes(h))), JSON.stringify(releaseRequests));
+    assert.ok(releaseRequests.length >= 1 && releaseRequests.every((r) => r.user_agent === 'tetera-release-check' && r.headers.every((h) => ['host', 'user-agent', 'accept'].includes(h))), JSON.stringify(releaseRequests));
     assert.deepEqual(await page.$$eval('#services tr[data-name="alerter"] button', (b) => b.map((x) => x.dataset.action)), ['restart']);
     assert.match(await page.innerText('#services tr[data-name="server"]'), /running/i);
     // The gateway runs here too, and it has a Restart button like the rest.
@@ -1223,7 +1223,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
   });
   await step('clients see the approved models only with a token', async () => {
     // The API is the other listener; without a token it must refuse.
-    const r = await fetch(`http://127.0.0.1:${api}/api/client/v1/models`, { headers: { 'x-askbar-client-version': '0.6.0' } });
+    const r = await fetch(`http://127.0.0.1:${api}/api/client/v1/models`, { headers: { 'x-tetera-client-version': '0.6.0' } });
     assert.equal(r.status, 401);
   });
   await step('people: add a user, generate a pairing key for them, pair with it, then revoke the client', async () => {
@@ -1251,10 +1251,10 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     await page.click('#pair-form button[type=submit]');
     await page.waitForSelector('#pairing-out:not([hidden])');
     const pairing = (await page.innerText('#pairing-string')).trim();
-    assert.match(pairing, /^askbar-pair:/);
-    const { url, code } = JSON.parse(Buffer.from(pairing.slice('askbar-pair:'.length), 'base64url').toString());
+    assert.match(pairing, /^tetera-pair:/);
+    const { url, code } = JSON.parse(Buffer.from(pairing.slice('tetera-pair:'.length), 'base64url').toString());
     assert.equal(url, 'http://localhost:' + api);
-    const headers = { 'content-type': 'application/json', 'x-askbar-client-version': '0.6.0' };
+    const headers = { 'content-type': 'application/json', 'x-tetera-client-version': '0.6.0' };
     const paired = await fetch(`http://127.0.0.1:${api}/api/client/v1/pairings`, { method: 'POST', headers, body: JSON.stringify({ code }) });
     assert.equal(paired.status, 200);
     const { token } = await paired.json();
@@ -1415,7 +1415,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     await page.waitForSelector('#user-panel', { state: 'hidden' });
   });
   // ---- MCP, Egress and Search pages (P8.8a): against the real admin, with the stand-in front above.
-  const H = { 'x-askbar-admin': '1', 'content-type': 'application/json' };
+  const H = { 'x-tetera-admin': '1', 'content-type': 'application/json' };
   const adminJson = (method, url, body) => page.evaluate(async ([m, u, b, h]) => {
     const r = await fetch(u, { method: m, headers: h, body: b === undefined ? undefined : JSON.stringify(b) });
     return { status: r.status, body: r.status === 204 ? null : await r.json() };
@@ -1796,8 +1796,8 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     assert.match(await page.innerText('#pairing-status'), /Waiting for the app to pair/);
     assert.match(await page.innerText('#pairing-meta'), new RegExp('expires in ' + K.PAIR_CODE_TTL_SECS / 60 + ' minutes'), 'the time limit is the constant');
     const pairing = (await page.innerText('#pairing-string')).trim();
-    const { code } = JSON.parse(Buffer.from(pairing.slice('askbar-pair:'.length), 'base64url').toString());
-    const headers = { 'content-type': 'application/json', 'x-askbar-client-version': '0.6.0' };
+    const { code } = JSON.parse(Buffer.from(pairing.slice('tetera-pair:'.length), 'base64url').toString());
+    const headers = { 'content-type': 'application/json', 'x-tetera-client-version': '0.6.0' };
     const paired = await fetch(`http://127.0.0.1:${api}/api/client/v1/pairings`, { method: 'POST', headers, body: JSON.stringify({ code }) });
     assert.equal(paired.status, 200);
     // The next check (or the admin's own change) shows it; nothing is clicked.
@@ -1826,10 +1826,10 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
       await page.goto(base + 'network/');
       await page.waitForSelector('#app:not([hidden])');
       await page.waitForFunction(() => /^\(1\) Network/.test(document.title), null, { timeout: K.STATUS_EVERY_SECS * 3000 });
-      assert.match(await page.title(), /^\(1\) Network · Askbar admin$/);
+      assert.match(await page.title(), /^\(1\) Network · Tetera admin$/);
       // The condition ends: the count leaves the title. (The hidden-tab interval for the status is checked above, with ui.live.)
       fake = clean;
-      await page.waitForFunction(() => document.title === 'Network · Askbar admin', null, { timeout: K.STATUS_EVERY_SECS * 3000 });
+      await page.waitForFunction(() => document.title === 'Network · Tetera admin', null, { timeout: K.STATUS_EVERY_SECS * 3000 });
     } finally {
       await page.unroute('**/api/admin/v1/status');
     }
@@ -2126,7 +2126,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
       page.off('request', count);
       // Whatever failed above, the switch is left off for the later steps.
       await page.evaluate(async () => {
-        const h = { 'X-Askbar-Admin': '1', 'Content-Type': 'application/json' };
+        const h = { 'X-Tetera-Admin': '1', 'Content-Type': 'application/json' };
         const s = await (await fetch('/api/admin/v1/settings', { headers: h })).json();
         if (s.kill_switch) await fetch('/api/admin/v1/settings', { method: 'PUT', headers: h, body: JSON.stringify({ system_prompt: s.system_prompt, display: s.display, kill_switch: false }) });
       });
@@ -2142,7 +2142,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     await page.waitForSelector('#kill-form-save-bar', { state: 'hidden' });
   });
   await step('the "also stop the replies that are running" option is a setting saved by the Save bar: its own bar and label, one PUT with only that field changed, Discard restores, and the kill switch never uses an unsaved tick', async () => {
-    const stored = () => page.evaluate(async () => (await fetch('/api/admin/v1/settings', { headers: { 'x-askbar-admin': '1' } })).json());
+    const stored = () => page.evaluate(async () => (await fetch('/api/admin/v1/settings', { headers: { 'x-tetera-admin': '1' } })).json());
     const bodies = [];
     const grab = (r) => { if (r.method() === 'PUT' && r.url().endsWith('/api/admin/v1/settings')) bodies.push(JSON.parse(r.postData())); };
     await openPage('security');
@@ -2221,7 +2221,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     } finally {
       page.off('request', grabKill);
       await page.evaluate(async () => {
-        const h = { 'X-Askbar-Admin': '1', 'Content-Type': 'application/json' };
+        const h = { 'X-Tetera-Admin': '1', 'Content-Type': 'application/json' };
         const s = await (await fetch('/api/admin/v1/settings', { headers: h })).json();
         await fetch('/api/admin/v1/settings', { method: 'PUT', headers: h, body: JSON.stringify({ system_prompt: s.system_prompt, display: s.display, kill_switch: false, kill_switch_aborts_running: true }) });
       });
@@ -2261,7 +2261,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     await page.waitForFunction(() => /ntfy: delivered/.test(document.getElementById('a-result').textContent));
     const seen = JSON.parse(await sink('/_seen'));
     assert.equal(seen.length, 1);
-    assert.deepEqual([seen[0].path, seen[0].title, seen[0].authorization], ['/' + TOPIC, 'Askbar test alert', 'Bearer ' + TOKEN]);
+    assert.deepEqual([seen[0].path, seen[0].title, seen[0].authorization], ['/' + TOPIC, 'Tetera test alert', 'Bearer ' + TOKEN]);
     // The sink refuses it: the page says what went wrong in its own words, not the server's.
     await sink('/_status/401', 'POST');
     await page.click('#a-test');
@@ -2270,7 +2270,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     // Nothing on the page, in a field or in the status the page polls holds the topic or the token.
     const shown = await page.evaluate(() => document.documentElement.innerText + [...document.querySelectorAll('input')].map((i) => i.value).join(' '));
     assert.ok(!shown.includes(TOPIC) && !shown.includes(TOKEN), 'a secret is on the page');
-    const status = await page.evaluate(async () => (await fetch('/api/admin/v1/status', { headers: { 'x-askbar-admin': '1' } })).text());
+    const status = await page.evaluate(async () => (await fetch('/api/admin/v1/status', { headers: { 'x-tetera-admin': '1' } })).text());
     assert.ok(!status.includes(TOPIC) && !status.includes(TOKEN), 'the status holds a secret');
     // Remove: it asks first, and the banner comes back.
     page.once('dialog', (d) => d.accept());
@@ -2300,7 +2300,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     await page.selectOption('#m-tls', 'none');
     await page.fill('#m-user', USER);
     await page.fill('#m-password', PASSWORD);
-    await page.fill('#m-from', 'askbar@example.com');
+    await page.fill('#m-from', 'tetera@example.com');
     await page.fill('#m-to', 'owner@example.com');
     await page.click('#email-form-save-bar [data-save-submit]');
     await page.waitForFunction(() => !document.getElementById('m-error').hidden);
@@ -2321,7 +2321,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     await page.waitForFunction(() => /email: delivered/.test(document.getElementById('a-result').textContent) && /ntfy: delivered/.test(document.getElementById('a-result').textContent));
     const seen = JSON.parse(await mail('/_seen'));
     assert.equal(seen.length, 1);
-    assert.match(seen[0].data, /Subject: Askbar test alert/);
+    assert.match(seen[0].data, /Subject: Tetera test alert/);
     assert.ok(seen[0].to.includes('owner@example.com'));
     // The server refuses the recipient: the page says so in its own words.
     await mail('/_reject/550', 'POST');
@@ -2400,26 +2400,26 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     await openPage('network');
     await page.waitForFunction(() => /pairing keys point at/.test(document.getElementById('n-info').textContent));
     await page.check('#n-tls');
-    await page.fill('#n-host', 'https://askbar.orraitu.com');
+    await page.fill('#n-host', 'https://tetera.orraitu.com');
     await page.fill('#n-token', CF);
     await page.fill('#n-cidr', '192.168.1.0/24');
     assert.equal(await page.isChecked('#n-allow'), false, 'the allowlist starts off');
     await page.click('#network-form-save-bar [data-save-submit]');
     await page.waitForSelector('#network-error:not([hidden])');
     assert.match(await page.innerText('#network-error'), /plain DNS name/);
-    await page.fill('#n-host', 'askbar.orraitu.com');
+    await page.fill('#n-host', 'tetera.orraitu.com');
     await page.check('#n-staging');
     await page.click('#network-form-save-bar [data-save-submit]');
     await page.waitForSelector('#toasts .toast');
     assert.match(await page.locator('#toasts .toast').last().innerText(), /Network settings saved/);
-    assert.match(await page.innerText('#n-info'), /admin site is at https:\/\/askbar\.orraitu\.com\/admin/);
-    assert.match(await page.innerText('#n-info'), /pairing keys point at https:\/\/askbar\.orraitu\.com\./);
+    assert.match(await page.innerText('#n-info'), /admin site is at https:\/\/tetera\.orraitu\.com\/admin/);
+    assert.match(await page.innerText('#n-info'), /pairing keys point at https:\/\/tetera\.orraitu\.com\./);
     assert.equal(await page.inputValue('#n-token'), '');
     assert.match(await page.innerText('#n-token-hint'), /unchanged/, 'the stored token is said to be held, never shown');
     assert.equal((await page.content()).includes(CF), false);
     await page.reload();
     await openPage('network');
-    await page.waitForFunction(() => document.getElementById('n-host').value === 'askbar.orraitu.com');
+    await page.waitForFunction(() => document.getElementById('n-host').value === 'tetera.orraitu.com');
     assert.equal(await page.isChecked('#n-staging'), true);
     assert.equal(await page.isChecked('#n-allow'), false);
     assert.equal(await page.inputValue('#n-cidr'), '192.168.1.0/24', 'the addresses are kept while the allowlist is off');
@@ -2446,13 +2446,13 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     await page.waitForSelector('#network-error:not([hidden])');
     assert.match(await page.innerText('#network-error'), /looks private.*DNS challenge/);
     // A public name is saved with no token entered, and the choice survives a reload.
-    await page.fill('#n-host', 'askbar.orraitu.com');
+    await page.fill('#n-host', 'tetera.orraitu.com');
     await page.click('#network-form-save-bar [data-save-submit]');
     await page.waitForSelector('#toasts .toast');
-    assert.match(await page.innerText('#n-info'), /admin site is at https:\/\/askbar\.orraitu\.com\/admin/);
+    assert.match(await page.innerText('#n-info'), /admin site is at https:\/\/tetera\.orraitu\.com\/admin/);
     await page.reload();
     await openPage('network');
-    await page.waitForFunction(() => document.getElementById('n-host').value === 'askbar.orraitu.com');
+    await page.waitForFunction(() => document.getElementById('n-host').value === 'tetera.orraitu.com');
     assert.equal(await page.$eval('input[name=n-challenge]:checked', (i) => i.value), 'http');
     assert.equal(await page.isHidden('#n-dns-box'), true);
     // Back to DNS: the token box is back, and the token stored earlier is still held.
@@ -2468,7 +2468,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
   await step('backup downloads an encrypted bundle: a manifest, the protected key and the admin\'s and the server\'s exports, none of it readable (ADR 0013)', async () => {
     await openPage('backup');
     const [download] = await Promise.all([page.waitForEvent('download'), page.click('#backup-link')]);
-    assert.match(download.suggestedFilename(), /^askbar-backup-\d+\.tar$/);
+    assert.match(download.suggestedFilename(), /^tetera-backup-\d+\.tar$/);
     const file = path.join(data, 'downloaded.tar');
     await download.saveAs(file);
     const bytes = fs.readFileSync(file);
@@ -2521,13 +2521,13 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     await page.waitForFunction(() => document.getElementById('sched-path').textContent.endsWith('/backup'));
     assert.match(await page.innerText('#sched-state'), /^writable$/);
     // The test directory is on the same disk as the admin's data, and the page says so.
-    assert.match(await page.innerText('#sched-warn'), /same disk as Askbar/);
+    assert.match(await page.innerText('#sched-warn'), /same disk as Tetera/);
     await page.click('#sched-run');
-    await page.waitForFunction(() => [...document.querySelectorAll('#toasts .toast')].some((t) => /^Backup made: askbar-backup-\d+\.tar$/.test(t.textContent)));
+    await page.waitForFunction(() => [...document.querySelectorAll('#toasts .toast')].some((t) => /^Backup made: tetera-backup-\d+\.tar$/.test(t.textContent)));
     await page.waitForFunction(() => document.querySelectorAll('#sched-files li').length >= 1);
-    assert.match(await page.innerText('#sched-last'), /Last backup: .*askbar-backup-\d+\.tar/);
+    assert.match(await page.innerText('#sched-last'), /Last backup: .*tetera-backup-\d+\.tar/);
     assert.match(await page.innerText('#sched-next'), /03:30 UTC/);
-    const onDisk = fs.readdirSync(path.join(data, 'backup')).filter((f) => /^askbar-backup-\d+\.tar$/.test(f));
+    const onDisk = fs.readdirSync(path.join(data, 'backup')).filter((f) => /^tetera-backup-\d+\.tar$/.test(f));
     assert.ok(onDisk.length >= 1, 'a backup is on the volume');
     assert.deepEqual(fs.readdirSync(path.join(data, 'backup')).filter((f) => f.endsWith('.partial')), [], 'no partial file is left');
     // The limits: a value out of range is refused with a sentence; a good one is saved and read back.
@@ -2554,13 +2554,13 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
   // One real chat through the server, so there is something to look at; returns once the reply is done.
   async function auditChat(text, providerName) {
     const pairing = await page.evaluate(async () => {
-      const H = { 'x-askbar-admin': '1', 'content-type': 'application/json' };
+      const H = { 'x-tetera-admin': '1', 'content-type': 'application/json' };
       const users = await (await fetch('/api/admin/v1/users', { headers: H })).json();
       const r = await fetch('/api/admin/v1/users/' + encodeURIComponent(users[0].id) + '/pairing-keys', { method: 'POST', headers: H, body: JSON.stringify({ name: 'audit test' }) });
       return (await r.json()).pairing;
     });
-    const { code } = JSON.parse(Buffer.from(pairing.slice('askbar-pair:'.length), 'base64url').toString());
-    const h = { 'content-type': 'application/json', 'x-askbar-client-version': '0.6.0' };
+    const { code } = JSON.parse(Buffer.from(pairing.slice('tetera-pair:'.length), 'base64url').toString());
+    const h = { 'content-type': 'application/json', 'x-tetera-client-version': '0.6.0' };
     const { token } = await (await fetch(`http://127.0.0.1:${api}/api/client/v1/pairings`, { method: 'POST', headers: h, body: JSON.stringify({ code }) })).json();
     const auth = { ...h, authorization: 'Bearer ' + token };
     // The catalog reaches the gateway a moment after the admin saves it, and the server keeps it for a few seconds.
@@ -2704,12 +2704,12 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     await page.waitForFunction((was) => document.getElementById('bk-fingerprint').textContent !== was && /1 earlier key retired/.test(document.getElementById('bk-count').textContent), before);
     assert.equal(await page.inputValue('#bk-pass'), '', 'the passphrase field is cleared');
     assert.equal((await page.content()).includes(BACKUP_PASS_2), false, 'the passphrase is not left in the page');
-    const status = await page.evaluate(async () => (await fetch('/api/admin/v1/backup/key', { headers: { 'x-askbar-admin': '1' } })).text());
+    const status = await page.evaluate(async () => (await fetch('/api/admin/v1/backup/key', { headers: { 'x-tetera-admin': '1' } })).text());
     assert.ok(!status.includes('AGE-SECRET-KEY') && !status.includes('protected'), 'the protected key is not returned');
   });
   await step('audit tabs: the four Audit pages show the menu\'s Audit links as tabs, in order, each marking its own, and the Admin actions head is greyed', async () => {
     await page.evaluate(async ({ xss, mockUrl }) => {
-      const H = { 'x-askbar-admin': '1', 'content-type': 'application/json' };
+      const H = { 'x-tetera-admin': '1', 'content-type': 'application/json' };
       const made = await (await fetch('/api/admin/v1/providers', { method: 'POST', headers: H, body: JSON.stringify({ name: xss, type: 'openai', base_url: mockUrl, model: xss, api_key: 'sk-audit' }) })).json();
       // The model is approved like any other (ADR 0014), next to the ones already approved.
       const cat = await (await fetch('/api/admin/v1/catalog', { headers: H })).json();
@@ -2766,7 +2766,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     await page.waitForSelector('#audit-routing-rows tr');
     assert.match(await page.innerText('#audit-routing-table'), /<img src=x/, 'the provider name is shown as text');
     await nothingRan('routing');
-    const traceId = await page.evaluate(async () => (await (await fetch('/api/admin/v1/audit/traces?limit=1', { headers: { 'x-askbar-admin': '1' } })).json()).traces[0].trace_id);
+    const traceId = await page.evaluate(async () => (await (await fetch('/api/admin/v1/audit/traces?limit=1', { headers: { 'x-tetera-admin': '1' } })).json()).traces[0].trace_id);
     await page.goto(base + 'audit/routing/?id=' + encodeURIComponent(traceId));
     await page.waitForSelector('#app:not([hidden])');
     await page.waitForSelector('#audit-attempt-rows tr');
@@ -3085,7 +3085,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     await page.click('#unseal-go');
     await page.waitForSelector('#unseal-box', { state: 'hidden' });
     await page.waitForFunction(() => /^Unsealed/.test(document.getElementById('sb-seal-status').textContent));
-    const status = await page.evaluate(async () => (await (await fetch('/api/admin/v1/status', { headers: { 'X-Askbar-Admin': '1' } })).json()).sealed_content);
+    const status = await page.evaluate(async () => (await (await fetch('/api/admin/v1/status', { headers: { 'X-Tetera-Admin': '1' } })).json()).sealed_content);
     const serverMins = Math.max(1, Math.ceil(Math.min(status.idle_left_secs, status.total_left_secs) / 60));
     assert.match(await page.innerText('#sb-seal-status'), new RegExp('^Unsealed \u00b7 ' + serverMins + ' min left$'));
     assert.equal(await page.innerText('#seal-button'), 'Seal');
@@ -3113,7 +3113,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     });
     try {
       await page.goto(base + 'network/');
-      await page.evaluate(() => { try { sessionStorage.removeItem('askbar-admin.alert-pops'); } catch (_) { /* none */ } });
+      await page.evaluate(() => { try { sessionStorage.removeItem('tetera-admin.alert-pops'); } catch (_) { /* none */ } });
       await page.reload();
       await page.waitForSelector('#app:not([hidden])');
       const label = () => page.getAttribute('#bell-button', 'aria-label');
@@ -3217,7 +3217,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     await fakeStatus(page);
     try {
       await page.goto(base + 'alerts/');
-      await page.evaluate(() => { try { localStorage.removeItem('askbar-admin.dismissed-alerts'); } catch (_) { /* none */ } });
+      await page.evaluate(() => { try { localStorage.removeItem('tetera-admin.dismissed-alerts'); } catch (_) { /* none */ } });
       await page.reload();
       await page.waitForSelector('#app:not([hidden])');
       assert.equal(await page.getAttribute('#nav a[data-tab="alerts"]', 'aria-current'), 'page');
@@ -3280,7 +3280,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
       assert.equal((await page.textContent('#alerts-info h3')).replace(/\s+/g, ' ').trim(), 'Info · 1');
       assert.equal(await page.getAttribute('#bell-button', 'aria-label'), 'Alerts: 1 critical, 2 warning, 1 info', 'the bell counts it too');
       assert.equal(await page.evaluate(() => !!document.activeElement.closest('#alerts-info')), true, 'focus moves to the next Info row');
-      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('askbar-admin.dismissed-alerts')).length), 1);
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('tetera-admin.dismissed-alerts')).length), 1);
       await page.reload();
       await page.waitForSelector('#alerts-info .alerts-row', { timeout: wait });
       assert.equal(await page.locator('#alerts-info .alerts-row').count(), 1, 'it does not return on a reload');
@@ -3298,7 +3298,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
       assert.equal(await page.locator('#alerts-body .alerts-group:not([hidden])').count(), 0);
     } finally {
       await page.unroute('**/api/admin/v1/status');
-      await page.evaluate(() => { try { localStorage.removeItem('askbar-admin.dismissed-alerts'); } catch (_) { /* none */ } });
+      await page.evaluate(() => { try { localStorage.removeItem('tetera-admin.dismissed-alerts'); } catch (_) { /* none */ } });
     }
   });
 
@@ -3345,7 +3345,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
       await page.setViewportSize(viewport);
     } finally {
       await page.unroute('**/api/admin/v1/status');
-      await page.evaluate(() => { try { localStorage.removeItem('askbar-admin.dismissed-alerts'); } catch (_) { /* none */ } });
+      await page.evaluate(() => { try { localStorage.removeItem('tetera-admin.dismissed-alerts'); } catch (_) { /* none */ } });
       await page.setViewportSize(viewport);
     }
   });
@@ -3429,7 +3429,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     });
     try {
       await page.goto(base + 'home/');
-      await page.evaluate(() => { try { sessionStorage.removeItem('askbar-admin.alert-pops'); } catch (_) { /* none */ } });
+      await page.evaluate(() => { try { sessionStorage.removeItem('tetera-admin.alert-pops'); } catch (_) { /* none */ } });
       await page.reload();
       await page.waitForSelector('#app:not([hidden])');
       // Nothing wrong: the empty state, and no rows.
@@ -3467,10 +3467,10 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
       assert.equal(await page.innerText('#home-error'), 'The destination is full.');
       assert.equal(await page.locator('#toasts .toast').count(), 0, 'an error is not a toast');
       await page.unroute('**/api/admin/v1/backup/run');
-      await page.route('**/api/admin/v1/backup/run', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ file: 'askbar-1.tar' }) }));
+      await page.route('**/api/admin/v1/backup/run', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ file: 'tetera-1.tar' }) }));
       await page.click('#home-backup');
       await page.waitForSelector('#toasts .toast');
-      assert.match(await page.innerText('#toasts .toast'), /Backup made: askbar-1\.tar/);
+      assert.match(await page.innerText('#toasts .toast'), /Backup made: tetera-1\.tar/);
       assert.equal(await page.isHidden('#home-error'), true, 'the error line clears');
       assert.equal(await page.innerText('#home-backup'), 'Back up now', 'the button is back');
       await page.unroute('**/api/admin/v1/backup/run');
@@ -3712,7 +3712,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
   await step('global search: combobox and listbox, groups in rule 4 order with Reference last, "/" focuses it but not inside a field, a setting shows its value, Enter opens it, Esc closes then clears', async () => {
     const ORDER = ['Pages', 'Settings', 'People', 'Clients', 'Providers', 'Models', 'Audit', 'Reference'];
     const state = await page.evaluate(async () => {
-      const s = await (await fetch('/api/admin/v1/settings', { headers: { 'X-Askbar-Admin': '1' } })).json();
+      const s = await (await fetch('/api/admin/v1/settings', { headers: { 'X-Tetera-Admin': '1' } })).json();
       return { timeout: s.generation_timeout_secs, theme: s.display.theme };
     });
     await page.goto(base + 'network/');
@@ -3896,7 +3896,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
       { id: '0-gate', parent_id: null, kind: 'gate', name: 'kill_switch', status: 'done', started_at: 1000, ended_at: 1000, attrs: { started_ms: 999990, ended_ms: 1000000 } },
       { id: 'd-running', parent_id: 'a-turn', kind: 'tool', name: 'still going', status: 'running', started_at: 1001, ended_at: null, attrs: { started_ms: 1001500 } },
     ];
-    const lay = await page.evaluate((s) => window.askbarAudit.layout(s, 1002500), spans);
+    const lay = await page.evaluate((s) => window.teteraAudit.layout(s, 1002500), spans);
     // Ordered by when they began: the gate first (it began 10 ms before the turn), then turn, attempt, attempt, tool.
     assert.deepEqual(lay.rows.map((r) => r.span.id), ['0-gate', 'a-turn', 'b-attempt', 'c-attempt', 'd-running']);
     assert.deepEqual(lay.rows.map((r) => r.depth), [0, 0, 1, 1, 1], 'attempts and the tool sit under the turn');
@@ -3912,7 +3912,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     assert.deepEqual([by['d-running'].left, by['d-running'].width], [60.16, 39.84], 'ends at the right edge');
     assert.equal(by['d-running'].durationMs, 1000);
     // Nothing at all lays out to nothing, without dividing by zero.
-    assert.deepEqual(await page.evaluate(() => window.askbarAudit.layout([], 5).rows), []);
+    assert.deepEqual(await page.evaluate(() => window.teteraAudit.layout([], 5).rows), []);
 
     // Drawn: the tree, the bars, and details on focus. (Without the running span, whose end is the
     // real clock, so the widths below are exact.)
@@ -3920,7 +3920,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     await page.route('**/api/admin/v1/audit/traces/TRACE1', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ trace_id: 'TRACE1', cost: 0.0007, spans: finished }) }));
     await openPage('providers');
     await openPage('audit/calls');
-    await page.evaluate(() => window.askbarAudit.openTrace('TRACE1'));
+    await page.evaluate(() => window.teteraAudit.openTrace('TRACE1'));
     await page.waitForSelector('#trace-waterfall .span-bar');
     assert.equal(await page.locator('#trace-waterfall .span-bar').count(), 4);
     assert.equal(await page.locator('#trace-waterfall .span-bar.status-error').count(), 1);
@@ -3939,7 +3939,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     assert.match(details, /"retry_index":0/);
     // A running span is drawn in its own style, up to now.
     await page.route('**/api/admin/v1/audit/traces/TRACE2', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ trace_id: 'TRACE2', cost: null, spans }) }));
-    await page.evaluate(() => window.askbarAudit.openTrace('TRACE2'));
+    await page.evaluate(() => window.teteraAudit.openTrace('TRACE2'));
     await page.waitForSelector('#trace-waterfall .span-bar.running');
     assert.equal(await page.locator('#trace-waterfall .span-bar.running').count(), 1);
     assert.equal(await page.locator('#trace-waterfall .span-bar').count(), 5);
@@ -3984,10 +3984,10 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
       // The waterfall: a bar per span, placed and sized by its start and length within the whole call.
       await page.reload();
       await page.waitForSelector('#calls-rows tr[data-trace]');
-      await page.evaluate(() => window.askbarAudit.openTrace('WF1'));
+      await page.evaluate(() => window.teteraAudit.openTrace('WF1'));
       await page.waitForSelector('#trace-waterfall .span-bar');
       assert.equal(await page.locator('#trace-waterfall .span-bar').count(), spans.length);
-      const lay = await page.evaluate((s) => window.askbarAudit.layout(s, 0), spans);
+      const lay = await page.evaluate((s) => window.teteraAudit.layout(s, 0), spans);
       const geo = await page.$$eval('#trace-waterfall .span-row', (rows) => rows.map((r) => {
         const t = r.querySelector('.track').getBoundingClientRect(); const b = r.querySelector('.span-bar').getBoundingClientRect();
         return { id: r.querySelector('.span-bar').dataset.span, left: b.left - t.left, width: b.width, track: t.width, name: r.querySelector('.span-bar').getAttribute('aria-label'), dur: r.querySelector('.dur').textContent };
@@ -4050,7 +4050,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     assert.match(overall[0][4], /^refused since .* \(http_401\)$/);
     assert.deepEqual(overall[1], ['p2', '1', '0', '1', 'ok']);
     // The classes follow the router's own rules.
-    const classes = await page.evaluate(() => ['http_401', 'http_403', 'config', 'http_429', 'http_503', 'connect', 'stream', 'http_400', 'http_404', 'timeout', 'kill_switch', null].map((c) => window.askbarAudit.failureClass(c)));
+    const classes = await page.evaluate(() => ['http_401', 'http_403', 'config', 'http_429', 'http_503', 'connect', 'stream', 'http_400', 'http_404', 'timeout', 'kill_switch', null].map((c) => window.teteraAudit.failureClass(c)));
     assert.deepEqual(classes, ['bad credentials', 'bad credentials', 'bad credentials', 'worth retrying', 'worth retrying', 'worth retrying', 'worth retrying', 'refused outright', 'refused outright', 'ran out of time', 'switched off', '']);
     await page.unroute('**/api/admin/v1/audit/traces/ROUTE1');
     await page.unroute('**/api/admin/v1/audit/stats*');
@@ -4102,7 +4102,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
       route.fulfill({ contentType: 'application/json', body: JSON.stringify({ span_id: 'sp-attempt', payloads: [{ role: 'request', key_id: 'k1', text: 'the <b>question</b> that was asked' }, { role: 'error', key_id: 'k0', text: null, key_created_at: 500, key_retired_at: 900 }] }) });
     });
     await openPage('audit/calls');
-    await page.evaluate(() => window.askbarAudit.openTrace('SEAL1'));
+    await page.evaluate(() => window.teteraAudit.openTrace('SEAL1'));
     await page.waitForSelector('#trace-sealed .sealed-row');
     // Sealed, with a View button only for spans that have something; nothing fetched yet.
     assert.equal(await page.locator('#trace-sealed .sealed-row').count(), 2);
@@ -4133,11 +4133,11 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     assert.deepEqual(sent, ['a wrong passphrase of length', 'the right passphrase here']);
     // The session ends on its own (a timeout, sign-out elsewhere): the panel is wiped and asks again.
     open = false;
-    await page.evaluate(() => window.askbarAudit.sessionFromStatus({ open: false }));
+    await page.evaluate(() => window.teteraAudit.sessionFromStatus({ open: false }));
     await page.waitForFunction(() => document.getElementById('trace-viewed').children.length === 0);
     assert.equal((await page.content()).includes('that was asked'), false, 'wiped when the session ended');
     // A view that finds it sealed says so, in the panel.
-    await page.evaluate(() => { window.askbarAudit.session.open = true; });
+    await page.evaluate(() => { window.teteraAudit.session.open = true; });
     await page.click('#trace-sealed [data-span="sp-attempt"] .view-btn');
     await page.waitForFunction(() => /sealed/i.test(document.getElementById('trace-sealed-error').textContent));
     assert.equal(await page.locator('#tab-audit-calls img').count(), 0);
@@ -4154,9 +4154,9 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     await page.route('**/api/admin/v1/audit/payloads/*', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ span_id: 'sp-attempt', payloads: [{ role: 'request', key_id: 'k1', text: long }, { role: 'reply', key_id: 'k1', text: long }] }) }));
     try {
       await openPage('audit/calls');
-      await page.evaluate(() => window.askbarAudit.openTrace('LONG1'));
+      await page.evaluate(() => window.teteraAudit.openTrace('LONG1'));
       await page.waitForSelector('#trace-sealed .view-btn');
-      await page.evaluate(() => { window.askbarAudit.session.open = true; });
+      await page.evaluate(() => { window.teteraAudit.session.open = true; });
       await page.click('#trace-sealed .view-btn');
       await page.waitForFunction(() => document.getElementById('trace-viewed').textContent.includes('line 149'));
       const scrollers = () => page.evaluate(() => [...document.querySelectorAll('#trace-panel *, #trace-panel')].filter((e) => e.clientHeight > 0 && e.scrollHeight > e.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(e).overflowY)).map((e) => e.className));
@@ -4288,7 +4288,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     await page.waitForSelector('#seal-error:not([hidden])');
     assert.match(await page.innerText('#seal-error'), /at least 7 days/);
     // General keeps its own values: the sealed-content save sends only these three fields (prompt and display as stored).
-    const stored = () => page.evaluate(async () => (await fetch('/api/admin/v1/settings', { headers: { 'x-askbar-admin': '1' } })).json());
+    const stored = () => page.evaluate(async () => (await fetch('/api/admin/v1/settings', { headers: { 'x-tetera-admin': '1' } })).json());
     const before = await stored();
     const bodies = [];
     const grab = (r) => { if (r.method() === 'PUT' && r.url().endsWith('/api/admin/v1/settings')) bodies.push(JSON.parse(r.postData())); };
@@ -4378,7 +4378,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     await page.click('#key-create');
     await page.waitForSelector('#key-dialog[open]');
     const key = (await page.innerText('#key-value')).trim();
-    assert.match(key, /^askbar-admin-[A-Za-z0-9_-]{43}$/);
+    assert.match(key, /^tetera-admin-[A-Za-z0-9_-]{43}$/);
     assert.match(await page.innerText('#key-dialog'), /only time the key is shown/);
     const call = (k, method = 'GET', path = '/api/admin/v1/providers') => fetch(`http://127.0.0.1:${adminPort}${path}`, { method, headers: { authorization: 'Bearer ' + k } });
     assert.equal((await call(key)).status, 200, 'a script can use the key');
@@ -4461,7 +4461,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     await page.click('#key-create');
     await page.waitForSelector('#key-dialog[open]');
     const key = (await page.innerText('#key-value')).trim();
-    assert.match(key, /^askbar-admin-/);
+    assert.match(key, /^tetera-admin-/);
     assert.equal(await page.locator('#key-dialog [data-copy="key-value"]').count(), 1, 'a copy button sits beside the key');
     assert.equal(await page.locator('#main code#key-value').count(), 1);
     await page.keyboard.press('Escape');
@@ -4695,7 +4695,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
       assert.equal(await page.locator('section[data-tab]').count(), 1, slug + ': and no other');
       for (const id of ['#logout', '#banners', '#page-error', '#login', '#setup']) assert.equal(await page.locator(id).count(), 1, slug + ' ' + id);
       assert.equal(await page.locator('#flash, #offline, #rejected, #chain-alert, #alerts-banner, #unsealed-banner, #sealed-alerts').count(), 0, slug + ': the old flash banners are gone');
-      assert.match(await page.title(), / · Askbar admin$/);
+      assert.match(await page.title(), / · Tetera admin$/);
     }
     await openPage('providers');
     await openPage('people');

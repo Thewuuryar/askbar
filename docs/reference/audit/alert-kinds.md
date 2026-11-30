@@ -1,14 +1,14 @@
 ---
 id: audit/alert-kinds
 title: Alert kinds
-summary: Every kind of alert Askbar can send, with its exact name, severity and the links that may send it.
+summary: Every kind of alert Tetera can send, with its exact name, severity and the links that may send it.
 keywords: [alerts, alert kinds, severity, alerter, auditor, admin, ntfy, email]
 settings: [notifications]
 ---
 
 # Alert kinds
 
-Every alert has one kind from this fixed list, a severity and a few typed fields. The alerter turns the kind into its own sentence, so a sender cannot make an alert say anything else ([alerter](../../guide.md#the-alerter)). The names below are the names on the wire and in the audit record. The table is copied from `crates/askbar-proto/src/alerter.rs` (`Kind`, `severity()` and `senders()`); when they differ, the code is right and this page is the bug.
+Every alert has one kind from this fixed list, a severity and a few typed fields. The alerter turns the kind into its own sentence, so a sender cannot make an alert say anything else ([alerter](../../guide.md#the-alerter)). The names below are the names on the wire and in the audit record. The table is copied from `crates/tetera-proto/src/alerter.rs` (`Kind`, `severity()` and `senders()`); when they differ, the code is right and this page is the bug.
 
 Who sends a kind is one of three links: `auditor` (the audit store's container), `admin` (this site) or `alerter` (the alerter itself, for releases and tests). The [glossary](../../architecture.md#glossary) defines the names.
 
@@ -31,7 +31,7 @@ Who sends a kind is one of three links: `auditor` (the audit store's container),
 | `backup_failed` | critical | admin | A scheduled backup could not be made. |
 | `backup_missed` | critical | admin | No backup has finished for 26 hours. |
 | `restore_performed` | warning | admin | A backup was restored into this install. |
-| `release_available` | info | alerter | A newer Askbar release is out. |
+| `release_available` | info | alerter | A newer Tetera release is out. |
 | `test` | info | alerter | A test alert, sent from Notifications. |
 
 ## Notes

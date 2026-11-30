@@ -1,10 +1,10 @@
-//! What the admin pushes in `PUT /config` (ADR 0028): the tool limits, each within the bounds in `askbar_proto::mcp`.
-//! Until the first push the front runs on [`Config::default`] (the `askbar_proto` defaults) and refuses every call.
+//! What the admin pushes in `PUT /config` (ADR 0028): the tool limits, each within the bounds in `tetera_proto::mcp`.
+//! Until the first push the front runs on [`Config::default`] (the `tetera_proto` defaults) and refuses every call.
 
 use crate::permissions::{self, Permissions};
-use askbar_proto::mcp::*;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use tetera_proto::mcp::*;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -29,8 +29,8 @@ pub struct Config {
     #[serde(default)]
     pub permissions: Permissions,
     /// The PII settings the front will apply (plan PII-P2.6); left out of the hash while default. Absent in an older push: off.
-    #[serde(default, skip_serializing_if = "askbar_proto::pii::PiiConfig::is_default")]
-    pub pii: askbar_proto::pii::PiiConfig,
+    #[serde(default, skip_serializing_if = "tetera_proto::pii::PiiConfig::is_default")]
+    pub pii: tetera_proto::pii::PiiConfig,
 }
 
 fn default_result_bytes() -> u64 {
@@ -73,7 +73,7 @@ impl Config {
         if ok {
             Ok(())
         } else {
-            Err("A value is outside its bounds (askbar-proto, mcp).")
+            Err("A value is outside its bounds (tetera-proto, mcp).")
         }
     }
 
@@ -116,7 +116,7 @@ mod tests {
         let a = Config::default();
         let old: Config = serde_json::from_str(&serde_json::to_string(&a).unwrap()).unwrap();
         assert!(old.pii.is_default() && serde_json::to_value(&a).unwrap().get("pii").is_none(), "an old push parses and hashes as before");
-        let on = Config { pii: askbar_proto::pii::PiiConfig { enabled: true, ..Default::default() }, ..a.clone() };
+        let on = Config { pii: tetera_proto::pii::PiiConfig { enabled: true, ..Default::default() }, ..a.clone() };
         assert!(on.validate().is_ok());
         assert_ne!(a.version(), on.version());
         let mut bad = on.clone();

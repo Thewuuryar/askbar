@@ -1,18 +1,18 @@
-//! `Remote`: the client for an Askbar server over HTTPS.
+//! `Remote`: the client for an Tetera server over HTTPS.
 
 use crate::client_config::{check_server_url, merge_ui, ClientConfig};
 use crate::outbox::{Outbox, OutboxEntry};
 use crate::tokens::TokenStore;
 use crate::types::{ClientStatus, Emit, ModelOption, ModelPicker, PendingReply, Settings, StreamEvent};
-use askbar_proto::{
-    ChatEvent, ChatRequest, Conversation, ConversationDetail, DisplaySettings, Message, ModelList, PendingGeneration, Prefs, SpaceInfo,
-    SseParser,
-};
 use futures_util::{FutureExt, StreamExt};
 use reqwest::{Method, RequestBuilder, StatusCode, Url};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
+use tetera_proto::{
+    ChatEvent, ChatRequest, Conversation, ConversationDetail, DisplaySettings, Message, ModelList, PendingGeneration, Prefs, SpaceInfo,
+    SseParser,
+};
 use tokio::sync::oneshot;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -168,7 +168,7 @@ impl Remote {
             let base = cfg.server()?;
             let http = crate::pinned_tls::client_builder(cfg.cert_sha256.as_deref())
                 .connect_timeout(Duration::from_secs(5))
-                .user_agent(format!("askbar/{VERSION}"))
+                .user_agent(format!("tetera/{VERSION}"))
                 .build()
                 .map_err(|e| e.to_string())?;
             Ok(Inner {
@@ -236,7 +236,7 @@ impl Inner {
         let id = match known {
             Some(id) => id,
             None => {
-                let spaces: Vec<SpaceInfo> = self.get_json(&askbar_proto::paths::join(askbar_proto::paths::CLIENT_V1, "/spaces")).await?;
+                let spaces: Vec<SpaceInfo> = self.get_json(&tetera_proto::paths::join(tetera_proto::paths::CLIENT_V1, "/spaces")).await?;
                 let id = spaces
                     .iter()
                     .find(|s| s.kind == "personal")
@@ -247,12 +247,12 @@ impl Inner {
                 id
             }
         };
-        Ok(format!("{}/spaces/{id}{rest}", askbar_proto::paths::CLIENT_V1))
+        Ok(format!("{}/spaces/{id}{rest}", tetera_proto::paths::CLIENT_V1))
     }
 
     fn request(&self, method: Method, path: &str) -> Result<RequestBuilder, String> {
         let token = self.tokens.get().ok_or("This app is not paired with the server yet.")?;
-        Ok(self.http.request(method, self.url(path)).bearer_auth(token).header(askbar_proto::CLIENT_VERSION_HEADER, VERSION))
+        Ok(self.http.request(method, self.url(path)).bearer_auth(token).header(tetera_proto::CLIENT_VERSION_HEADER, VERSION))
     }
 
     async fn send(&self, req: RequestBuilder) -> Result<reqwest::Response, String> {
@@ -391,13 +391,13 @@ impl Inner {
     /// The model the person chose for their chats (`provider/model`), or an empty string when they chose none, which the
     /// server answers with the catalog's default.
     async fn active_model(&self) -> Result<String, String> {
-        let prefs: Prefs = self.get_json(&askbar_proto::paths::join(askbar_proto::paths::CLIENT_V1, "/me/prefs")).await?;
+        let prefs: Prefs = self.get_json(&tetera_proto::paths::join(tetera_proto::paths::CLIENT_V1, "/me/prefs")).await?;
         Ok(prefs.active_model.map(|m| m.trim().to_string()).unwrap_or_default())
     }
 }
 
 /// The model in use: the one the person chose if it is still approved, else the default.
-fn in_use<'a>(list: &'a ModelList, chosen: Option<&str>) -> Option<&'a askbar_proto::ModelChoice> {
+fn in_use<'a>(list: &'a ModelList, chosen: Option<&str>) -> Option<&'a tetera_proto::ModelChoice> {
     let chosen = chosen.map(str::trim).unwrap_or("");
     list.models
         .iter()
@@ -405,7 +405,7 @@ fn in_use<'a>(list: &'a ModelList, chosen: Option<&str>) -> Option<&'a askbar_pr
         .or_else(|| list.models.iter().find(|m| Some(&m.id) == list.default.as_ref()))
 }
 
-fn option_of(m: &askbar_proto::ModelChoice) -> ModelOption {
+fn option_of(m: &tetera_proto::ModelChoice) -> ModelOption {
     ModelOption { id: m.id.clone(), label: format!("{} via {}", m.model, m.provider_name) }
 }
 
@@ -475,7 +475,7 @@ fn refusal_for(p: &Seen, retry_after: Option<u64>) -> Option<Refusal> {
 fn explain(status: StatusCode, body: &[u8]) -> String {
     let p = problem_of(body);
     let rejected = || "The server rejected this app's token.".to_string();
-    let too_old = || "This version of Askbar is too old for the server. Please update.".to_string();
+    let too_old = || "This version of Tetera is too old for the server. Please update.".to_string();
     match (p.code.as_str(), status) {
         ("unauthorized", _) | (_, StatusCode::UNAUTHORIZED) => rejected(),
         ("client_too_old", _) | (_, StatusCode::UPGRADE_REQUIRED) => too_old(),
@@ -493,14 +493,14 @@ const SETUP_PENDING: &str = "The server's setup is not finished. Open its admin 
 /// token in `tokens`, and record the server in `client.yaml` (creating it, or
 /// updating `server_url` and leaving the rest alone).
 pub async fn pair(pairing: &str, client_yaml: &Path, tokens: &dyn TokenStore) -> Result<(), String> {
-    let askbar_proto::Pairing { url, code, cert_sha256 } =
-        askbar_proto::Pairing::decode(pairing).ok_or("That is not a pairing key. It should start with \"askbar-pair:\".")?;
+    let tetera_proto::Pairing { url, code, cert_sha256 } =
+        tetera_proto::Pairing::decode(pairing).ok_or("That is not a pairing key. It should start with \"tetera-pair:\".")?;
     let mut cfg = if client_yaml.exists() { ClientConfig::load(client_yaml)? } else { ClientConfig::default() };
     let mut base = check_server_url(&url, cfg.allow_insecure)?;
     base.set_path(&format!(
         "{}{}",
         base.path().trim_end_matches('/'),
-        askbar_proto::paths::join(askbar_proto::paths::CLIENT_V1, "/pairings")
+        tetera_proto::paths::join(tetera_proto::paths::CLIENT_V1, "/pairings")
     ));
 
     let resp = crate::pinned_tls::client_builder(cert_sha256.as_deref())
@@ -508,8 +508,8 @@ pub async fn pair(pairing: &str, client_yaml: &Path, tokens: &dyn TokenStore) ->
         .build()
         .map_err(|e| e.to_string())?
         .post(base)
-        .header(askbar_proto::CLIENT_VERSION_HEADER, VERSION)
-        .json(&askbar_proto::PairRequest { code })
+        .header(tetera_proto::CLIENT_VERSION_HEADER, VERSION)
+        .json(&tetera_proto::PairRequest { code })
         .timeout(REQUEST_TIMEOUT)
         .send()
         .await
@@ -525,10 +525,10 @@ pub async fn pair(pairing: &str, client_yaml: &Path, tokens: &dyn TokenStore) ->
         StatusCode::UNAUTHORIZED => {
             return Err("The pairing key is wrong, expired (they last 10 minutes) or already used. Create a new one.".into())
         }
-        StatusCode::UPGRADE_REQUIRED => return Err("This version of Askbar is too old for the server. Please update.".into()),
+        StatusCode::UPGRADE_REQUIRED => return Err("This version of Tetera is too old for the server. Please update.".into()),
         s => return Err(format!("The server answered {s}.")),
     }
-    let token = resp.json::<askbar_proto::PairResponse>().await.map_err(|_| "The server sent an unexpected reply.".to_string())?.token;
+    let token = resp.json::<tetera_proto::PairResponse>().await.map_err(|_| "The server sent an unexpected reply.".to_string())?.token;
     tokens.set(&token)?;
     cfg.server_url = url.trim_end_matches('/').to_string();
     cfg.cert_sha256 = cert_sha256;
@@ -543,21 +543,21 @@ impl Remote {
         // Offline is not an error here: the window still opens with the local
         // look and feel, and `status` tells the user what is wrong.
         let quick = |path: &str| i.request(Method::GET, path).map(|r| r.timeout(CHECK_TIMEOUT));
-        let display: DisplaySettings = match quick(&askbar_proto::paths::join(askbar_proto::paths::CLIENT_V1, "/me/display-defaults")) {
+        let display: DisplaySettings = match quick(&tetera_proto::paths::join(tetera_proto::paths::CLIENT_V1, "/me/display-defaults")) {
             Ok(req) => match i.send(req).await {
                 Ok(r) => r.json().await.unwrap_or_default(),
                 Err(_) => DisplaySettings::default(),
             },
             Err(_) => DisplaySettings::default(),
         };
-        let prefs: Prefs = match quick(&askbar_proto::paths::join(askbar_proto::paths::CLIENT_V1, "/me/prefs")) {
+        let prefs: Prefs = match quick(&tetera_proto::paths::join(tetera_proto::paths::CLIENT_V1, "/me/prefs")) {
             Ok(req) => match i.send(req).await {
                 Ok(r) => r.json().await.unwrap_or_default(),
                 Err(_) => Prefs::default(),
             },
             Err(_) => Prefs::default(),
         };
-        let models: ModelList = match quick(&askbar_proto::paths::join(askbar_proto::paths::CLIENT_V1, "/models")) {
+        let models: ModelList = match quick(&tetera_proto::paths::join(tetera_proto::paths::CLIENT_V1, "/models")) {
             Ok(req) => match i.send(req).await {
                 Ok(r) => r.json().await.unwrap_or_default(),
                 Err(_) => ModelList::default(),
@@ -566,7 +566,7 @@ impl Remote {
         };
         // The notice and the warning come with the server-wide settings. A server that cannot be asked, or does not know them, says
         // nothing, and the window keeps what it last showed.
-        let (policy, web_search, research) = match quick(&askbar_proto::paths::join(askbar_proto::paths::CLIENT_V1, "/settings")) {
+        let (policy, web_search, research) = match quick(&tetera_proto::paths::join(tetera_proto::paths::CLIENT_V1, "/settings")) {
             Ok(req) => match i.send(req).await {
                 Ok(r) => {
                     let v = r.json::<serde_json::Value>().await.ok();
@@ -602,7 +602,7 @@ impl Remote {
             )
         };
         // Reachable at all? The health endpoint needs neither token nor version.
-        match i.http.get(i.url(&askbar_proto::paths::join(askbar_proto::paths::CLIENT_V1, "/health"))).timeout(CHECK_TIMEOUT).send().await {
+        match i.http.get(i.url(&tetera_proto::paths::join(tetera_proto::paths::CLIENT_V1, "/health"))).timeout(CHECK_TIMEOUT).send().await {
             Ok(r) if r.status().is_success() => {}
             Err(e) if crate::pinned_tls::is_pin_mismatch(&e) => return Some(ClientStatus::new(
                 "rejected",
@@ -613,7 +613,7 @@ impl Remote {
         if i.tokens.get().is_none() {
             return Some(ClientStatus::new("not_paired", "This app is not paired with the server yet."));
         }
-        let req = i.request(Method::GET, &askbar_proto::paths::join(askbar_proto::paths::CLIENT_V1, "/me")).ok()?.timeout(CHECK_TIMEOUT);
+        let req = i.request(Method::GET, &tetera_proto::paths::join(tetera_proto::paths::CLIENT_V1, "/me")).ok()?.timeout(CHECK_TIMEOUT);
         match i.http_status(req).await {
             Err(_) => return Some(offline()),
             Ok(StatusCode::UNAUTHORIZED) => {
@@ -623,14 +623,14 @@ impl Remote {
                 ))
             }
             Ok(StatusCode::UPGRADE_REQUIRED) => {
-                return Some(ClientStatus::new("update_needed", "Update needed. This version of Askbar is too old for the server."))
+                return Some(ClientStatus::new("update_needed", "Update needed. This version of Tetera is too old for the server."))
             }
             Ok(s) if s.is_success() => {}
             Ok(StatusCode::SERVICE_UNAVAILABLE) => return Some(ClientStatus::new("problem", SETUP_PENDING)),
             Ok(s) => return Some(ClientStatus::new("problem", format!("The server answered {s}."))),
         }
-        let models: ModelList = i.get_json(&askbar_proto::paths::join(askbar_proto::paths::CLIENT_V1, "/models")).await.ok()?;
-        let prefs: Prefs = i.get_json(&askbar_proto::paths::join(askbar_proto::paths::CLIENT_V1, "/me/prefs")).await.ok()?;
+        let models: ModelList = i.get_json(&tetera_proto::paths::join(tetera_proto::paths::CLIENT_V1, "/models")).await.ok()?;
+        let prefs: Prefs = i.get_json(&tetera_proto::paths::join(tetera_proto::paths::CLIENT_V1, "/me/prefs")).await.ok()?;
         let wanted = prefs.active_model.unwrap_or_default();
         let wanted = wanted.trim();
         if models.models.is_empty() {
@@ -652,7 +652,7 @@ impl Remote {
     pub async fn set_active_model(&self, id: String) -> Result<(), String> {
         let i = self.inner()?;
         let req = i
-            .request(Method::PUT, &askbar_proto::paths::join(askbar_proto::paths::CLIENT_V1, "/me/prefs"))?
+            .request(Method::PUT, &tetera_proto::paths::join(tetera_proto::paths::CLIENT_V1, "/me/prefs"))?
             .timeout(REQUEST_TIMEOUT)
             .json(&Prefs { active_model: Some(id) });
         i.send(req).await.map(|_| ())
@@ -661,8 +661,8 @@ impl Remote {
     /// The approved models and the one in use, for the picker in the popup.
     pub async fn list_models(&self) -> Result<ModelPicker, String> {
         let i = self.inner()?;
-        let models: ModelList = i.get_json(&askbar_proto::paths::join(askbar_proto::paths::CLIENT_V1, "/models")).await?;
-        let prefs: Prefs = i.get_json(&askbar_proto::paths::join(askbar_proto::paths::CLIENT_V1, "/me/prefs")).await.unwrap_or_default();
+        let models: ModelList = i.get_json(&tetera_proto::paths::join(tetera_proto::paths::CLIENT_V1, "/models")).await?;
+        let prefs: Prefs = i.get_json(&tetera_proto::paths::join(tetera_proto::paths::CLIENT_V1, "/me/prefs")).await.unwrap_or_default();
         let active = in_use(&models, prefs.active_model.as_deref()).map(|m| m.id.clone());
         Ok(ModelPicker { models: models.models.iter().map(option_of).collect(), active })
     }
@@ -673,14 +673,14 @@ impl Remote {
     pub async fn new_pairing_key(&self, name: String) -> Result<String, String> {
         let i = self.inner()?;
         let req = i
-            .request(Method::POST, &askbar_proto::paths::join(askbar_proto::paths::CLIENT_V1, "/me/pairing-keys"))?
+            .request(Method::POST, &tetera_proto::paths::join(tetera_proto::paths::CLIENT_V1, "/me/pairing-keys"))?
             .timeout(REQUEST_TIMEOUT)
-            .json(&askbar_proto::PairingKeyRequest { name });
+            .json(&tetera_proto::PairingKeyRequest { name });
         let resp = i.send(req).await?;
-        let key: askbar_proto::PairingKeyResponse =
+        let key: tetera_proto::PairingKeyResponse =
             resp.json().await.map_err(|e| format!("The server's answer was not understood: {e}"))?;
         let cert_sha256 = lock(&i.cfg).cert_sha256.clone();
-        Ok(askbar_proto::Pairing { url: i.base.as_str().trim_end_matches('/').to_string(), code: key.code, cert_sha256 }.encode())
+        Ok(tetera_proto::Pairing { url: i.base.as_str().trim_end_matches('/').to_string(), code: key.code, cert_sha256 }.encode())
     }
 
     pub async fn list_conversations(&self) -> Result<Vec<Conversation>, String> {
@@ -899,21 +899,21 @@ mod tests {
 
     /// Server with one mock provider; returns its URL and a fresh client token.
     async fn start_server(mock_port: u16) -> (String, String) {
-        use askbar_server::{auth, AppState};
-        let db = askbar_server::Db::open_in_memory().unwrap();
+        use tetera_server::{auth, AppState};
+        let db = tetera_server::Db::open_in_memory().unwrap();
         let user = db.seed_server().unwrap();
-        askbar_server::testing::add_provider(
+        tetera_server::testing::add_provider(
             &db,
-            askbar_server::testing::provider("p", "mock", &format!("http://127.0.0.1:{mock_port}/v1"), "mock-model"),
+            tetera_server::testing::provider("p", "mock", &format!("http://127.0.0.1:{mock_port}/v1"), "mock-model"),
         );
-        let code = askbar_server::testing::add_pair_code(&db, &user, "test");
+        let code = tetera_server::testing::add_pair_code(&db, &user, "test");
         // Replies go through an in-process gateway and auditor, as in the stack (ADR 0054); the rig lives as long as the test.
-        let rig = askbar_server::testing::Rig::start().await;
+        let rig = tetera_server::testing::Rig::start().await;
         let state: Arc<AppState> = rig.attach(AppState::new(db, "0.1.0")).await;
         rig.sync(&state);
         Box::leak(Box::new(rig));
         let token = auth::redeem_pair_code(&state.db.lock().unwrap(), &code).unwrap().unwrap();
-        let app = askbar_server::client_router(state);
+        let app = tetera_server::client_router(state);
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", l.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
@@ -959,7 +959,7 @@ mod tests {
             r.feed(sse("search", None, data).as_bytes()),
             [Step::Emit(StreamEvent::Search {
                 queries: vec!["q".into()],
-                sources: vec![askbar_proto::SearchSource { title: "t".into(), url: "https://e.example/".into(), fetched: false }],
+                sources: vec![tetera_proto::SearchSource { title: "t".into(), url: "https://e.example/".into(), fetched: false }],
             })]
         );
         assert_eq!(r.last_id, 0, "not counted as text");
@@ -1464,8 +1464,8 @@ mod tests {
     }
 
     /// Serves `state` on a fresh port; returns the URL and a task that stops it.
-    async fn serve_state(state: Arc<askbar_server::AppState>) -> (String, tokio::task::JoinHandle<()>) {
-        let app = askbar_server::client_router(state);
+    async fn serve_state(state: Arc<tetera_server::AppState>) -> (String, tokio::task::JoinHandle<()>) {
+        let app = tetera_server::client_router(state);
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", l.local_addr().unwrap());
         (url, tokio::spawn(async move { axum::serve(l, app).await.unwrap() }))
@@ -1501,35 +1501,35 @@ mod tests {
     /// written, the reply ends `interrupted`, and the stored text is that same partial text.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_dropped_client_resumes_with_after_and_a_restart_ends_the_reply_interrupted() {
-        use askbar_server::{auth, AppState};
+        use tetera_server::{auth, AppState};
         let (_mock, mock_port) = start_mock();
-        let dir = std::env::temp_dir().join(format!("askbar-8-5-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tetera-8-5-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let db_path = dir.join("control.db");
-        let db = askbar_server::Db::open(&db_path).unwrap();
+        let db = tetera_server::Db::open(&db_path).unwrap();
         let user = db.seed_server().unwrap();
-        askbar_server::testing::add_provider(
+        tetera_server::testing::add_provider(
             &db,
-            askbar_server::testing::provider("p", "mock", &format!("http://127.0.0.1:{mock_port}/v1"), "mock-model"),
+            tetera_server::testing::provider("p", "mock", &format!("http://127.0.0.1:{mock_port}/v1"), "mock-model"),
         );
-        let code = askbar_server::testing::add_pair_code(&db, &user, "test");
-        let rig = askbar_server::testing::Rig::start().await;
+        let code = tetera_server::testing::add_pair_code(&db, &user, "test");
+        let rig = tetera_server::testing::Rig::start().await;
         let state: Arc<AppState> =
-            rig.attach(AppState::new(db, "0.1.0").with_spaces(askbar_server::Spaces::on_disk(dir.join("spaces")))).await;
+            rig.attach(AppState::new(db, "0.1.0").with_spaces(tetera_server::Spaces::on_disk(dir.join("spaces")))).await;
         rig.sync(&state);
         Box::leak(Box::new(rig));
         let token = auth::redeem_pair_code(&state.db.lock().unwrap(), &code).unwrap().unwrap();
-        let space = askbar_server::testing::personal_space(&state, &user);
+        let space = tetera_server::testing::personal_space(&state, &user);
         let (url, server) = serve_state(state.clone()).await;
         // Everything below is in the user's personal space.
         let sp = format!("{url}/api/client/v1/spaces/{}", space.id);
         let mut version = reqwest::header::HeaderMap::new();
-        version.insert(askbar_proto::CLIENT_VERSION_HEADER, VERSION.parse().unwrap());
+        version.insert(tetera_proto::CLIENT_VERSION_HEADER, VERSION.parse().unwrap());
         let http = reqwest::Client::builder().default_headers(version).build().unwrap();
         let chat = |text: &str| {
             http.post(format!("{sp}/chat"))
                 .bearer_auth(&token)
-                .header(askbar_proto::CLIENT_VERSION_HEADER, VERSION)
+                .header(tetera_proto::CLIENT_VERSION_HEADER, VERSION)
                 .header("accept", "text/event-stream")
                 .json(&ChatRequest {
                     conversation_id: None,
@@ -1546,7 +1546,7 @@ mod tests {
         let resume = |gid: String, after: u64| {
             http.get(format!("{sp}/generations/{gid}/stream"))
                 .bearer_auth(&token)
-                .header(askbar_proto::CLIENT_VERSION_HEADER, VERSION)
+                .header(tetera_proto::CLIENT_VERSION_HEADER, VERSION)
                 .header("accept", "text/event-stream")
                 .query(&[("after", after)])
         };
@@ -1580,22 +1580,22 @@ mod tests {
         let (head, end) = read_some(first, &mut reader, |r| r.last_id >= 3).await;
         assert!(end.is_none());
         let gid = reader.generation_id.clone().unwrap();
-        askbar_server::generation::shutdown(&state);
+        tetera_server::generation::shutdown(&state);
         server.abort();
         drop(space);
-        let restarted_db = askbar_server::Db::open(&db_path).unwrap();
+        let restarted_db = tetera_server::Db::open(&db_path).unwrap();
         // As the server starts: every space file opened, then swept.
-        let spaces = askbar_server::Spaces::on_disk(dir.join("spaces"));
+        let spaces = tetera_server::Spaces::on_disk(dir.join("spaces"));
         for s in spaces.open_all(&restarted_db).unwrap() {
-            askbar_server::generation::sweep_on_start(&s.lock()).unwrap();
+            tetera_server::generation::sweep_on_start(&s.lock()).unwrap();
         }
         let state2: Arc<AppState> = AppState::new(restarted_db, "0.1.0").with_spaces(spaces);
         let (url2, _server2) = serve_state(state2.clone()).await;
-        let space2 = askbar_server::testing::personal_space(&state2, &user);
+        let space2 = tetera_server::testing::personal_space(&state2, &user);
         let resumed = http
             .get(format!("{url2}/api/client/v1/spaces/{}/generations/{gid}/stream", space2.id))
             .bearer_auth(&token)
-            .header(askbar_proto::CLIENT_VERSION_HEADER, VERSION)
+            .header(tetera_proto::CLIENT_VERSION_HEADER, VERSION)
             .header("accept", "text/event-stream")
             .query(&[("after", reader.last_id)])
             .send()
@@ -1673,8 +1673,8 @@ mod tests {
         assert!(!s.research, "research is not set up on this server, so no toggle");
         let policy = s.policy.expect("the server sends a policy");
         assert!(policy.notice.enabled && policy.ai_warning.enabled);
-        assert_eq!(policy.ai_warning.text, askbar_proto::DEFAULT_AI_WARNING);
-        assert_eq!(policy.notice.version, askbar_proto::notice_version(&policy.notice.text, policy.notice.retention_days));
+        assert_eq!(policy.ai_warning.text, tetera_proto::DEFAULT_AI_WARNING);
+        assert_eq!(policy.notice.version, tetera_proto::notice_version(&policy.notice.text, policy.notice.retention_days));
         let picker = remote.list_models().await.unwrap();
         assert_eq!(
             (picker.models, picker.active),
@@ -1720,29 +1720,29 @@ mod tests {
     }
 
     /// A real server with a mock-less provider list; `min_client` lets a test make the client too old.
-    async fn status_server(min_client: &str) -> (String, String, Arc<askbar_server::AppState>) {
-        use askbar_server::{auth, AppState};
-        let db = askbar_server::Db::open_in_memory().unwrap();
+    async fn status_server(min_client: &str) -> (String, String, Arc<tetera_server::AppState>) {
+        use tetera_server::{auth, AppState};
+        let db = tetera_server::Db::open_in_memory().unwrap();
         let user = db.seed_server().unwrap();
         for (n, name) in ["alpha", "beta"].iter().enumerate() {
-            askbar_server::testing::add_provider(&db, askbar_server::testing::provider(&format!("p{n}"), name, "http://x/v1", "m"));
+            tetera_server::testing::add_provider(&db, tetera_server::testing::provider(&format!("p{n}"), name, "http://x/v1", "m"));
         }
-        let code = askbar_server::testing::add_pair_code(&db, &user, "test");
+        let code = tetera_server::testing::add_pair_code(&db, &user, "test");
         // The approved models come from the gateway (ADR 0014): each provider approves its own model "m", alpha first.
-        let rig = askbar_server::testing::Rig::start().await;
+        let rig = tetera_server::testing::Rig::start().await;
         let state = rig.attach(AppState::new(db, min_client)).await;
         rig.sync(&state);
         Box::leak(Box::new(rig));
         let token = auth::redeem_pair_code(&state.db.lock().unwrap(), &code).unwrap().unwrap();
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", l.local_addr().unwrap());
-        let app = askbar_server::client_router(state.clone());
+        let app = tetera_server::client_router(state.clone());
         tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
         (url, token, state)
     }
 
     /// The signed-in user's chosen model lives on the server, so tests set it there.
-    fn choose_model(state: &Arc<askbar_server::AppState>, id: &str) {
+    fn choose_model(state: &Arc<tetera_server::AppState>, id: &str) {
         state
             .db
             .lock()
@@ -1770,12 +1770,12 @@ mod tests {
         let (url, token, state) = status_server("0.1.0").await;
         let r = remote_for(&url, Some(&token), PathBuf::new());
         let key = r.new_pairing_key("Work laptop".into()).await.unwrap();
-        let p = askbar_proto::Pairing::decode(&key).expect("a pairing key");
+        let p = tetera_proto::Pairing::decode(&key).expect("a pairing key");
         assert_eq!((p.url.as_str(), p.cert_sha256), (url.as_str(), None), "the key points at the server this app uses");
         {
             let db = state.db.lock().unwrap();
-            assert!(askbar_server::auth::redeem_pair_code(&db, &p.code).unwrap().is_some());
-            assert!(askbar_server::auth::redeem_pair_code(&db, &p.code).unwrap().is_none(), "once only");
+            assert!(tetera_server::auth::redeem_pair_code(&db, &p.code).unwrap().is_some());
+            assert!(tetera_server::auth::redeem_pair_code(&db, &p.code).unwrap().is_none(), "once only");
         }
         assert!(r.new_pairing_key("x".repeat(61)).await.is_err(), "a name over 60 characters is refused");
         assert!(remote_for(&url, None, PathBuf::new()).new_pairing_key(String::new()).await.unwrap_err().contains("not paired"));
@@ -1849,7 +1849,7 @@ mod tests {
     #[tokio::test]
     async fn picking_another_model_is_saved_on_the_server_and_clears_the_state() {
         let (url, token, state) = status_server("0.1.0").await;
-        let dir = std::env::temp_dir().join(format!("askbar-pick-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tetera-pick-{}", std::process::id()));
         let path = dir.join("client.yaml");
         choose_model(&state, "gone/m");
         let r = remote_for(&url, Some(&token), path.clone());
@@ -1870,8 +1870,8 @@ mod tests {
         let second_token = {
             let db = state.db.lock().unwrap();
             let user: String = db.conn().query_row("SELECT id FROM users", [], |r| r.get(0)).unwrap();
-            let code = askbar_server::testing::add_pair_code(&db, &user, "second");
-            askbar_server::auth::redeem_pair_code(&db, &code).unwrap().unwrap()
+            let code = tetera_server::testing::add_pair_code(&db, &user, "second");
+            tetera_server::auth::redeem_pair_code(&db, &code).unwrap().unwrap()
         };
         let (laptop, desktop) = (remote_for(&url, Some(&token), PathBuf::new()), remote_for(&url, Some(&second_token), PathBuf::new()));
         assert_eq!(desktop.settings().await.unwrap().provider, "alpha", "the default until one is picked");
@@ -1890,11 +1890,11 @@ mod tests {
                 r#"{"theme":"dark","width":900,"max_height":700,"history_width":300,"top_percent":0.3,"hide_on_blur":false}"#,
             )
             .unwrap();
-            askbar_server::testing::update_snapshot(&db, |s| {
+            tetera_server::testing::update_snapshot(&db, |s| {
                 s.user_display_defaults.insert(user, dark);
             });
         }
-        let dir = std::env::temp_dir().join(format!("askbar-overrides-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tetera-overrides-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("client.yaml");
         let r = remote_for(&url, Some(&token), path.clone());
@@ -1914,17 +1914,17 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    fn new_pairing(state: &Arc<askbar_server::AppState>, url: &str) -> String {
+    fn new_pairing(state: &Arc<tetera_server::AppState>, url: &str) -> String {
         let db = state.db.lock().unwrap();
         let user: String = db.conn().query_row("SELECT id FROM users", [], |r| r.get(0)).unwrap();
-        let code = askbar_server::testing::add_pair_code(&db, &user, "second profile");
-        askbar_proto::encode_pairing(url, &code)
+        let code = tetera_server::testing::add_pair_code(&db, &user, "second profile");
+        tetera_proto::encode_pairing(url, &code)
     }
 
     #[tokio::test]
     async fn pairing_stores_the_token_and_the_server_and_keeps_other_settings() {
         let (url, _first_token, state) = status_server("0.1.0").await;
-        let dir = std::env::temp_dir().join(format!("askbar-pair-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tetera-pair-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let path = dir.join("profile2").join("client.yaml");
         let tokens = MemoryTokens::default();
@@ -1953,22 +1953,22 @@ mod tests {
 
     #[tokio::test]
     async fn bad_pairing_attempts_explain_themselves_and_store_nothing() {
-        let dir = std::env::temp_dir().join(format!("askbar-pair-bad-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tetera-pair-bad-{}", std::process::id()));
         let path = dir.join("client.yaml");
         let tokens = MemoryTokens::default();
         let err = |r: Result<(), String>| r.unwrap_err();
 
-        assert!(err(pair("hello", &path, &tokens).await).contains("askbar-pair:"));
-        let lan = askbar_proto::encode_pairing("http://192.168.1.5:8080", "c");
+        assert!(err(pair("hello", &path, &tokens).await).contains("tetera-pair:"));
+        let lan = tetera_proto::encode_pairing("http://192.168.1.5:8080", "c");
         assert!(err(pair(&lan, &path, &tokens).await).contains("allow_insecure"));
-        let gone = askbar_proto::encode_pairing("http://127.0.0.1:1", "c");
+        let gone = tetera_proto::encode_pairing("http://127.0.0.1:1", "c");
         assert!(err(pair(&gone, &path, &tokens).await).contains("Could not reach"));
 
         let (url, _t, _state) = status_server("0.1.0").await;
-        let wrong = askbar_proto::encode_pairing(&url, "not-a-real-code");
+        let wrong = tetera_proto::encode_pairing(&url, "not-a-real-code");
         assert!(err(pair(&wrong, &path, &tokens).await).contains("wrong, expired"));
         let (old_url, _t, _state) = status_server("99.0.0").await;
-        let too_old = askbar_proto::encode_pairing(&old_url, "x");
+        let too_old = tetera_proto::encode_pairing(&old_url, "x");
         assert!(err(pair(&too_old, &path, &tokens).await).contains("too old"));
 
         assert!(tokens.get().is_none() && !path.exists());
@@ -1978,11 +1978,11 @@ mod tests {
     /// address, and refuses one that shows another certificate.
     #[tokio::test]
     async fn pairing_trusts_exactly_the_certificate_in_the_pairing_string() {
-        let dir = std::env::temp_dir().join(format!("askbar-pair-pin-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tetera-pair-pin-{}", std::process::id()));
         let path = dir.join("client.yaml");
         let tokens = MemoryTokens::default();
         let (url, fp) = crate::pinned_tls::tests::self_signed_server().await;
-        let with = |pin: Option<String>| askbar_proto::Pairing { url: url.clone(), code: "c".into(), cert_sha256: pin }.encode();
+        let with = |pin: Option<String>| tetera_proto::Pairing { url: url.clone(), code: "c".into(), cert_sha256: pin }.encode();
 
         let other = pair(&with(Some("0".repeat(64))), &path, &tokens).await.unwrap_err();
         assert!(other.contains("different certificate"), "{other}");
@@ -1996,7 +1996,7 @@ mod tests {
 
     #[test]
     fn the_pin_is_kept_in_client_yaml_and_left_out_when_there_is_none() {
-        let dir = std::env::temp_dir().join(format!("askbar-pin-yaml-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tetera-pin-yaml-{}", std::process::id()));
         let path = dir.join("client.yaml");
         let mut cfg = ClientConfig { server_url: "https://192.168.1.20".into(), ..Default::default() };
         cfg.save(&path).unwrap();
@@ -2011,21 +2011,21 @@ mod tests {
     /// (again through the snapshot), and the client says "rejected".
     #[tokio::test]
     async fn revoking_a_client_shows_token_rejected() {
-        use askbar_server::{testing, AppState};
-        let db = askbar_server::Db::open_in_memory().unwrap();
+        use tetera_server::{testing, AppState};
+        let db = tetera_server::Db::open_in_memory().unwrap();
         let user = db.seed_server().unwrap();
         testing::add_provider(&db, testing::provider("p", "alpha", "http://x/v1", "m"));
         let code = testing::add_pair_code(&db, &user, "test client");
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let api_url = format!("http://{}", l.local_addr().unwrap());
         let state = AppState::new(db, "0.1.0");
-        let app = askbar_server::client_router(state.clone());
+        let app = tetera_server::client_router(state.clone());
         tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
 
-        let dir = std::env::temp_dir().join(format!("askbar-revoke-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tetera-revoke-{}", std::process::id()));
         let path = dir.join("client.yaml");
         let tokens = MemoryTokens::default();
-        pair(&askbar_proto::encode_pairing(&api_url, &code), &path, &tokens).await.unwrap();
+        pair(&tetera_proto::encode_pairing(&api_url, &code), &path, &tokens).await.unwrap();
 
         let r = Remote::new(ClientConfig::load(&path), path.clone(), Box::new(MemoryTokens::with(&tokens.get().unwrap())));
         assert_eq!(kind(&r).await, None);
@@ -2042,12 +2042,12 @@ mod tests {
 
     /// Manual end-to-end check against a running server, using the real keychain
     /// and the same `client.yaml` path logic as the app. Run with:
-    ///   ASKBAR_E2E_PAIRING='askbar-pair:…' ASKBAR_CLIENT_CONFIG=/tmp/profile2/client.yaml \
-    ///     cargo test -p askbar e2e -- --ignored --nocapture
+    ///   TETERA_E2E_PAIRING='tetera-pair:…' TETERA_CLIENT_CONFIG=/tmp/profile2/client.yaml \
+    ///     cargo test -p tetera e2e -- --ignored --nocapture
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     #[ignore = "needs a running server and a keychain"]
     async fn e2e_pair_and_ask_against_a_running_server() {
-        let pairing = std::env::var("ASKBAR_E2E_PAIRING").expect("set ASKBAR_E2E_PAIRING");
+        let pairing = std::env::var("TETERA_E2E_PAIRING").expect("set TETERA_E2E_PAIRING");
         let path = crate::client_config::path();
         pair(&pairing, &path, &crate::tokens::Keychain::new(&path)).await.unwrap();
 

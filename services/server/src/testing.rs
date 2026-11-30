@@ -3,17 +3,17 @@
 //! sees what a real deployment would. Not part of the server's interface.
 
 use crate::{auth, ids, snapshot, Db};
-use askbar_proto::{Budget, DisplaySettings, Snapshot, SnapshotPairCode, SnapshotProvider};
 use sha2::{Digest, Sha256};
+use tetera_proto::{Budget, DisplaySettings, Snapshot, SnapshotPairCode, SnapshotProvider};
 
 /// The secret half of the test audit key (the tests that read what was sealed use it).
 pub const TEST_AUDIT_SECRET: [u8; 32] = [9; 32];
 
 /// The public key of `TEST_AUDIT_SECRET`, as a snapshot carries it. `empty_snapshot` includes it,
 /// so tests that start generations through the helpers have a key unless they remove it.
-pub fn test_audit_key() -> askbar_proto::AuditKey {
+pub fn test_audit_key() -> tetera_proto::AuditKey {
     let public = *crypto_box::SecretKey::from(TEST_AUDIT_SECRET).public_key().as_bytes();
-    askbar_proto::AuditKey { key_id: crate::seal::key_id(&public), public_key: public.iter().map(|b| format!("{b:02x}")).collect() }
+    tetera_proto::AuditKey { key_id: crate::seal::key_id(&public), public_key: public.iter().map(|b| format!("{b:02x}")).collect() }
 }
 
 /// A snapshot with nothing in it, apart from the test audit key.

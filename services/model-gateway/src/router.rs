@@ -2,7 +2,7 @@
 //! provider asked for is tried, and there is no fallback to another).
 
 use crate::llm::ChatError;
-pub use askbar_proto::gateway::FailureClass as Failure;
+pub use tetera_proto::gateway::FailureClass as Failure;
 
 /// Sorts a failure into what to do about it.
 pub fn classify(e: &ChatError) -> Failure {

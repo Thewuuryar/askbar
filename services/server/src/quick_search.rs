@@ -15,19 +15,19 @@
 use crate::audit::{Kind, SpanFinish, SpanStart};
 use crate::generation::{gateway_failure, Failed};
 use crate::AppState;
-use askbar_proto::approval::QuickSearchApprovalRequest;
-use askbar_proto::gateway::{ChatEvent as GatewayEvent, ChatMessage as GatewayMessage, ChatRequest as GatewayRequest, Role};
-use askbar_proto::mcp::DATAMARK;
-use askbar_proto::quick_search::QuickSearchLimits;
-use askbar_proto::{ErrorCode, Problem, SearchSource};
 use futures_util::StreamExt;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
+use tetera_proto::approval::QuickSearchApprovalRequest;
+use tetera_proto::gateway::{ChatEvent as GatewayEvent, ChatMessage as GatewayMessage, ChatRequest as GatewayRequest, Role};
+use tetera_proto::mcp::DATAMARK;
+use tetera_proto::quick_search::QuickSearchLimits;
+use tetera_proto::{ErrorCode, Problem, SearchSource};
 
 /// The link the server's token for the MCP front belongs to, as `bootstrap` names it.
-pub const LINK: &str = askbar_proto::links::SERVER_MCP_GATEWAY;
+pub const LINK: &str = tetera_proto::links::SERVER_MCP_GATEWAY;
 
 /// Characters of one page given to the model. The front already caps a fetch by bytes; this keeps the prompt small.
 pub(crate) const MAX_PAGE_CHARS: usize = 20_000;
@@ -70,7 +70,7 @@ impl McpClient {
 
     /// The names of the tools `user` holds, or `None` when the front could not say.
     pub async fn tools(&self, user: &str) -> Option<Vec<String>> {
-        let url = format!("{}{}/tools", self.base, askbar_proto::paths::MCP_GATEWAY_V1);
+        let url = format!("{}{}/tools", self.base, tetera_proto::paths::MCP_GATEWAY_V1);
         let resp = self.http.get(url).query(&[("user", user)]).bearer_auth(self.token()?).send().await.ok()?;
         let body: Value = resp.error_for_status().ok()?.json().await.ok()?;
         Some(body["tools"].as_array()?.iter().filter_map(|t| t["name"].as_str().map(str::to_string)).collect())
@@ -79,7 +79,7 @@ impl McpClient {
     /// Calls `tool` with `body` (the approval's answer plus the arguments). `Ok` is the result, which is untrusted data;
     /// `Err` is the problem's code, never its words.
     pub(crate) async fn call(&self, tool: &str, body: &Value) -> Result<Value, String> {
-        let url = format!("{}{}/tools/{tool}/call", self.base, askbar_proto::paths::MCP_GATEWAY_V1);
+        let url = format!("{}{}/tools/{tool}/call", self.base, tetera_proto::paths::MCP_GATEWAY_V1);
         let token = self.token().ok_or("gateway_rejected")?;
         let resp = self.http.post(url).bearer_auth(token).json(body).send().await.map_err(|_| "unreachable")?;
         if resp.status().as_u16() == 200 {

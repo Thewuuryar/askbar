@@ -4,13 +4,13 @@
 
 use super::Problem;
 use crate::templates::Rendered;
-use askbar_proto::alerter::{Severity, SmtpConfig, SmtpTls};
 use lettre::message::header::ContentType;
 use lettre::message::Mailbox;
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 use std::time::Duration;
+use tetera_proto::alerter::{Severity, SmtpConfig, SmtpTls};
 
 /// How long one SMTP command may take, and the whole delivery.
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(15);
@@ -128,7 +128,7 @@ mod tests {
             tls: SmtpTls::Starttls,
             user: Some("u".into()),
             password: Some("p".into()),
-            from: "askbar@example.com".into(),
+            from: "tetera@example.com".into(),
             to: "owner@example.com".into(),
         }
     }

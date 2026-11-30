@@ -2,9 +2,9 @@
 //! are exactly the routes in its table, every `$ref` resolves, and the Problem schema lists exactly the error
 //! codes the code has. The same checks as the other files.
 
-use askbar_proto::ErrorCode;
 use serde_json::Value;
 use std::collections::BTreeSet;
+use tetera_proto::ErrorCode;
 
 fn load() -> Value {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/openapi/alerter.v1.yaml");
@@ -46,7 +46,7 @@ fn the_alerter_api_file_describes_exactly_the_alerters_routes() {
     let spec = load();
     assert!(spec["openapi"].as_str().is_some_and(|v| v.starts_with("3.1.")), "alerter.v1.yaml must declare OpenAPI 3.1");
     let routes: BTreeSet<(String, String)> =
-        askbar_alerter::routes().into_iter().map(|r| (r.method.to_string(), r.path.replace('*', "{id}"))).collect();
+        tetera_alerter::routes().into_iter().map(|r| (r.method.to_string(), r.path.replace('*', "{id}"))).collect();
     let ops = operations(&spec);
     let missing_from_spec: Vec<_> = routes.difference(&ops).collect();
     let missing_from_alerter: Vec<_> = ops.difference(&routes).collect();
@@ -77,7 +77,7 @@ fn the_alerter_api_file_describes_exactly_the_alerters_routes() {
         .map(|c| c.as_str().unwrap().to_string())
         .collect();
     let real: BTreeSet<String> = ErrorCode::ALL.iter().map(|c| c.as_str().to_string()).collect();
-    assert_eq!(listed, real, "the Problem codes are not the codes in askbar-proto");
+    assert_eq!(listed, real, "the Problem codes are not the codes in tetera-proto");
 }
 
 #[test]
@@ -98,7 +98,7 @@ fn every_path_is_under_the_alerter_prefix_and_only_health_needs_no_token() {
 /// A kind in the code and a kind in the file are the same list, so adding one in only one place fails here.
 #[test]
 fn the_files_kinds_severities_and_channels_are_the_ones_the_code_has() {
-    use askbar_proto::alerter::Kind;
+    use tetera_proto::alerter::Kind;
     let spec = load();
     let strings = |v: &Value| -> BTreeSet<String> { v.as_array().unwrap().iter().map(|k| k.as_str().unwrap().to_string()).collect() };
     let real: BTreeSet<String> = Kind::ALL.iter().map(|k| k.name().to_string()).collect();
@@ -107,10 +107,10 @@ fn the_files_kinds_severities_and_channels_are_the_ones_the_code_has() {
     assert_eq!(strings(&spec["components"]["schemas"]["Outcome"]["enum"]), ["sent", "failed", "suppressed"].map(String::from).into());
     // The file's field names are the Fields struct's.
     let listed: BTreeSet<String> = spec["components"]["schemas"]["Fields"]["properties"].as_object().unwrap().keys().cloned().collect();
-    let full = serde_json::to_value(askbar_proto::alerter::Fields {
+    let full = serde_json::to_value(tetera_proto::alerter::Fields {
         link: Some("a".into()),
         service: Some("a".into()),
-        period: Some(askbar_proto::alerter::Period::Day),
+        period: Some(tetera_proto::alerter::Period::Day),
         percent: Some(80),
         count: Some(1),
         minutes: Some(1),

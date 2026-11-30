@@ -5,11 +5,11 @@
 
 use crate::policy::{check_addrs, decide, Verdict};
 use crate::Proxy;
-use askbar_proto::egress::{normalize_host, parse_authority, Entry, Host, Limits, SourceRules, DRAIN_MILLIS, REASON_HEADER};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tetera_proto::egress::{normalize_host, parse_authority, Entry, Host, Limits, SourceRules, DRAIN_MILLIS, REASON_HEADER};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::{TcpListener, TcpStream};

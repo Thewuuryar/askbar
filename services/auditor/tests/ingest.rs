@@ -1,11 +1,11 @@
 //! Caddy's access lines on the ingest listener (plan step 2.9, ADR 0051): one connection of newline-delimited JSON, a short
 //! list of fields kept, nothing that could hold a secret, and a bad or oversize line cannot hurt anything.
 
-use askbar_audit::{AuditDb, Recorder};
-use askbar_auditor::{disk::FreeSpace, ingest, Auditor, Limits};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tetera_audit::{AuditDb, Recorder};
+use tetera_auditor::{disk::FreeSpace, ingest, Auditor, Limits};
 use tokio::io::AsyncWriteExt;
 
 fn auditor() -> (Arc<Auditor>, std::path::PathBuf) {
@@ -18,7 +18,7 @@ fn auditor() -> (Arc<Auditor>, std::path::PathBuf) {
 
 fn line(path: &str, status: u16) -> String {
     format!(
-        r#"{{"level":"info","ts":{}.5,"logger":"http.log.access.log0","msg":"handled request","request":{{"remote_ip":"198.51.100.4","client_ip":"203.0.113.7","proto":"HTTP/2.0","method":"GET","host":"askbar.example","uri":"{path}","headers":{{"Authorization":["Bearer SECRET-TOKEN"],"User-Agent":["curl/8"]}}}},"duration":0.002,"size":42,"status":{status}}}"#,
+        r#"{{"level":"info","ts":{}.5,"logger":"http.log.access.log0","msg":"handled request","request":{{"remote_ip":"198.51.100.4","client_ip":"203.0.113.7","proto":"HTTP/2.0","method":"GET","host":"tetera.example","uri":"{path}","headers":{{"Authorization":["Bearer SECRET-TOKEN"],"User-Agent":["curl/8"]}}}},"duration":0.002,"size":42,"status":{status}}}"#,
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()
     )
 }
@@ -27,7 +27,7 @@ async fn rows(a: &Auditor, want: usize) -> Vec<serde_json::Value> {
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
         let conn = a.recorder.reader().unwrap();
-        let r = askbar_audit::list_access_logs(&conn, None, None).unwrap();
+        let r = tetera_audit::list_access_logs(&conn, None, None).unwrap();
         if r.len() >= want || Instant::now() > deadline {
             return r;
         }

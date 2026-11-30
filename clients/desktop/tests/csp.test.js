@@ -81,7 +81,7 @@ const ask = async (page, text) => {
     assert.deepEqual(d['connect-src'], ['ipc:', 'http://ipc.localhost'], 'the only places it may connect are the bridge');
     assert.deepEqual(d['img-src'], ["'self'", 'data:'], 'no remote image');
     assert.deepEqual(d['require-trusted-types-for'], ["'script'"]);
-    assert.deepEqual(d['trusted-types'], ['askbar-markdown'], 'one policy, no duplicates');
+    assert.deepEqual(d['trusted-types'], ['tetera-markdown'], 'one policy, no duplicates');
   });
 
   const browser = await chromium.launch();
@@ -128,7 +128,7 @@ const ask = async (page, text) => {
       out.innerHTML = tryIt(() => { document.body.innerHTML = '<b>x</b>'; });
       out.insertAdjacentHTML = tryIt(() => document.body.insertAdjacentHTML('beforeend', '<b>x</b>'));
       out.other = tryIt(() => window.trustedTypes.createPolicy('other', { createHTML: (s) => s }));
-      out.duplicate = tryIt(() => window.trustedTypes.createPolicy('askbar-markdown', { createHTML: (s) => s }));
+      out.duplicate = tryIt(() => window.trustedTypes.createPolicy('tetera-markdown', { createHTML: (s) => s }));
       out.script = tryIt(() => { const s = document.createElement('script'); s.textContent = 'window.__pwned = 1'; document.head.appendChild(s); });
       // A string handed to setTimeout is code compiled later, outside this call, so the policy (not the debugger) decides.
       out.timer = await new Promise((resolve) => {
@@ -146,7 +146,7 @@ const ask = async (page, text) => {
   });
 
   await step('if the browser refuses the policy, a reply is shown as plain text: readable and never markup', async () => {
-    const refused = await serveUi(CSP.replace('trusted-types askbar-markdown', 'trusted-types some-other-name'));
+    const refused = await serveUi(CSP.replace('trusted-types tetera-markdown', 'trusted-types some-other-name'));
     const page = await open(browser, refused.url);
     await ask(page, 'How do I format strings?');
     const body = page.locator('.msg.assistant .body').first();

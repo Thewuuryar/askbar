@@ -19,7 +19,7 @@ from load_scenario import CLIENT_VERSION, connect, request, sse_events  # noqa: 
 
 
 def pair(url, insecure, pairing):
-    b = pairing[len("askbar-pair:"):]
+    b = pairing[len("tetera-pair:"):]
     code = json.loads(base64.urlsafe_b64decode(b + "=" * (-len(b) % 4)))["code"]
     status, body = request(url, insecure, "POST", "/api/client/v1/pairings", body={"code": code})
     if status != 200:
@@ -43,7 +43,7 @@ def chat(url, insecure, token):
         print("failed no approved model or no space")
         return 1
     conn, base = connect(url, insecure)
-    headers = {"x-askbar-client-version": CLIENT_VERSION, "content-type": "application/json", "authorization": "Bearer " + token}
+    headers = {"x-tetera-client-version": CLIENT_VERSION, "content-type": "application/json", "authorization": "Bearer " + token}
     conn.request("POST", f"{base}/api/client/v1/spaces/{space}/chat", body=json.dumps({"model": model, "text": "drill"}), headers=headers)
     resp = conn.getresponse()
     if resp.status != 200:

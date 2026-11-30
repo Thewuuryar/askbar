@@ -2,13 +2,13 @@
 //! The events the admin sends the alerter itself (ADR 0055, plan step 4.1): each is a log line, an event with typed fields only, and a
 //! note on the pages. The alerter here is a stand-in that notes what it is sent.
 
-use askbar_admin::{web, AdminDb, AdminState};
-use askbar_proto::alerter::{Event, Fields, Kind, Sender, Severity};
 use axum::http::StatusCode;
 use serde_json::{json, Value};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use tetera_admin::{web, AdminDb, AdminState};
+use tetera_proto::alerter::{Event, Fields, Kind, Sender, Severity};
 
 const PASSWORD: &str = "correct horse battery";
 
@@ -50,7 +50,7 @@ impl Drop for R {
 
 /// An admin whose notifier talks to a stand-in alerter, with a token for the link.
 pub async fn rig() -> R {
-    let dir = std::env::temp_dir().join(format!("askbar-alertevents-{}", ulid::Ulid::new()));
+    let dir = std::env::temp_dir().join(format!("tetera-alertevents-{}", ulid::Ulid::new()));
     std::fs::create_dir_all(dir.join("call")).unwrap();
     std::fs::write(dir.join("call").join("admin-alerter.token"), "admalr_test\n").unwrap();
     let seen = Seen::default();
@@ -58,10 +58,10 @@ pub async fn rig() -> R {
     let db = AdminDb::open_in_memory().unwrap();
     web::init_password(&db, PASSWORD).unwrap();
     let state = AdminState::new(db);
-    let client = askbar_service::alert_client::AlertClient::new(&url, dir.clone(), "admin-alerter");
+    let client = tetera_service::alert_client::AlertClient::new(&url, dir.clone(), "admin-alerter");
     state.notifier.set_client(client.clone());
     tokio::spawn(client.drain_forever());
-    let admin = spawn(askbar_admin::router(state.clone())).await;
+    let admin = spawn(tetera_admin::router(state.clone())).await;
     R { state, seen, admin, dir }
 }
 
@@ -85,7 +85,7 @@ impl R {
         let http = reqwest::Client::new();
         let r = http
             .post(format!("http://{}/api/admin/v1/session", self.admin))
-            .header("x-askbar-admin", "1")
+            .header("x-tetera-admin", "1")
             .json(&json!({ "password": PASSWORD }))
             .send()
             .await
@@ -142,7 +142,7 @@ async fn answering(status: Arc<Mutex<u16>>) -> String {
 
 #[tokio::test]
 async fn a_token_that_is_refused_on_any_admin_link_is_one_alert_naming_that_link_for_each_episode() {
-    use askbar_admin::{
+    use tetera_admin::{
         actions::ActionLog, alerter_link::AlerterLink, auditor_link::AuditorLink, gateway_link::GatewayLink, server_link::ServerLink,
     };
     let r = rig().await;
@@ -156,7 +156,7 @@ async fn a_token_that_is_refused_on_any_admin_link_is_one_alert_naming_that_link
     for n in [&server as &dyn Notified, &gateway, &alerter, &auditor, &actions] {
         n.attach(r.state.notifier.clone());
     }
-    let record = askbar_proto::audit::AdminActionStart {
+    let record = tetera_proto::audit::AdminActionStart {
         id: "a".into(),
         at: 0,
         category: "settings".into(),
@@ -192,17 +192,17 @@ async fn a_token_that_is_refused_on_any_admin_link_is_one_alert_naming_that_link
 
 /// Each link takes the notifier the same way.
 trait Notified {
-    fn attach(&self, n: Arc<askbar_admin::notify::Notifier>);
+    fn attach(&self, n: Arc<tetera_admin::notify::Notifier>);
 }
 macro_rules! notified {
-    ($($t:ty),*) => {$(impl Notified for Arc<$t> { fn attach(&self, n: Arc<askbar_admin::notify::Notifier>) { self.set_notifier(n) } })*};
+    ($($t:ty),*) => {$(impl Notified for Arc<$t> { fn attach(&self, n: Arc<tetera_admin::notify::Notifier>) { self.set_notifier(n) } })*};
 }
 notified!(
-    askbar_admin::server_link::ServerLink,
-    askbar_admin::gateway_link::GatewayLink,
-    askbar_admin::alerter_link::AlerterLink,
-    askbar_admin::auditor_link::AuditorLink,
-    askbar_admin::actions::ActionLog
+    tetera_admin::server_link::ServerLink,
+    tetera_admin::gateway_link::GatewayLink,
+    tetera_admin::alerter_link::AlerterLink,
+    tetera_admin::auditor_link::AuditorLink,
+    tetera_admin::actions::ActionLog
 );
 
 /// A stand-in whose `GET /status` reports the boot ID in `boot` on every link a service's status has (ADR 0028).
@@ -221,7 +221,7 @@ async fn reporting(boot: Arc<Mutex<String>>) -> String {
 
 #[tokio::test]
 async fn three_restarts_in_ten_minutes_of_a_polled_service_are_one_restart_loop_alert_for_it() {
-    use askbar_admin::{alerter_link::AlerterLink, gateway_link::GatewayLink, server_link::ServerLink};
+    use tetera_admin::{alerter_link::AlerterLink, gateway_link::GatewayLink, server_link::ServerLink};
     let r = rig().await;
     let boot = Arc::new(Mutex::new("boot-0".to_string()));
     let url = reporting(boot.clone()).await;
@@ -291,7 +291,7 @@ async fn auditor_counts(c: Arc<Counts>) -> String {
 
 #[tokio::test]
 async fn a_budget_at_eighty_and_at_a_hundred_percent_is_one_alert_each_for_the_period_and_a_subscription_is_not_counted() {
-    use askbar_admin::auditor_link::AuditorLink;
+    use tetera_admin::auditor_link::AuditorLink;
     let r = rig().await;
     let counts = Arc::new(Counts::default());
     let link = AuditorLink::new(&auditor_counts(counts.clone()).await, "t".into());
@@ -354,7 +354,7 @@ async fn a_budget_at_eighty_and_at_a_hundred_percent_is_one_alert_each_for_the_p
 
 #[tokio::test]
 async fn the_admin_tells_the_auditor_its_boot_id_with_its_own_token_and_keeps_trying_until_it_is_taken() {
-    use askbar_admin::actions::ActionLog;
+    use tetera_admin::actions::ActionLog;
     let seen: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();
     let status = Arc::new(Mutex::new(503u16));
     let app = axum::Router::new().fallback({

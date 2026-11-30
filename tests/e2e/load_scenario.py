@@ -2,14 +2,14 @@
 """Three simultaneous replies, and how long each takes to start (ADR 0002: added latency before the first token; plan step 7.2).
 
     python3 tests/e2e/load_scenario.py URL --token TOKEN        [--rounds N] [--insecure]
-    python3 tests/e2e/load_scenario.py URL --pairing askbar-pair:… [--rounds N] [--insecure]
+    python3 tests/e2e/load_scenario.py URL --pairing tetera-pair:… [--rounds N] [--insecure]
     python3 tests/e2e/load_scenario.py mock URL                  [--rounds N]
 
 The first two chat through a running stack's client API (URL is the stack's address, such as https://localhost for Caddy), 3 at a
 time, for N rounds, each in a new conversation, and read every reply to its end. The time measured is from sending the message
 to the first piece of text. The third asks the mock model (URL ends in /v1) the same way, 3 at a time, so its own time can be
 subtracted. Prints one line of figures and exits 0; it exits 1 if a reply did not finish. It is a measurement, not a gate: the gate
-is `cargo test -p askbar-server --test load`. Standard library only.
+is `cargo test -p tetera-server --test load`. Standard library only.
 """
 import base64
 import http.client
@@ -38,7 +38,7 @@ def connect(url, insecure):
 
 def request(url, insecure, method, path, token=None, body=None):
     conn, base = connect(url, insecure)
-    headers = {"x-askbar-client-version": CLIENT_VERSION, "content-type": "application/json"}
+    headers = {"x-tetera-client-version": CLIENT_VERSION, "content-type": "application/json"}
     if token:
         headers["authorization"] = "Bearer " + token
     conn.request(method, base + path, body=json.dumps(body) if body is not None else None, headers=headers)
@@ -67,7 +67,7 @@ def sse_events(resp):
 def chat_once(url, insecure, token, space, model, text):
     """Seconds to the first text of one reply, or None if it did not finish."""
     conn, base = connect(url, insecure)
-    headers = {"x-askbar-client-version": CLIENT_VERSION, "content-type": "application/json", "authorization": "Bearer " + token}
+    headers = {"x-tetera-client-version": CLIENT_VERSION, "content-type": "application/json", "authorization": "Bearer " + token}
     t0 = time.perf_counter()
     conn.request("POST", f"{base}/api/client/v1/spaces/{space}/chat", body=json.dumps({"model": model, "text": text}), headers=headers)
     resp = conn.getresponse()
@@ -140,7 +140,7 @@ def main(argv):
     token = args[args.index("--token") + 1] if "--token" in args else None
     if not token:
         pairing = args[args.index("--pairing") + 1]
-        b = pairing[len("askbar-pair:"):]
+        b = pairing[len("tetera-pair:"):]
         code = json.loads(base64.urlsafe_b64decode(b + "=" * (-len(b) % 4)))["code"]
         status, body = request(url, insecure, "POST", "/api/client/v1/pairings", body={"code": code})
         if status != 200:

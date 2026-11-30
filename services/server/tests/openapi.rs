@@ -1,10 +1,10 @@
 //! docs/openapi/client.v1.yaml and server.v1.yaml cannot drift from the routes the server registers:
 //! the operations in each file are exactly the routes in its table, and the Problem schema lists exactly
 //! the error codes the code has.
-use askbar_proto::ErrorCode;
-use askbar_server::routes::{client_routes, server_routes, RouteEntry};
 use serde_json::Value;
 use std::collections::BTreeSet;
+use tetera_proto::ErrorCode;
+use tetera_server::routes::{client_routes, server_routes, RouteEntry};
 
 fn load(name: &str) -> Value {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/openapi").join(name);
@@ -80,7 +80,7 @@ fn check_spec(name: &str, spec: &Value, routes: BTreeSet<(String, String)>) {
         .map(|c| c.as_str().unwrap().to_string())
         .collect();
     let real: BTreeSet<String> = ErrorCode::ALL.iter().map(|c| c.as_str().to_string()).collect();
-    assert_eq!(listed, real, "{name}: the Problem codes are not the codes in askbar-proto");
+    assert_eq!(listed, real, "{name}: the Problem codes are not the codes in tetera-proto");
 }
 
 #[test]

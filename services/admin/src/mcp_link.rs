@@ -4,7 +4,7 @@
 //! its `GET /status` and pushes with `PUT /config` when it is unconfigured or runs another version (a hash of the config, so a
 //! restarted front is seen at once). The config is the default bounded limits, the per-user permissions and the approval public
 //! key with its version. Each push is recorded in the auditor first (counts and versions: no key, no user) and is not made if
-//! that fails. A front that does not answer is a log line and a sentence for the Services page. `ASKBAR_MCP_GATEWAY_URL` unset
+//! that fails. A front that does not answer is a log line and a sentence for the Services page. `TETERA_MCP_GATEWAY_URL` unset
 //! means no link is made (`main`).
 //!
 //! No private key, token or user is logged, returned or put in an error here.
@@ -22,13 +22,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// The link's name, as `bootstrap` names it.
-pub const LINK: &str = askbar_proto::links::ADMIN_MCP_GATEWAY;
+pub const LINK: &str = tetera_proto::links::ADMIN_MCP_GATEWAY;
 /// How often the admin reads the front's status (ADR 0028: every 10 to 15 seconds).
 const CHECK_EVERY: Duration = Duration::from_secs(12);
 
-/// The front's admin listener, or `None` (no push): `ASKBAR_MCP_GATEWAY_URL`, `http://mcp-gateway-admin-host:8087` in the stack.
+/// The front's admin listener, or `None` (no push): `TETERA_MCP_GATEWAY_URL`, `http://mcp-gateway-admin-host:8087` in the stack.
 pub fn front_url() -> Option<String> {
-    std::env::var("ASKBAR_MCP_GATEWAY_URL").ok().filter(|v| !v.trim().is_empty())
+    std::env::var("TETERA_MCP_GATEWAY_URL").ok().filter(|v| !v.trim().is_empty())
 }
 
 pub fn read_token(token_dir: &Path) -> std::io::Result<String> {
@@ -50,8 +50,8 @@ pub struct McpConfig {
     pub approval_public_key: Option<String>,
     pub approval_key_version: u64,
     pub permissions: BTreeMap<String, UserTools>,
-    #[serde(skip_serializing_if = "askbar_proto::pii::PiiConfig::is_default")]
-    pub pii: askbar_proto::pii::PiiConfig,
+    #[serde(skip_serializing_if = "tetera_proto::pii::PiiConfig::is_default")]
+    pub pii: tetera_proto::pii::PiiConfig,
 }
 
 impl McpConfig {
@@ -124,7 +124,7 @@ impl McpLink {
     pub fn new(base: &str, token: String) -> Arc<McpLink> {
         Arc::new(McpLink {
             last: Default::default(),
-            link: LinkClient::new(base, token, LINK, "mcp-gateway", askbar_proto::paths::MCP_GATEWAY_V1, Duration::from_secs(15)),
+            link: LinkClient::new(base, token, LINK, "mcp-gateway", tetera_proto::paths::MCP_GATEWAY_V1, Duration::from_secs(15)),
         })
     }
 
@@ -156,7 +156,7 @@ impl McpLink {
 
     /// `GET /status`: `None` if the front did not answer or did not take the token.
     async fn status_now(&self) -> Option<Status> {
-        let result = self.link.request(reqwest::Method::GET, askbar_service::routes::STATUS, None).await;
+        let result = self.link.request(reqwest::Method::GET, tetera_service::routes::STATUS, None).await;
         let ok = match &result {
             Ok((200, body)) => serde_json::from_slice::<Status>(body).ok(),
             _ => None,
@@ -179,7 +179,7 @@ impl McpLink {
     /// when it cannot be (ADR 0010).
     async fn put_config(&self, state: &AdminState, config: &McpConfig, version: u64) -> Result<(), Sync> {
         let body = serde_json::to_value(config).unwrap_or_default();
-        let send = || self.link.request(reqwest::Method::PUT, askbar_service::routes::CONFIG, Some(&body));
+        let send = || self.link.request(reqwest::Method::PUT, tetera_service::routes::CONFIG, Some(&body));
         let sent = match state.actions.get() {
             None => Ok(send().await),
             Some(log) => {

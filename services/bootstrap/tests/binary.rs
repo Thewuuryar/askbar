@@ -1,17 +1,17 @@
-//! The real binary, run as the owner of a throwaway directory (`ASKBAR_BOOTSTRAP_ROOT`, development only).
-//! Running it here also builds `target/debug/askbar-bootstrap`, which `scripts/smoke.sh` and the browser test use.
+//! The real binary, run as the owner of a throwaway directory (`TETERA_BOOTSTRAP_ROOT`, development only).
+//! Running it here also builds `target/debug/tetera-bootstrap`, which `scripts/smoke.sh` and the browser test use.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn temp(tag: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("askbar-bootstrap-bin-{tag}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("tetera-bootstrap-bin-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     d
 }
 
 fn run(root: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_askbar-bootstrap")).args(args).env("ASKBAR_BOOTSTRAP_ROOT", root).output().unwrap()
+    Command::new(env!("CARGO_BIN_EXE_tetera-bootstrap")).args(args).env("TETERA_BOOTSTRAP_ROOT", root).output().unwrap()
 }
 
 fn out(o: &Output) -> String {

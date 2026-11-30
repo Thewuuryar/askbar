@@ -9,20 +9,20 @@
 use crate::fetch_rules::{check, resolve, Target};
 use crate::registry::{handler, Handler, ToolCall, ToolError};
 use crate::search::Remembered;
-use askbar_proto::approval::Provenance;
-use askbar_proto::audit::{SpanKind, SpanStart};
-use askbar_proto::mcp::{DATAMARK, FETCH_CONTENT_TYPES};
-use askbar_proto::ErrorCode;
-use askbar_service::audit_client::now_parts;
-use askbar_service::ids::new_id;
 use html2text::{config, render::TrivialDecorator};
 use reqwest::header::{ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_TYPE, LOCATION};
 use serde_json::{json, Value};
 use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
+use tetera_proto::approval::Provenance;
+use tetera_proto::audit::{SpanKind, SpanStart};
+use tetera_proto::mcp::{DATAMARK, FETCH_CONTENT_TYPES};
+use tetera_proto::ErrorCode;
+use tetera_service::audit_client::now_parts;
+use tetera_service::ids::new_id;
 
-const USER_AGENT: &str = concat!("askbar-fetch/", env!("CARGO_PKG_VERSION"));
+const USER_AGENT: &str = concat!("tetera-fetch/", env!("CARGO_PKG_VERSION"));
 
 /// The client: through the egress proxy when one is named (an address, never a secret), no redirects (every hop is
 /// ours to check), no cookie store, no `Referer`, and no `HTTP(S)_PROXY` from the environment.
@@ -34,7 +34,7 @@ pub fn client(proxy: Option<&str>) -> reqwest::Client {
         .connect_timeout(Duration::from_secs(10))
         .user_agent(USER_AGENT);
     if let Some(url) = proxy {
-        b = b.proxy(reqwest::Proxy::all(url).expect("ASKBAR_EGRESS_PROXY_URL"));
+        b = b.proxy(reqwest::Proxy::all(url).expect("TETERA_EGRESS_PROXY_URL"));
     }
     b.build().expect("reqwest client")
 }
@@ -274,12 +274,12 @@ fn tidy(s: &str) -> String {
 mod tests {
     use super::*;
     use crate::config::Config;
-    use askbar_proto::approval::ToolAction;
-    use askbar_service::audit_client::AuditClient;
-    use askbar_service::status::BootId;
     use axum::http::{HeaderName, HeaderValue, Response, StatusCode};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Mutex;
+    use tetera_proto::approval::ToolAction;
+    use tetera_service::audit_client::AuditClient;
+    use tetera_service::status::BootId;
 
     /// What a fake page answers: status, headers, body.
     type Page = (u16, Vec<(&'static str, String)>, Vec<u8>);
@@ -333,7 +333,7 @@ mod tests {
             addr
         };
         let (web, auditor) = (serve(web).await, serve(auditor).await);
-        let dir = std::env::temp_dir().join(format!("askbar-mcp-fetch-{}", BootId::new().as_str()));
+        let dir = std::env::temp_dir().join(format!("tetera-mcp-fetch-{}", BootId::new().as_str()));
         std::fs::create_dir_all(dir.join("call")).unwrap();
         std::fs::write(dir.join("call/mcp-gateway-auditor.token"), "t\n").unwrap();
         let audit = AuditClient::new(&format!("http://{auditor}"), dir, "mcp-gateway-auditor");

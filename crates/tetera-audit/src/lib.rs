@@ -1,0 +1,1334 @@
+//! The audit store: a separate SQLite file (`audit.db`) holding a trace of spans for every
+//! generation. It has its own append-only migrations and its own `PRAGMA user_version`,
+//! independent of `control.db` and the space files. Phase 4 stores metadata only; message content is added in
+//! Phase 5, sealed.
+
+pub mod chain;
+
+pub use rusqlite;
+use rusqlite::Connection;
+use std::collections::VecDeque;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
+use tokio::sync::{mpsc, oneshot};
+
+/// "ADIT": marks the file as an Tetera audit database, so no other SQLite file is taken for one.
+const APPLICATION_ID: i64 = 0x4144_4954;
+
+/// Append only; `PRAGMA user_version` counts the entries applied.
+const MIGRATIONS: &[&str] = &[
+    // v1: spans and (later sealed) payloads.
+    //
+    // A span is one step of a generation: `turn` (the whole reply), `gate` (a check before it
+    // runs, or time spent waiting), `attempt` (one request to a provider), `tool`, `agent_step`.
+    // `trace_id` is the generation id. Times are unix seconds; finer timing is in `attrs_json`.
+    "CREATE TABLE spans (
+         id            TEXT PRIMARY KEY,
+         trace_id      TEXT    NOT NULL,
+         parent_id     TEXT,
+         kind          TEXT    NOT NULL CHECK (kind IN ('turn','gate','attempt','tool','agent_step')),
+         name          TEXT    NOT NULL,
+         status        TEXT    NOT NULL,
+         started_at    INTEGER NOT NULL,
+         ended_at      INTEGER,
+         provider_id   TEXT,
+         model         TEXT,
+         tokens_in     INTEGER,
+         tokens_out    INTEGER,
+         tokens_cached INTEGER,
+         ttft_ms       INTEGER,
+         error_code    TEXT,
+         user_id       TEXT,
+         client_id     TEXT,
+         attrs_json    TEXT
+     );
+     CREATE INDEX idx_spans_trace   ON spans(trace_id, started_at, id);
+     CREATE INDEX idx_spans_started ON spans(started_at DESC, id DESC);
+     CREATE TABLE payloads (
+         span_id    TEXT    NOT NULL,
+         role       TEXT    NOT NULL,
+         key_id     TEXT    NOT NULL,
+         ciphertext BLOB    NOT NULL,
+         created_at INTEGER NOT NULL
+     );
+     CREATE INDEX idx_payloads_span ON payloads(span_id);",
+    // v2: the store is append-only by rule, enforced by the database itself. Nothing younger than
+    // 7 days is ever deleted (so not even a mistaken retention setting can remove a week of
+    // evidence), and a span can only change while it is still `running`: once it has finished (or
+    // been marked interrupted) it is fixed.
+    "CREATE TRIGGER spans_keep_a_week BEFORE DELETE ON spans
+     WHEN old.started_at > CAST(strftime('%s','now') AS INTEGER) - 7 * 86400
+     BEGIN SELECT RAISE(ABORT, 'spans younger than 7 days cannot be deleted'); END;
+     CREATE TRIGGER payloads_keep_a_week BEFORE DELETE ON payloads
+     WHEN old.created_at > CAST(strftime('%s','now') AS INTEGER) - 7 * 86400
+     BEGIN SELECT RAISE(ABORT, 'payloads younger than 7 days cannot be deleted'); END;
+     CREATE TRIGGER spans_change_only_while_running BEFORE UPDATE ON spans
+     WHEN old.status <> 'running'
+     BEGIN SELECT RAISE(ABORT, 'a span that is no longer running cannot be changed'); END;",
+    // v3: the auditor (ADR 0051). A span records which service appended it and in which process (its boot
+    // ID), so a service that starts again can have its earlier unfinished spans ended as interrupted
+    // (ADR 0010 rule 6). Admin action records, a record of each prune and the retention setting are new.
+    // Admin action records and prune records are never changed or deleted: retention removes spans and
+    // payloads only.
+    "ALTER TABLE spans ADD COLUMN service TEXT;
+     ALTER TABLE spans ADD COLUMN boot_id TEXT;
+     CREATE INDEX idx_spans_service_status ON spans(service, status);
+     CREATE TABLE admin_actions (
+         id          TEXT PRIMARY KEY,
+         at          INTEGER NOT NULL,
+         service     TEXT    NOT NULL,
+         category    TEXT    NOT NULL,
+         action      TEXT    NOT NULL,
+         outcome     TEXT    NOT NULL,
+         detail_json TEXT
+     );
+     CREATE INDEX idx_admin_actions_at ON admin_actions(at DESC, id DESC);
+     CREATE TRIGGER admin_actions_are_never_changed BEFORE UPDATE ON admin_actions
+     BEGIN SELECT RAISE(ABORT, 'admin action records cannot be changed'); END;
+     CREATE TRIGGER admin_actions_are_never_deleted BEFORE DELETE ON admin_actions
+     BEGIN SELECT RAISE(ABORT, 'admin action records cannot be deleted'); END;
+     CREATE TABLE prunes (
+         id       INTEGER PRIMARY KEY AUTOINCREMENT,
+         at       INTEGER NOT NULL,
+         cutoff   INTEGER NOT NULL,
+         spans    INTEGER NOT NULL,
+         payloads INTEGER NOT NULL
+     );
+     CREATE TRIGGER prunes_are_never_changed BEFORE UPDATE ON prunes
+     BEGIN SELECT RAISE(ABORT, 'prune records cannot be changed'); END;
+     CREATE TRIGGER prunes_are_never_deleted BEFORE DELETE ON prunes
+     BEGIN SELECT RAISE(ABORT, 'prune records cannot be deleted'); END;
+     CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
+    // v4: the hash chain (ADR 0010 rule 7, ADR 0052). One entry for each record taken: a span's start, a span's finish, a
+    // payload, an admin action, a prune. Each holds a digest of its record, the hash of the entry before it and its own
+    // hash over all of that. Entries are never changed or deleted, a prune included: they hold digests, not content.
+    // What the file held before is chained by `chain::backfill` as this migration is applied.
+    "CREATE TABLE chain (
+         seq       INTEGER PRIMARY KEY,
+         kind      TEXT    NOT NULL CHECK (kind IN ('span_start','span_finish','payload','admin_action','prune')),
+         ref       TEXT    NOT NULL,
+         row_at    INTEGER NOT NULL,
+         digest    TEXT    NOT NULL,
+         prev_hash TEXT    NOT NULL,
+         hash      TEXT    NOT NULL
+     );
+     CREATE INDEX idx_chain_ref ON chain(kind, ref);
+     CREATE TRIGGER chain_is_never_changed BEFORE UPDATE ON chain
+     BEGIN SELECT RAISE(ABORT, 'chain entries cannot be changed'); END;
+     CREATE TRIGGER chain_is_never_deleted BEFORE DELETE ON chain
+     BEGIN SELECT RAISE(ABORT, 'chain entries cannot be deleted'); END;",
+    // v5: Caddy's access logs (plan step 2.9, ADR 0051). One row for each request Caddy handled, kept to a short list of
+    // fields: no header and no query string, which can carry a secret. Never changed; nothing younger than 7 days is
+    // deleted; retention prunes the rest. Each row has an entry in the chain, so the chain's kinds grow by `access_log`:
+    // a CHECK cannot be altered, so the chain table is made again (its entries are copied as they are).
+    "CREATE TABLE access_logs (
+         id          INTEGER PRIMARY KEY AUTOINCREMENT,
+         at          INTEGER NOT NULL,
+         method      TEXT    NOT NULL,
+         host        TEXT    NOT NULL,
+         path        TEXT    NOT NULL,
+         status      INTEGER NOT NULL,
+         bytes       INTEGER NOT NULL,
+         duration_ms INTEGER NOT NULL,
+         remote_ip   TEXT    NOT NULL,
+         proto       TEXT    NOT NULL,
+         user_agent  TEXT
+     );
+     CREATE INDEX idx_access_logs_at ON access_logs(at DESC, id DESC);
+     CREATE TRIGGER access_logs_are_never_changed BEFORE UPDATE ON access_logs
+     BEGIN SELECT RAISE(ABORT, 'access log rows cannot be changed'); END;
+     CREATE TRIGGER access_logs_keep_a_week BEFORE DELETE ON access_logs
+     WHEN old.at > CAST(strftime('%s','now') AS INTEGER) - 7 * 86400
+     BEGIN SELECT RAISE(ABORT, 'access log rows younger than 7 days cannot be deleted'); END;
+     CREATE TABLE chain_next (
+         seq       INTEGER PRIMARY KEY,
+         kind      TEXT    NOT NULL CHECK (kind IN ('span_start','span_finish','payload','admin_action','prune','access_log')),
+         ref       TEXT    NOT NULL,
+         row_at    INTEGER NOT NULL,
+         digest    TEXT    NOT NULL,
+         prev_hash TEXT    NOT NULL,
+         hash      TEXT    NOT NULL
+     );
+     INSERT INTO chain_next SELECT seq, kind, ref, row_at, digest, prev_hash, hash FROM chain;
+     DROP TABLE chain;
+     ALTER TABLE chain_next RENAME TO chain;
+     CREATE INDEX idx_chain_ref ON chain(kind, ref);
+     CREATE TRIGGER chain_is_never_changed BEFORE UPDATE ON chain
+     BEGIN SELECT RAISE(ABORT, 'chain entries cannot be changed'); END;
+     CREATE TRIGGER chain_is_never_deleted BEFORE DELETE ON chain
+     BEGIN SELECT RAISE(ABORT, 'chain entries cannot be deleted'); END;",
+    // v6: the outcome of each alert the alerter delivered (plan step 4.1, ADR 0055): which kind, over which channel, how it
+    // ended and after how many tries. No content: the alerter's sentences are not sent here. Never changed or deleted,
+    // like the admin action records, and each row has an entry in the chain, so the chain's kinds grow by
+    // `alert_delivery` (the chain table is made again, as in v5, since a CHECK cannot be altered).
+    "CREATE TABLE alert_deliveries (
+         id       TEXT PRIMARY KEY,
+         caller   TEXT    NOT NULL,
+         at       INTEGER NOT NULL,
+         kind     TEXT    NOT NULL,
+         channel  TEXT    NOT NULL,
+         outcome  TEXT    NOT NULL,
+         attempts INTEGER NOT NULL
+     );
+     CREATE INDEX idx_alert_deliveries_at ON alert_deliveries(at DESC, id DESC);
+     CREATE TRIGGER alert_deliveries_are_never_changed BEFORE UPDATE ON alert_deliveries
+     BEGIN SELECT RAISE(ABORT, 'alert delivery records cannot be changed'); END;
+     CREATE TRIGGER alert_deliveries_are_never_deleted BEFORE DELETE ON alert_deliveries
+     BEGIN SELECT RAISE(ABORT, 'alert delivery records cannot be deleted'); END;
+     CREATE TABLE chain_next (
+         seq       INTEGER PRIMARY KEY,
+         kind      TEXT    NOT NULL CHECK (kind IN ('span_start','span_finish','payload','admin_action','prune','access_log','alert_delivery')),
+         ref       TEXT    NOT NULL,
+         row_at    INTEGER NOT NULL,
+         digest    TEXT    NOT NULL,
+         prev_hash TEXT    NOT NULL,
+         hash      TEXT    NOT NULL
+     );
+     INSERT INTO chain_next SELECT seq, kind, ref, row_at, digest, prev_hash, hash FROM chain;
+     DROP TABLE chain;
+     ALTER TABLE chain_next RENAME TO chain;
+     CREATE INDEX idx_chain_ref ON chain(kind, ref);
+     CREATE TRIGGER chain_is_never_changed BEFORE UPDATE ON chain
+     BEGIN SELECT RAISE(ABORT, 'chain entries cannot be changed'); END;
+     CREATE TRIGGER chain_is_never_deleted BEFORE DELETE ON chain
+     BEGIN SELECT RAISE(ABORT, 'chain entries cannot be deleted'); END;",
+    // v7: the span kind `step` (plan-audit-viewer AV2.1, ADR 0010): one stage inside an attempt, written by `model-gateway`
+    // only. The CHECK on `kind` cannot be altered in place, so the table is made again with the same columns, indexes and
+    // triggers (as v5 did for `chain`). Triggers do not fire on DROP TABLE, so old spans are kept as they are; the chain
+    // holds digests of the records, which do not change.
+    "CREATE TABLE spans_next (
+         id            TEXT PRIMARY KEY,
+         trace_id      TEXT    NOT NULL,
+         parent_id     TEXT,
+         kind          TEXT    NOT NULL CHECK (kind IN ('turn','gate','attempt','tool','agent_step','step')),
+         name          TEXT    NOT NULL,
+         status        TEXT    NOT NULL,
+         started_at    INTEGER NOT NULL,
+         ended_at      INTEGER,
+         provider_id   TEXT,
+         model         TEXT,
+         tokens_in     INTEGER,
+         tokens_out    INTEGER,
+         tokens_cached INTEGER,
+         ttft_ms       INTEGER,
+         error_code    TEXT,
+         user_id       TEXT,
+         client_id     TEXT,
+         attrs_json    TEXT,
+         service       TEXT,
+         boot_id       TEXT
+     );
+     INSERT INTO spans_next SELECT id, trace_id, parent_id, kind, name, status, started_at, ended_at, provider_id, model,
+         tokens_in, tokens_out, tokens_cached, ttft_ms, error_code, user_id, client_id, attrs_json, service, boot_id
+         FROM spans ORDER BY rowid;
+     DROP TABLE spans;
+     ALTER TABLE spans_next RENAME TO spans;
+     CREATE INDEX idx_spans_trace   ON spans(trace_id, started_at, id);
+     CREATE INDEX idx_spans_started ON spans(started_at DESC, id DESC);
+     CREATE INDEX idx_spans_service_status ON spans(service, status);
+     CREATE TRIGGER spans_keep_a_week BEFORE DELETE ON spans
+     WHEN old.started_at > CAST(strftime('%s','now') AS INTEGER) - 7 * 86400
+     BEGIN SELECT RAISE(ABORT, 'spans younger than 7 days cannot be deleted'); END;
+     CREATE TRIGGER spans_change_only_while_running BEFORE UPDATE ON spans
+     WHEN old.status <> 'running'
+     BEGIN SELECT RAISE(ABORT, 'a span that is no longer running cannot be changed'); END;",
+];
+
+#[derive(Debug, thiserror::Error)]
+pub enum AuditError {
+    #[error("audit database error: {0}")]
+    Sqlite(#[from] rusqlite::Error),
+    #[error("could not create {path}: {source}")]
+    Io { path: String, source: std::io::Error },
+    #[error(
+        "unexpected audit database version: {found}, but this server writes versions up to {expected}. \
+         It was made by a different Tetera version; refusing to touch it."
+    )]
+    UnexpectedVersion { found: i64, expected: usize },
+}
+
+/// Why a store could not be restored from another.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum RestoreError {
+    /// The store holds audited model calls: a restore never merges.
+    #[error("the store is not empty")]
+    NotEmpty,
+    #[error("{0}")]
+    Db(String),
+}
+
+pub struct AuditDb {
+    conn: Connection,
+    /// Where the file is, so readers can open their own connection (None for in-memory).
+    path: Option<std::path::PathBuf>,
+}
+
+impl AuditDb {
+    pub fn open(path: &Path) -> Result<AuditDb, AuditError> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| AuditError::Io { path: dir.display().to_string(), source: e })?;
+        }
+        AuditDb::init(Connection::open(path)?, Some(path.to_path_buf()))
+    }
+
+    pub fn open_in_memory() -> Result<AuditDb, AuditError> {
+        AuditDb::init(Connection::open_in_memory()?, None)
+    }
+
+    fn init(conn: Connection, path: Option<std::path::PathBuf>) -> Result<AuditDb, AuditError> {
+        conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;")?;
+        let mut db = AuditDb { conn, path };
+        db.migrate()?;
+        Ok(db)
+    }
+
+    fn migrate(&mut self) -> Result<(), AuditError> {
+        let current: i64 = self.conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if current != 0 {
+            let app: i64 = self.conn.query_row("PRAGMA application_id", [], |r| r.get(0))?;
+            if current < 0 || current as usize > MIGRATIONS.len() || app != APPLICATION_ID {
+                return Err(AuditError::UnexpectedVersion { found: current, expected: MIGRATIONS.len() });
+            }
+        }
+        for (i, sql) in MIGRATIONS.iter().enumerate().skip(current as usize) {
+            let tx = self.conn.transaction()?;
+            tx.execute_batch(sql)?;
+            if i == 3 {
+                chain::backfill(&tx)?;
+            }
+            if i == 0 {
+                tx.execute_batch(&format!("PRAGMA application_id = {APPLICATION_ID}"))?;
+            }
+            tx.execute_batch(&format!("PRAGMA user_version = {}", i + 1))?;
+            tx.commit()?;
+        }
+        Ok(())
+    }
+
+    pub fn conn(&self) -> &Connection {
+        &self.conn
+    }
+
+    /// At start-up: no task from the previous run exists, so every span still `running` was cut
+    /// off. Marking it `interrupted` is the one change the triggers allow to a running span.
+    /// Returns how many there were.
+    pub fn sweep_running(&self) -> Result<usize, AuditError> {
+        let tx = self.conn.unchecked_transaction()?;
+        let n = interrupt_running(&tx, "", [])?;
+        tx.commit()?;
+        Ok(n)
+    }
+
+    /// Makes this store the one at `from` (a store of this release, already opened and checked by the caller), in one step with
+    /// SQLite's backup API: every table, trigger and the chain come over as they are. Refused unless the store is empty of content.
+    /// Gives the chain's head afterwards.
+    pub fn restore_from(&mut self, from: &Path) -> Result<chain::Head, RestoreError> {
+        if !is_empty_of_content(&self.conn).map_err(|e| RestoreError::Db(e.to_string()))? {
+            return Err(RestoreError::NotEmpty);
+        }
+        let src =
+            Connection::open_with_flags(from, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| RestoreError::Db(e.to_string()))?;
+        rusqlite::backup::Backup::new(&src, &mut self.conn)
+            .and_then(|b| b.run_to_completion(256, Duration::ZERO, None))
+            .map_err(|e| RestoreError::Db(e.to_string()))?;
+        chain::head(&self.conn).map_err(|e| RestoreError::Db(e.to_string()))
+    }
+
+    /// The newest entry of the hash chain.
+    pub fn chain_head(&self) -> Result<chain::Head, AuditError> {
+        Ok(chain::head(&self.conn)?)
+    }
+}
+
+/// Whether the store holds nothing a restore would lose: no span and no payload, that is, no model call has been audited. What
+/// every start leaves (the services' hellos, the admin's own action records, Caddy's access lines, alert deliveries) does not
+/// count: it is the install setting itself up, and a restore replaces it (ADR 0013, ADR 0010).
+pub fn is_empty_of_content(conn: &Connection) -> rusqlite::Result<bool> {
+    let n: i64 = conn.query_row("SELECT (SELECT COUNT(*) FROM spans) + (SELECT COUNT(*) FROM payloads)", [], |r| r.get(0))?;
+    Ok(n == 0)
+}
+
+/// Marks the spans still `running` that match `condition` (SQL starting with ` AND `, or empty) as interrupted, and
+/// chains each one's finish. Returns how many.
+fn interrupt_running<P: rusqlite::Params + Clone>(conn: &Connection, condition: &str, params: P) -> rusqlite::Result<usize> {
+    let ids: Vec<String> = {
+        let mut stmt = conn.prepare(&format!("SELECT id FROM spans WHERE status = 'running'{condition}"))?;
+        let rows = stmt.query_map(params.clone(), |r| r.get(0))?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
+    conn.execute(
+        &format!(
+            "UPDATE spans SET status = 'interrupted', ended_at = {}, error_code = COALESCE(error_code, 'interrupted') WHERE status = 'running'{condition}",
+            now_secs()
+        ),
+        params,
+    )?;
+    for id in &ids {
+        chain::record(conn, "span_finish", id)?;
+    }
+    Ok(ids.len())
+}
+
+// ------------------------------------------------------------------------ reading
+
+/// What `list_traces` can filter on. Everything here is metadata: no message content is ever
+/// stored in `spans`, and none of these functions reads `payloads`.
+#[derive(Debug, Default, Clone)]
+pub struct TraceFilter {
+    pub status: Option<String>,
+    pub provider: Option<String>,
+    /// Only traces older than this trace id (ids sort by time): the cursor for "load more".
+    pub before: Option<String>,
+    pub limit: Option<usize>,
+}
+
+pub const DEFAULT_TRACE_LIMIT: usize = 50;
+pub const MAX_TRACE_LIMIT: usize = 200;
+
+/// One row per generation (its turn span), newest first, with the provider and timings of its
+/// last attempt.
+pub fn list_traces(conn: &Connection, f: &TraceFilter) -> rusqlite::Result<Vec<serde_json::Value>> {
+    let limit = f.limit.unwrap_or(DEFAULT_TRACE_LIMIT).clamp(1, MAX_TRACE_LIMIT);
+    let mut stmt = conn.prepare(
+        "SELECT t.trace_id, t.id, t.status, t.started_at, t.ended_at, t.user_id, t.client_id,
+                t.tokens_in, t.tokens_out, t.tokens_cached, t.error_code,
+                a.provider_id, a.model, a.ttft_ms, json_extract(a.attrs_json, '$.latency_ms')
+         FROM spans t
+         LEFT JOIN spans a ON a.id = (SELECT id FROM spans WHERE trace_id = t.trace_id AND kind = 'attempt' ORDER BY id DESC LIMIT 1)
+         WHERE t.kind = 'turn'
+           AND (?1 IS NULL OR t.status = ?1)
+           AND (?2 IS NULL OR a.provider_id = ?2)
+           AND (?3 IS NULL OR t.trace_id < ?3)
+         ORDER BY t.trace_id DESC LIMIT ?4",
+    )?;
+    let rows = stmt.query_map(rusqlite::params![f.status, f.provider, f.before, limit as i64], |r| {
+        Ok(serde_json::json!({
+            "trace_id": r.get::<_, String>(0)?,
+            "span_id": r.get::<_, String>(1)?,
+            "status": r.get::<_, String>(2)?,
+            "started_at": r.get::<_, i64>(3)?,
+            "ended_at": r.get::<_, Option<i64>>(4)?,
+            "user_id": r.get::<_, Option<String>>(5)?,
+            "client_id": r.get::<_, Option<String>>(6)?,
+            "tokens_in": r.get::<_, Option<i64>>(7)?,
+            "tokens_out": r.get::<_, Option<i64>>(8)?,
+            "tokens_cached": r.get::<_, Option<i64>>(9)?,
+            "error_code": r.get::<_, Option<String>>(10)?,
+            "provider_id": r.get::<_, Option<String>>(11)?,
+            "model": r.get::<_, Option<String>>(12)?,
+            "ttft_ms": r.get::<_, Option<i64>>(13)?,
+            "latency_ms": r.get::<_, Option<i64>>(14)?,
+        }))
+    })?;
+    rows.collect()
+}
+
+/// Every span of one generation, in the order they began. Empty if there is no such trace.
+pub fn trace_spans(conn: &Connection, trace_id: &str) -> rusqlite::Result<Vec<serde_json::Value>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, parent_id, kind, name, status, started_at, ended_at, provider_id, model, tokens_in, tokens_out,
+                tokens_cached, ttft_ms, error_code, user_id, client_id, attrs_json,
+                (SELECT COUNT(*) FROM payloads WHERE span_id = spans.id)
+         FROM spans WHERE trace_id = ?1 ORDER BY started_at, id",
+    )?;
+    let rows = stmt.query_map([trace_id], |r| {
+        let attrs: Option<String> = r.get(16)?;
+        Ok(serde_json::json!({
+            "id": r.get::<_, String>(0)?,
+            "parent_id": r.get::<_, Option<String>>(1)?,
+            "kind": r.get::<_, String>(2)?,
+            "name": r.get::<_, String>(3)?,
+            "status": r.get::<_, String>(4)?,
+            "started_at": r.get::<_, i64>(5)?,
+            "ended_at": r.get::<_, Option<i64>>(6)?,
+            "provider_id": r.get::<_, Option<String>>(7)?,
+            "model": r.get::<_, Option<String>>(8)?,
+            "tokens_in": r.get::<_, Option<i64>>(9)?,
+            "tokens_out": r.get::<_, Option<i64>>(10)?,
+            "tokens_cached": r.get::<_, Option<i64>>(11)?,
+            "ttft_ms": r.get::<_, Option<i64>>(12)?,
+            "error_code": r.get::<_, Option<String>>(13)?,
+            "user_id": r.get::<_, Option<String>>(14)?,
+            "client_id": r.get::<_, Option<String>>(15)?,
+            "attrs": attrs.and_then(|a| serde_json::from_str::<serde_json::Value>(&a).ok()),
+            // How many sealed payloads the span has (their content is not here).
+            "sealed": r.get::<_, i64>(17)?,
+        }))
+    })?;
+    rows.collect()
+}
+
+/// The sealed payloads of one span, as stored (ciphertext in base64): `None` if there is no such
+/// span, an empty list if it has none. Nothing here can turn them back into text.
+pub fn span_payloads(conn: &Connection, span_id: &str) -> rusqlite::Result<Option<Vec<serde_json::Value>>> {
+    use base64::Engine;
+    let exists: bool = conn.query_row("SELECT EXISTS (SELECT 1 FROM spans WHERE id = ?1)", [span_id], |r| r.get(0))?;
+    if !exists {
+        return Ok(None);
+    }
+    let mut stmt = conn.prepare("SELECT role, key_id, ciphertext FROM payloads WHERE span_id = ?1 ORDER BY rowid")?;
+    let rows = stmt.query_map([span_id], |r| {
+        let ct: Vec<u8> = r.get(2)?;
+        Ok(serde_json::json!({
+            "role": r.get::<_, String>(0)?,
+            "key_id": r.get::<_, String>(1)?,
+            "ciphertext_b64": base64::engine::general_purpose::STANDARD.encode(ct),
+        }))
+    })?;
+    Ok(Some(rows.collect::<Result<_, _>>()?))
+}
+
+/// Admin action records, newest first. `before` is the id of the last one already seen (ids sort by time).
+pub fn list_admin_actions(conn: &Connection, before: Option<&str>, limit: Option<usize>) -> rusqlite::Result<Vec<serde_json::Value>> {
+    let limit = limit.unwrap_or(DEFAULT_TRACE_LIMIT).clamp(1, MAX_TRACE_LIMIT);
+    let mut stmt = conn.prepare(
+        "SELECT id, at, service, category, action, outcome, detail_json FROM admin_actions
+         WHERE (?1 IS NULL OR id < ?1) ORDER BY id DESC LIMIT ?2",
+    )?;
+    let rows = stmt.query_map(rusqlite::params![before, limit as i64], |r| {
+        let detail: Option<String> = r.get(6)?;
+        Ok(serde_json::json!({
+            "id": r.get::<_, String>(0)?,
+            "at": r.get::<_, i64>(1)?,
+            "service": r.get::<_, String>(2)?,
+            "category": r.get::<_, String>(3)?,
+            "action": r.get::<_, String>(4)?,
+            "outcome": r.get::<_, String>(5)?,
+            "detail": detail.and_then(|d| serde_json::from_str::<serde_json::Value>(&d).ok()),
+        }))
+    })?;
+    rows.collect()
+}
+
+/// Alert delivery records, newest first. `before` is the id of the last one already seen (ids sort by time).
+pub fn list_alert_deliveries(conn: &Connection, before: Option<&str>, limit: Option<usize>) -> rusqlite::Result<Vec<serde_json::Value>> {
+    let limit = limit.unwrap_or(DEFAULT_TRACE_LIMIT).clamp(1, MAX_TRACE_LIMIT);
+    let mut stmt = conn.prepare(
+        "SELECT id, at, caller, kind, channel, outcome, attempts FROM alert_deliveries
+         WHERE (?1 IS NULL OR id < ?1) ORDER BY id DESC LIMIT ?2",
+    )?;
+    let rows = stmt.query_map(rusqlite::params![before, limit as i64], |r| {
+        Ok(serde_json::json!({
+            "id": r.get::<_, String>(0)?,
+            "at": r.get::<_, i64>(1)?,
+            "caller": r.get::<_, String>(2)?,
+            "kind": r.get::<_, String>(3)?,
+            "channel": r.get::<_, String>(4)?,
+            "outcome": r.get::<_, String>(5)?,
+            "attempts": r.get::<_, i64>(6)?,
+        }))
+    })?;
+    rows.collect()
+}
+
+/// What was used since `since` (unix seconds), by provider and model of each generation's last attempt. Token
+/// counts only: prices are the admin's.
+pub fn token_counts(conn: &Connection, since: i64) -> rusqlite::Result<Vec<serde_json::Value>> {
+    let mut stmt = conn.prepare(
+        "SELECT a.provider_id, a.model, COUNT(*), COALESCE(SUM(t.tokens_in), 0), COALESCE(SUM(t.tokens_out), 0),
+                COALESCE(SUM(t.tokens_cached), 0)
+         FROM spans t
+         LEFT JOIN spans a ON a.id = (SELECT id FROM spans WHERE trace_id = t.trace_id AND kind = 'attempt' ORDER BY id DESC LIMIT 1)
+         WHERE t.kind = 'turn' AND t.started_at >= ?1
+         GROUP BY a.provider_id, a.model ORDER BY a.provider_id, a.model",
+    )?;
+    let rows = stmt.query_map([since], |r| {
+        Ok(serde_json::json!({
+            "provider_id": r.get::<_, Option<String>>(0)?,
+            "model": r.get::<_, Option<String>>(1)?,
+            "requests": r.get::<_, i64>(2)?,
+            "tokens_in": r.get::<_, i64>(3)?,
+            "tokens_out": r.get::<_, i64>(4)?,
+            "tokens_cached": r.get::<_, i64>(5)?,
+        }))
+    })?;
+    rows.collect()
+}
+
+/// A setting of the store itself (see `Record::Setting`).
+pub fn get_setting(conn: &Connection, key: &str) -> rusqlite::Result<Option<String>> {
+    use rusqlite::OptionalExtension;
+    conn.query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get(0)).optional()
+}
+
+/// Every prune so far, oldest first: when, the cutoff, and how many spans and payloads it deleted.
+/// Caddy's access lines, newest first. `before` is the id of the last row already seen.
+pub fn list_access_logs(conn: &Connection, before: Option<i64>, limit: Option<usize>) -> rusqlite::Result<Vec<serde_json::Value>> {
+    let limit = limit.unwrap_or(100).clamp(1, 500) as i64;
+    let mut stmt = conn.prepare(
+        "SELECT id, at, method, host, path, status, bytes, duration_ms, remote_ip, proto, user_agent FROM access_logs
+         WHERE id < COALESCE(?1, 9223372036854775807) ORDER BY id DESC LIMIT ?2",
+    )?;
+    let rows = stmt.query_map(rusqlite::params![before, limit], |r| {
+        Ok(serde_json::json!({
+            "id": r.get::<_, i64>(0)?, "at": r.get::<_, i64>(1)?, "method": r.get::<_, String>(2)?, "host": r.get::<_, String>(3)?,
+            "path": r.get::<_, String>(4)?, "status": r.get::<_, i64>(5)?, "bytes": r.get::<_, i64>(6)?,
+            "duration_ms": r.get::<_, i64>(7)?, "remote_ip": r.get::<_, String>(8)?, "proto": r.get::<_, String>(9)?,
+            "user_agent": r.get::<_, Option<String>>(10)?,
+        }))
+    })?;
+    rows.collect()
+}
+
+pub fn list_prunes(conn: &Connection) -> rusqlite::Result<Vec<serde_json::Value>> {
+    let mut stmt = conn.prepare("SELECT at, cutoff, spans, payloads FROM prunes ORDER BY id")?;
+    let rows = stmt.query_map([], |r| {
+        Ok(serde_json::json!({
+            "at": r.get::<_, i64>(0)?, "cutoff": r.get::<_, i64>(1)?, "spans": r.get::<_, i64>(2)?, "payloads": r.get::<_, i64>(3)?,
+        }))
+    })?;
+    rows.collect()
+}
+
+/// The p-th percentile (0 to 100) of a sorted list, by nearest rank.
+fn percentile(sorted: &[i64], p: f64) -> Option<i64> {
+    if sorted.is_empty() {
+        return None;
+    }
+    let rank = ((p / 100.0) * sorted.len() as f64).ceil().max(1.0) as usize;
+    Some(sorted[rank.min(sorted.len()) - 1])
+}
+
+/// Counts, error rate, latency percentiles, token totals and cost for generations that began at or
+/// after `since` (unix seconds), with a breakdown by provider and by day. The store holds no prices, so every
+/// `cost` is null and `cost_unknown_requests` counts the requests with tokens; whoever shows cost prices them.
+pub fn stats(conn: &Connection, since: i64) -> rusqlite::Result<serde_json::Value> {
+    let mut by_status = serde_json::Map::new();
+    let mut requests = 0i64;
+    {
+        let mut stmt =
+            conn.prepare("SELECT status, COUNT(*) FROM spans WHERE kind = 'turn' AND started_at >= ?1 GROUP BY status ORDER BY status")?;
+        for row in stmt.query_map([since], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))? {
+            let (status, n) = row?;
+            requests += n;
+            by_status.insert(status, n.into());
+        }
+    }
+    let errors: i64 = ["error", "timed_out"].iter().map(|k| by_status.get(*k).and_then(|v| v.as_i64()).unwrap_or(0)).sum();
+    let (tokens_in, tokens_out, tokens_cached): (i64, i64, i64) = conn.query_row(
+        "SELECT COALESCE(SUM(tokens_in),0), COALESCE(SUM(tokens_out),0), COALESCE(SUM(tokens_cached),0) FROM spans WHERE kind = 'turn' AND started_at >= ?1",
+        [since],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    let series = |sql: &str| -> rusqlite::Result<Vec<i64>> {
+        let mut stmt = conn.prepare(sql)?;
+        let mut v: Vec<i64> = stmt.query_map([since], |r| r.get::<_, i64>(0))?.collect::<Result<_, _>>()?;
+        v.sort_unstable();
+        Ok(v)
+    };
+    let latency = series("SELECT json_extract(attrs_json, '$.latency_ms') FROM spans WHERE kind = 'attempt' AND started_at >= ?1 AND json_extract(attrs_json, '$.latency_ms') IS NOT NULL")?;
+    let ttft = series("SELECT ttft_ms FROM spans WHERE kind = 'attempt' AND started_at >= ?1 AND ttft_ms IS NOT NULL")?;
+    // Tokens, per provider and per day, from each generation and the provider that served it (the last attempt).
+    struct Group {
+        requests: i64,
+        /// How many of them have token counts (the rest cost nothing to price, and nothing to know).
+        with_tokens: i64,
+        tokens: (i64, i64, i64),
+    }
+    // `keys` names the two key columns to select (the second may be a literal '') and `by` is the GROUP BY and ORDER BY.
+    // A null provider is the empty string, as before.
+    let grouped = |keys: &str, by: &str| -> rusqlite::Result<Vec<(String, String, Group)>> {
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {keys}, COUNT(*), COALESCE(SUM(tokens_in IS NOT NULL OR tokens_out IS NOT NULL), 0),
+                    COALESCE(SUM(tokens_in),0), COALESCE(SUM(tokens_out),0), COALESCE(SUM(tokens_cached),0)
+             FROM (SELECT strftime('%Y-%m-%d', t.started_at, 'unixepoch') AS day,
+                          COALESCE((SELECT provider_id FROM spans WHERE trace_id = t.trace_id AND kind = 'attempt' ORDER BY id DESC LIMIT 1), '') AS provider,
+                          t.tokens_in, t.tokens_out, t.tokens_cached
+                   FROM spans t WHERE t.kind = 'turn' AND t.started_at >= ?1)
+             GROUP BY {by} ORDER BY {by}"
+        ))?;
+        let rows = stmt.query_map([since], |r| {
+            let g = Group { requests: r.get(2)?, with_tokens: r.get(3)?, tokens: (r.get(4)?, r.get(5)?, r.get(6)?) };
+            Ok((r.get(0)?, r.get(1)?, g))
+        })?;
+        rows.collect()
+    };
+    let mut by_provider: std::collections::BTreeMap<String, Group> =
+        grouped("provider, ''", "provider")?.into_iter().map(|(k, _, g)| (k, g)).collect();
+    let by_day: std::collections::BTreeMap<String, Group> = grouped("day, ''", "day")?.into_iter().map(|(k, _, g)| (k, g)).collect();
+    // Per day and provider, with the tokens and no cost, so whoever holds the prices can price each day exactly.
+    let by_day_provider = grouped("day, provider", "day, provider")?;
+    let total_with_tokens: i64 = by_day.values().map(|g| g.with_tokens).sum();
+    // How the router treated each provider: every try (attempt span) it served or failed, the retries
+    // among them (retry_index above 0), and the failures.
+    let mut routing: std::collections::BTreeMap<String, (i64, i64, i64)> = Default::default();
+    {
+        let mut stmt = conn.prepare(
+            "SELECT COALESCE(provider_id, ''), COUNT(*),
+                    COALESCE(SUM(CASE WHEN json_extract(attrs_json, '$.retry_index') > 0 THEN 1 ELSE 0 END), 0),
+                    COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END), 0)
+             FROM spans WHERE kind = 'attempt' AND started_at >= ?1 GROUP BY provider_id",
+        )?;
+        for row in
+            stmt.query_map([since], |r| Ok((r.get::<_, String>(0)?, (r.get::<_, i64>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?))))?
+        {
+            let (k, v) = row?;
+            routing.insert(k, v);
+        }
+    }
+    // A provider that only ever failed (no request ended on it) still has a row, so its failures show.
+    for k in routing.keys() {
+        by_provider.entry(k.clone()).or_insert_with(|| Group { requests: 0, with_tokens: 0, tokens: (0, 0, 0) });
+    }
+    let group_json = |key_name: &str, map: std::collections::BTreeMap<String, Group>| -> Vec<serde_json::Value> {
+        map.into_iter()
+            .map(|(key, g)| {
+                let mut v = serde_json::json!({
+                    key_name: if key.is_empty() { serde_json::Value::Null } else { key.clone().into() },
+                    "requests": g.requests,
+                    "requests_with_tokens": g.with_tokens,
+                    "tokens": { "in": g.tokens.0, "out": g.tokens.1, "cached": g.tokens.2 },
+                    "cost": serde_json::Value::Null,
+                    "cost_unknown_requests": g.with_tokens,
+                });
+                if key_name == "provider_id" {
+                    let (attempts, retries, failed) = routing.get(&key).copied().unwrap_or_default();
+                    v["attempts"] = attempts.into();
+                    v["retries"] = retries.into();
+                    v["failed_attempts"] = failed.into();
+                }
+                v
+            })
+            .collect()
+    };
+    let by_day_provider: Vec<serde_json::Value> = by_day_provider
+        .into_iter()
+        .map(|(day, provider, g)| {
+            serde_json::json!({
+                "day": day,
+                "provider_id": if provider.is_empty() { serde_json::Value::Null } else { provider.into() },
+                "requests": g.requests,
+                "requests_with_tokens": g.with_tokens,
+                "tokens": { "in": g.tokens.0, "out": g.tokens.1, "cached": g.tokens.2 },
+            })
+        })
+        .collect();
+    Ok(serde_json::json!({
+        "since": since,
+        "requests": requests,
+        "cost": serde_json::Value::Null,
+        "cost_unknown_requests": total_with_tokens,
+        "by_provider": group_json("provider_id", by_provider),
+        "by_day": group_json("day", by_day),
+        "by_day_provider": by_day_provider,
+        "by_status": by_status,
+        "error_rate": if requests > 0 { errors as f64 / requests as f64 } else { 0.0 },
+        "latency_ms": { "p50": percentile(&latency, 50.0), "p95": percentile(&latency, 95.0) },
+        "ttft_ms": { "p50": percentile(&ttft, 50.0), "p95": percentile(&ttft, 95.0) },
+        "tokens": { "in": tokens_in, "out": tokens_out, "cached": tokens_cached },
+    }))
+}
+
+// --------------------------------------------------------------------- recording
+
+/// A span that has begun. It is written as `running` and finished later by `SpanFinish`.
+#[derive(Debug, Clone, Default)]
+pub struct SpanStart {
+    pub id: String,
+    pub trace_id: String,
+    pub parent_id: Option<String>,
+    /// turn, gate, attempt, tool, agent_step or step.
+    pub kind: String,
+    pub name: String,
+    pub started_at: i64,
+    pub provider_id: Option<String>,
+    pub model: Option<String>,
+    pub user_id: Option<String>,
+    pub client_id: Option<String>,
+    pub attrs_json: Option<String>,
+    /// When it began, in unix milliseconds. The columns hold whole seconds; this keeps the finer
+    /// time in `attrs.started_ms` so a trace can be drawn to scale.
+    pub started_ms: i64,
+    /// The service that appended it and its process, set by the auditor from the caller's token (a
+    /// server recording to its own file leaves them empty).
+    pub service: Option<String>,
+    pub boot_id: Option<String>,
+}
+
+/// How a span ended. Fields left `None` keep what the start recorded.
+#[derive(Debug, Clone, Default)]
+pub struct SpanFinish {
+    pub id: String,
+    pub status: String,
+    pub ended_at: i64,
+    pub provider_id: Option<String>,
+    pub model: Option<String>,
+    pub tokens_in: Option<u64>,
+    pub tokens_out: Option<u64>,
+    pub tokens_cached: Option<u64>,
+    pub ttft_ms: Option<u64>,
+    pub error_code: Option<String>,
+    /// Merged into the span's attributes (a key given here replaces the same key from the start).
+    pub attrs_json: Option<String>,
+    /// When it ended, unix milliseconds (kept in `attrs.ended_ms`).
+    pub ended_ms: i64,
+}
+
+fn now_secs() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+/// A sealed payload (see `seal`) for a span: `role` is `prompt`, `request`, `reply` or `error`.
+#[derive(Debug, Clone)]
+pub struct PayloadWrite {
+    pub span_id: String,
+    pub role: String,
+    pub key_id: String,
+    pub ciphertext: Vec<u8>,
+    pub created_at: i64,
+}
+
+/// An admin action record (ADR 0010), as stored.
+#[derive(Debug, Clone)]
+pub struct AdminActionWrite {
+    pub id: String,
+    pub at: i64,
+    /// The caller, from its token.
+    pub service: String,
+    pub category: String,
+    pub action: String,
+    pub outcome: String,
+    pub detail_json: Option<String>,
+}
+
+/// The outcome of one alert the alerter delivered (ADR 0055), as stored: metadata only.
+#[derive(Debug, Clone)]
+pub struct AlertDeliveryWrite {
+    pub id: String,
+    pub at: i64,
+    /// The caller, from its token.
+    pub caller: String,
+    pub kind: String,
+    pub channel: String,
+    pub outcome: String,
+    pub attempts: i64,
+}
+
+/// One request Caddy handled, as the auditor keeps it (plan step 2.9): no header and no query string.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccessLogWrite {
+    /// Unix seconds.
+    pub at: i64,
+    pub method: String,
+    pub host: String,
+    pub path: String,
+    pub status: i64,
+    pub bytes: i64,
+    pub duration_ms: i64,
+    pub remote_ip: String,
+    pub proto: String,
+    pub user_agent: Option<String>,
+}
+
+/// What can be appended and acknowledged (see [`Recorder::append`]). The acknowledgment comes after the
+/// record is committed, and appending the same record twice records it once.
+#[derive(Debug, Clone)]
+pub enum Record {
+    Start(SpanStart),
+    Finish(SpanFinish),
+    Payload(PayloadWrite),
+    AdminAction(AdminActionWrite),
+    AlertDelivery(AlertDeliveryWrite),
+    /// A service's process announces itself: that service's spans from other processes that are still
+    /// running end as interrupted. Acknowledged with how many.
+    Hello {
+        service: String,
+        boot_id: String,
+    },
+    /// A setting of the store itself (the retention days). Not an audit record.
+    Setting {
+        key: String,
+        value: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum AppendError {
+    /// The queue is full: nothing was recorded.
+    #[error("the audit queue is full")]
+    Full,
+    /// A finish or a payload for a span that is not there.
+    #[error("no such span")]
+    NoSuchSpan,
+    #[error("the audit writer has stopped")]
+    Stopped,
+    #[error("{0}")]
+    Db(String),
+}
+
+type Ack = oneshot::Sender<Result<u64, AppendError>>;
+
+enum Event {
+    /// Answered once everything sent before it has been written.
+    Flush(oneshot::Sender<()>),
+    /// Delete spans and payloads that started before `cutoff`; answered with how many of each.
+    Prune { cutoff: i64, done: oneshot::Sender<Result<(usize, usize), String>> },
+    /// A record whose caller waits for it to be committed.
+    Acked(Record, Ack),
+    /// One of Caddy's access lines: best effort, never acknowledged.
+    Access(AccessLogWrite),
+    /// Make the store the one at `from` (a restore): answered with the chain's head, or why not. Everything queued before it is written
+    /// first, and what comes after is written to the restored store.
+    Restore { from: std::path::PathBuf, done: oneshot::Sender<Result<chain::Head, RestoreError>> },
+}
+
+/// Records are never kept for less than this many days, whatever the setting says.
+pub const MIN_RETENTION_DAYS: u32 = 7;
+
+/// The moment before which records are due to go: `retention_days` before `now`, but never
+/// closer than 7 days to the real clock. The database enforces the same floor with a trigger;
+/// clamping here keeps one young span from making the whole delete fail.
+pub fn retention_cutoff(now: i64, retention_days: u32) -> i64 {
+    let by_setting = now - i64::from(retention_days.max(MIN_RETENTION_DAYS)) * 86_400;
+    by_setting.min(now_secs() - i64::from(MIN_RETENTION_DAYS) * 86_400)
+}
+
+/// Lets a test hold the writer still, to fill the queue.
+#[derive(Default)]
+struct Pause {
+    paused: Mutex<bool>,
+    changed: Condvar,
+}
+
+/// How far behind the writer is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Backlog {
+    /// Records queued or being written.
+    pub queued: usize,
+    /// How long the oldest of them has waited.
+    pub oldest: Duration,
+}
+
+/// The most records one transaction holds (group commit).
+const MAX_BATCH: usize = 128;
+
+/// The handle the rest of the server records through. Cheap to clone. Recording never waits:
+/// events go into a bounded queue, one writer thread owns the connection and drains it, and
+/// when the queue is full the event is dropped and `healthy()` says so (new generations are
+/// then refused, see 4.10). The writer commits what is queued in groups. A caller that must know its
+/// record is stored uses [`Recorder::append`], which answers after the commit.
+#[derive(Clone)]
+pub struct Recorder {
+    tx: Option<mpsc::Sender<Event>>,
+    path: Option<std::path::PathBuf>,
+    pause: Arc<Pause>,
+    /// When each queued record was queued, oldest first. Pushed under the same lock that sends it and
+    /// popped by the writer when it takes it, so the two never disagree.
+    queued: Arc<Mutex<VecDeque<Instant>>>,
+    /// The queue length, so access lines can be kept to half of it.
+    capacity: usize,
+    /// Access lines dropped because the queue was half full.
+    access_dropped: Arc<AtomicU64>,
+}
+
+impl Recorder {
+    /// Takes ownership of `db` and writes to it from one thread. `capacity` is the queue length.
+    pub fn spawn(mut db: AuditDb, capacity: usize) -> Recorder {
+        let path = db.path.clone();
+        let (tx, mut rx) = mpsc::channel::<Event>(capacity.max(1));
+        let pause = Arc::new(Pause::default());
+        let writer_pause = pause.clone();
+        let queued: Arc<Mutex<VecDeque<Instant>>> = Arc::default();
+        let writer_queued = queued.clone();
+        std::thread::Builder::new()
+            .name("tetera-audit-writer".into())
+            .spawn(move || {
+                while let Some(first) = rx.blocking_recv() {
+                    let mut paused = writer_pause.paused.lock().unwrap_or_else(|e| e.into_inner());
+                    while *paused {
+                        paused = writer_pause.changed.wait(paused).unwrap_or_else(|e| e.into_inner());
+                    }
+                    drop(paused);
+                    // Whatever else is already queued goes in the same transaction.
+                    let mut batch = vec![first];
+                    while batch.len() < MAX_BATCH {
+                        match rx.try_recv() {
+                            Ok(event) => batch.push(event),
+                            Err(_) => break,
+                        }
+                    }
+                    {
+                        let mut q = writer_queued.lock().unwrap_or_else(|e| e.into_inner());
+                        for _ in 0..batch.len() {
+                            q.pop_front();
+                        }
+                    }
+                    // A restore replaces the store under the writer's connection, so it is done here, between batches of records.
+                    let mut run = Vec::new();
+                    for event in batch {
+                        match event {
+                            Event::Restore { from, done } => {
+                                if !run.is_empty() {
+                                    run_batch(db.conn(), std::mem::take(&mut run));
+                                }
+                                let _ = done.send(db.restore_from(&from));
+                            }
+                            other => run.push(other),
+                        }
+                    }
+                    if !run.is_empty() {
+                        run_batch(db.conn(), run);
+                    }
+                }
+            })
+            .expect("audit writer thread");
+        Recorder { tx: Some(tx), path, pause, queued, capacity: capacity.max(1), access_dropped: Arc::default() }
+    }
+
+    /// Queues `event` if there is room. The queue time is noted under the lock that sends it.
+    fn try_enqueue(&self, event: Event) -> Result<(), AppendError> {
+        let Some(tx) = &self.tx else { return Err(AppendError::Stopped) };
+        let mut queued = self.queued.lock().unwrap_or_else(|e| e.into_inner());
+        match tx.try_reserve() {
+            Ok(permit) => {
+                permit.send(event);
+                queued.push_back(Instant::now());
+                Ok(())
+            }
+            Err(mpsc::error::TrySendError::Full(_)) => Err(AppendError::Full),
+            Err(mpsc::error::TrySendError::Closed(_)) => Err(AppendError::Stopped),
+        }
+    }
+
+    /// Queues `event`, waiting for room.
+    async fn enqueue(&self, event: Event) -> Result<(), AppendError> {
+        let Some(tx) = &self.tx else { return Err(AppendError::Stopped) };
+        let permit = tx.reserve().await.map_err(|_| AppendError::Stopped)?;
+        let mut queued = self.queued.lock().unwrap_or_else(|e| e.into_inner());
+        permit.send(event);
+        queued.push_back(Instant::now());
+        Ok(())
+    }
+
+    /// Queues one access line if the queue is less than half full: they are best effort, and a flood of them must never
+    /// crowd out the records that fail closed. Returns whether it was queued; a dropped line is counted.
+    pub fn access_log(&self, line: AccessLogWrite) -> bool {
+        let room = self.tx.as_ref().is_some_and(|tx| tx.capacity() > self.capacity / 2);
+        if room && self.try_enqueue(Event::Access(line)).is_ok() {
+            return true;
+        }
+        self.access_dropped.fetch_add(1, Ordering::Relaxed);
+        false
+    }
+
+    /// How many access lines were dropped since the process started.
+    pub fn access_dropped(&self) -> u64 {
+        self.access_dropped.load(Ordering::Relaxed)
+    }
+
+    /// Appends `record` and answers once it is committed: how many spans a `Hello` interrupted, else 0.
+    /// Never waits for room: a full queue is `Full`, and nothing was recorded.
+    pub async fn append(&self, record: Record) -> Result<u64, AppendError> {
+        let (ack, wait) = oneshot::channel();
+        self.try_enqueue(Event::Acked(record, ack))?;
+        wait.await.map_err(|_| AppendError::Stopped)?
+    }
+
+    /// Makes the store the one at `from` (ADR 0013, D25): only into a store with no audited model call, with the chain of `from` as it
+    /// is. Gives the chain's head. The caller has opened `from`, checked its chain and kept it in place until this answers.
+    pub async fn restore(&self, from: std::path::PathBuf) -> Result<chain::Head, RestoreError> {
+        let (done, wait) = oneshot::channel();
+        self.enqueue(Event::Restore { from, done }).await.map_err(|_| RestoreError::Db("the audit writer has stopped".into()))?;
+        wait.await.map_err(|_| RestoreError::Db("the audit writer has stopped".into()))?
+    }
+
+    /// How far behind the writer is.
+    pub fn backlog(&self) -> Backlog {
+        let q = self.queued.lock().unwrap_or_else(|e| e.into_inner());
+        Backlog { queued: q.len(), oldest: q.front().map(Instant::elapsed).unwrap_or_default() }
+    }
+
+    /// False while the queue is full, i.e. the writer is not keeping up.
+    pub fn healthy(&self) -> bool {
+        self.tx.as_ref().is_none_or(|tx| tx.capacity() > 0)
+    }
+
+    /// A read-only connection to the audit file, for the server API. None when nothing is
+    /// recorded to a file. Reading never blocks the writer (the file is in WAL mode).
+    pub fn reader(&self) -> Option<Connection> {
+        let path = self.path.as_ref()?;
+        Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX).ok()
+    }
+
+    /// The audit file's path, if it is a file (the export makes its work files next to it, on the same volume).
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
+    }
+
+    /// A complete, consistent copy of the store at `dest` (`VACUUM INTO`, from a read-only connection, so the writer is never
+    /// blocked and the copy is of one moment). Fails if `dest` exists. The copy holds sealed content only, like the store.
+    pub fn snapshot_to(&self, dest: &Path) -> Result<(), String> {
+        let conn = self.reader().ok_or("there is no audit file to copy")?;
+        conn.execute("VACUUM INTO ?1", [dest.to_string_lossy().as_ref()]).map(|_| ()).map_err(|e| e.to_string())
+    }
+
+    /// Waits until everything recorded so far has been written. For shutdown and tests.
+    pub async fn flush(&self) {
+        if self.tx.is_none() {
+            return;
+        }
+        let (done, wait) = oneshot::channel();
+        if self.enqueue(Event::Flush(done)).await.is_ok() {
+            let _ = wait.await;
+        }
+    }
+
+    /// Deletes what is older than `retention_days` before `now` (see `retention_cutoff`). `now`
+    /// is passed in so tests can cross the boundary without waiting. Runs on the writer's
+    /// connection, in order with everything else. Returns (spans, payloads) deleted.
+    pub async fn prune(&self, retention_days: u32, now: i64) -> Result<(usize, usize), String> {
+        if self.tx.is_none() {
+            return Ok((0, 0));
+        }
+        let (done, wait) = oneshot::channel();
+        self.enqueue(Event::Prune { cutoff: retention_cutoff(now, retention_days), done })
+            .await
+            .map_err(|_| "the audit writer has stopped".to_string())?;
+        wait.await.map_err(|_| "the audit writer has stopped".to_string())?
+    }
+
+    /// Tests only: hold the writer still (or let it go on), to fill the queue.
+    #[doc(hidden)]
+    pub fn pause_writer(&self, paused: bool) {
+        *self.pause.paused.lock().unwrap_or_else(|e| e.into_inner()) = paused;
+        self.pause.changed.notify_all();
+    }
+
+    /// Tests only: hold the writer still with an event in its hands, and return once it is. A paused writer
+    /// still takes one event off the queue and parks with it, so with `pause_writer` alone the queue looks
+    /// full until the writer's thread first runs, and then has room for one more (a test that checks
+    /// `healthy()` in between sees it flip). Here the writer has taken its event before this returns, so
+    /// the queue holds exactly its capacity from then on and stays unhealthy until the writer is let go.
+    #[doc(hidden)]
+    pub async fn stall_writer(&self) {
+        self.pause_writer(true);
+        let Some(tx) = &self.tx else { return };
+        // An event that writes nothing: the writer answers it when it is let go, and nobody is listening.
+        let (done, _) = oneshot::channel();
+        if self.enqueue(Event::Flush(done)).await.is_err() {
+            return;
+        }
+        // A writer that never takes it (its thread has died) fails the test here instead of hanging it.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while tx.capacity() < tx.max_capacity() {
+            assert!(std::time::Instant::now() < deadline, "the audit writer did not take its event within 5 s");
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+    }
+}
+
+/// Payloads first (they belong to spans), then the spans, and a record of the prune, in one transaction: a
+/// delete without its record cannot happen. Only finished spans: one still running is never old enough to
+/// matter, and the sweep handles the strays.
+fn prune(conn: &Connection, cutoff: i64) -> rusqlite::Result<(usize, usize)> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute("DELETE FROM access_logs WHERE at < ?1", [cutoff])?;
+    let payloads = tx.execute("DELETE FROM payloads WHERE created_at < ?1", [cutoff])?;
+    let spans = tx.execute("DELETE FROM spans WHERE started_at < ?1 AND status <> 'running'", [cutoff])?;
+    tx.execute(
+        "INSERT INTO prunes (at, cutoff, spans, payloads) VALUES (?1, ?2, ?3, ?4)",
+        rusqlite::params![now_secs(), cutoff, spans as i64, payloads as i64],
+    )?;
+    chain::record(&tx, "prune", &tx.last_insert_rowid().to_string())?;
+    tx.commit()?;
+    Ok((spans, payloads))
+}
+
+type Answers = Vec<(Ack, Result<u64, AppendError>)>;
+
+/// Writes one batch in one transaction, then answers the callers that wait for a commit. A prune is its own
+/// transaction (it is written with its record), so the batch is committed before it and a new one begins.
+fn run_batch(conn: &Connection, batch: Vec<Event>) {
+    let mut in_txn = conn.execute_batch("BEGIN IMMEDIATE").is_ok();
+    let mut acks: Answers = Vec::new();
+    let mut dones: Vec<oneshot::Sender<()>> = Vec::new();
+    let commit = |in_txn: &mut bool, acks: &mut Answers, dones: &mut Vec<oneshot::Sender<()>>| {
+        let committed = if *in_txn { conn.execute_batch("COMMIT").map_err(|e| AppendError::Db(e.to_string())) } else { Ok(()) };
+        *in_txn = false;
+        for (ack, result) in acks.drain(..) {
+            let _ = ack.send(match &committed {
+                Ok(()) => result,
+                Err(e) => Err(e.clone()),
+            });
+        }
+        for done in dones.drain(..) {
+            let _ = done.send(());
+        }
+    };
+    for event in batch {
+        match event {
+            Event::Access(a) => {
+                if let Err(e) = write_access_log(conn, &a) {
+                    tracing::warn!("audit: could not write an access line: {e}");
+                }
+            }
+            Event::Flush(done) => dones.push(done),
+            Event::Acked(record, ack) => {
+                let result = apply(conn, &record);
+                acks.push((ack, result));
+            }
+            // Handled by the writer between batches (it needs the connection itself), so it never reaches here.
+            Event::Restore { done, .. } => {
+                let _ = done.send(Err(RestoreError::Db("a restore was queued in the wrong place".into())));
+            }
+            Event::Prune { cutoff, done } => {
+                commit(&mut in_txn, &mut acks, &mut dones);
+                let _ = done.send(prune(conn, cutoff).map_err(|e| e.to_string()));
+                in_txn = conn.execute_batch("BEGIN IMMEDIATE").is_ok();
+            }
+        }
+    }
+    commit(&mut in_txn, &mut acks, &mut dones);
+}
+
+fn db_err(e: rusqlite::Error) -> AppendError {
+    AppendError::Db(e.to_string())
+}
+
+fn span_exists(conn: &Connection, id: &str) -> Result<bool, AppendError> {
+    conn.query_row("SELECT EXISTS (SELECT 1 FROM spans WHERE id = ?1)", [id], |r| r.get(0)).map_err(db_err)
+}
+
+/// One acknowledged record. Idempotent: a retry of a record that was stored changes nothing.
+fn apply(conn: &Connection, record: &Record) -> Result<u64, AppendError> {
+    match record {
+        Record::Start(s) => {
+            write_start(conn, s, true).map_err(db_err)?;
+            Ok(0)
+        }
+        Record::Finish(f) => {
+            if !span_exists(conn, &f.id)? {
+                return Err(AppendError::NoSuchSpan);
+            }
+            write_finish(conn, f).map_err(db_err)?;
+            Ok(0)
+        }
+        Record::Payload(p) => {
+            if !span_exists(conn, &p.span_id)? {
+                return Err(AppendError::NoSuchSpan);
+            }
+            let n = conn
+                .execute(
+                    "INSERT INTO payloads (span_id, role, key_id, ciphertext, created_at)
+                     SELECT ?1, ?2, ?3, ?4, ?5
+                     WHERE NOT EXISTS (SELECT 1 FROM payloads WHERE span_id = ?1 AND role = ?2 AND ciphertext = ?4)",
+                    rusqlite::params![p.span_id, p.role, p.key_id, p.ciphertext, p.created_at],
+                )
+                .map_err(db_err)?;
+            if n > 0 {
+                chain::record(conn, "payload", &conn.last_insert_rowid().to_string()).map_err(db_err)?;
+            }
+            Ok(0)
+        }
+        Record::AdminAction(a) => {
+            let n = conn
+                .execute(
+                    "INSERT OR IGNORE INTO admin_actions (id, at, service, category, action, outcome, detail_json) VALUES (?1,?2,?3,?4,?5,?6,?7)",
+                    rusqlite::params![a.id, a.at, a.service, a.category, a.action, a.outcome, a.detail_json],
+                )
+                .map_err(db_err)?;
+            if n > 0 {
+                chain::record(conn, "admin_action", &a.id).map_err(db_err)?;
+            }
+            Ok(0)
+        }
+        Record::AlertDelivery(d) => {
+            let n = conn
+                .execute(
+                    "INSERT OR IGNORE INTO alert_deliveries (id, caller, at, kind, channel, outcome, attempts) VALUES (?1,?2,?3,?4,?5,?6,?7)",
+                    rusqlite::params![d.id, d.caller, d.at, d.kind, d.channel, d.outcome, d.attempts],
+                )
+                .map_err(db_err)?;
+            if n > 0 {
+                chain::record(conn, "alert_delivery", &d.id).map_err(db_err)?;
+            }
+            Ok(0)
+        }
+        Record::Hello { service, boot_id } => {
+            let n = interrupt_running(conn, " AND service = ?1 AND COALESCE(boot_id, '') <> ?2", rusqlite::params![service, boot_id])
+                .map_err(db_err)?;
+            Ok(n as u64)
+        }
+        Record::Setting { key, value } => {
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                [key, value],
+            )
+            .map_err(db_err)?;
+            Ok(0)
+        }
+    }
+}
+
+fn write_access_log(conn: &Connection, a: &AccessLogWrite) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT INTO access_logs (at, method, host, path, status, bytes, duration_ms, remote_ip, proto, user_agent) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+        rusqlite::params![a.at, a.method, a.host, a.path, a.status, a.bytes, a.duration_ms, a.remote_ip, a.proto, a.user_agent],
+    )?;
+    chain::record(conn, "access_log", &conn.last_insert_rowid().to_string())
+}
+
+fn write_start(conn: &Connection, s: &SpanStart, ignore_duplicate: bool) -> rusqlite::Result<usize> {
+    let n = conn.execute(
+        &format!(
+            "INSERT {} INTO spans (id, trace_id, parent_id, kind, name, status, started_at, provider_id, model, user_id, client_id, attrs_json, service, boot_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, 'running', ?6, ?7, ?8, ?9, ?10, json_patch(COALESCE(?11, '{{}}'), json_object('started_ms', ?12)), ?13, ?14)",
+            if ignore_duplicate { "OR IGNORE" } else { "" }
+        ),
+        rusqlite::params![
+            s.id,
+            s.trace_id,
+            s.parent_id,
+            s.kind,
+            s.name,
+            s.started_at,
+            s.provider_id,
+            s.model,
+            s.user_id,
+            s.client_id,
+            s.attrs_json,
+            s.started_ms,
+            s.service,
+            s.boot_id
+        ],
+    )?;
+    if n > 0 {
+        chain::record(conn, "span_start", &s.id)?;
+    }
+    Ok(n)
+}
+
+fn write_finish(conn: &Connection, f: &SpanFinish) -> rusqlite::Result<()> {
+    // `AND status = 'running'`: a span finishes once; a second finish changes nothing.
+    let n = conn.execute(
+        "UPDATE spans SET status = ?2, ended_at = ?3,
+             provider_id = COALESCE(?4, provider_id), model = COALESCE(?5, model),
+             tokens_in = ?6, tokens_out = ?7, tokens_cached = ?8, ttft_ms = ?9,
+             error_code = ?10,
+             attrs_json = json_patch(json_patch(COALESCE(attrs_json, '{}'), COALESCE(?11, '{}')), json_object('ended_ms', ?12))
+         WHERE id = ?1 AND status = 'running'",
+        rusqlite::params![
+            f.id,
+            f.status,
+            f.ended_at,
+            f.provider_id,
+            f.model,
+            f.tokens_in.map(|n| n as i64),
+            f.tokens_out.map(|n| n as i64),
+            f.tokens_cached.map(|n| n as i64),
+            f.ttft_ms.map(|n| n as i64),
+            f.error_code,
+            f.attrs_json,
+            f.ended_ms
+        ],
+    )?;
+    if n > 0 {
+        chain::record(conn, "span_finish", &f.id)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

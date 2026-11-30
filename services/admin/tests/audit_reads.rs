@@ -3,11 +3,11 @@
 //! The auditor here is a stub that records what it was asked.
 
 mod common;
-use askbar_admin::auditor_link::AuditorLink;
-use askbar_admin::{server_link::ServerLink, web, AdminDb, AdminState};
 use axum::{extract::State, http::StatusCode, routing::get, Router};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
+use tetera_admin::auditor_link::AuditorLink;
+use tetera_admin::{server_link::ServerLink, web, AdminDb, AdminState};
 
 #[derive(Default)]
 struct Seen {
@@ -121,11 +121,11 @@ async fn admin_for(server_url: &str, auditor_url: &str) -> A {
         .unwrap();
     let state = AdminState::with_server(db, ServerLink::new(server_url, "mgt_stub-token".into()));
     state.auditor.set(AuditorLink::new(auditor_url, "admrd_stub-token".into())).ok().unwrap();
-    let adm = common::serve(askbar_admin::router(state.clone())).await;
+    let adm = common::serve(tetera_admin::router(state.clone())).await;
     let http = reqwest::Client::new();
     let r = http
         .post(format!("{adm}/api/admin/v1/session"))
-        .header("x-askbar-admin", "1")
+        .header("x-tetera-admin", "1")
         .json(&json!({ "password": common::PW }))
         .send()
         .await
@@ -138,7 +138,7 @@ impl A {
     async fn get(&self, path: &str, signed_in: bool, with_header: bool) -> (u16, Value) {
         let mut r = self.http.get(format!("{}{path}", self.adm));
         if with_header {
-            r = r.header("x-askbar-admin", "1");
+            r = r.header("x-tetera-admin", "1");
         }
         if signed_in {
             r = r.header("cookie", &self.cookie);

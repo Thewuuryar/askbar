@@ -48,7 +48,7 @@ mod tests {
     use crate::limits::KeyState;
 
     fn dir() -> PathBuf {
-        let d = std::env::temp_dir().join(format!("askbar-ledger-{}-{:?}", std::process::id(), std::thread::current().id()));
+        let d = std::env::temp_dir().join(format!("tetera-ledger-{}-{:?}", std::process::id(), std::thread::current().id()));
         let _ = std::fs::remove_dir_all(&d);
         d
     }

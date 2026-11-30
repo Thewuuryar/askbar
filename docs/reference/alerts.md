@@ -12,7 +12,7 @@ Everything that needs your attention, most serious first, in up to three groups 
 
 ## Critical
 
-Something is wrong now and needs action, such as the audit disk being nearly full, a part of Askbar having gone quiet, or a backup that failed or is missed. The group is shown in red and leads the page.
+Something is wrong now and needs action, such as the audit disk being nearly full, a part of Tetera having gone quiet, or a backup that failed or is missed. The group is shown in red and leads the page.
 
 ## Warning
 

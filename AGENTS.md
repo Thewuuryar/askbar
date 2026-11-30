@@ -1,8 +1,8 @@
 # AGENTS.md
 
-Rules for AI coding agents working on Askbar (Claude Code, Codex, Cursor, Copilot, others). Humans follow them too; the long form is [CONTRIBUTING.md](CONTRIBUTING.md). Plans with numbered steps run as [docs/orchestration.md](docs/orchestration.md) says.
+Rules for AI coding agents working on Tetera (Claude Code, Codex, Cursor, Copilot, others). Humans follow them too; the long form is [CONTRIBUTING.md](CONTRIBUTING.md). Plans with numbered steps run as [docs/orchestration.md](docs/orchestration.md) says.
 
-"Agent" here means a coding agent working on this repo. Askbar itself has none through 1.0 ([ADR 0002](docs/adr/0002-v1-scope-limits-and-ship-criteria.md)): do not add tools, a shell or file access for the model.
+"Agent" here means a coding agent working on this repo. Tetera itself has none through 1.0 ([ADR 0002](docs/adr/0002-v1-scope-limits-and-ship-criteria.md)): do not add tools, a shell or file access for the model.
 
 ## Precedence
 
