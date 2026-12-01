@@ -51,7 +51,7 @@ Branch `ci/standards-checks`. PR title `ci(ci): add the standards checks with sh
   Do: run `scripts/check-constants.sh` in `test:services:core`. Add it to the Commands list and add the Conventions Constants line: two files, `DEFAULT_*`, `MIN_*`/`MAX_*` and a LIMITS row only when the admin may change it on the Advanced page; a protocol fact or security parameter stays beside its code with `// fixed: <why>`.
   Accept: `npm run test:services:core` reaches the check; the AGENTS.md lines read true.
 
-- [ ] **C0.3** `test(admin): the LIMITS invariant test` · worker · after C0.1
+- [x] **C0.3** `test(admin): the LIMITS invariant test` · worker · after C0.1
   Files: `services/admin/tests/`.
   Do: one admin test on LIMITS: `min <= default <= max` per row and unique group names. Written now to guard C1's rows.
   Accept: the test passes and fails when a C1 row breaks the invariant.
