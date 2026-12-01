@@ -66,7 +66,11 @@ If you cannot run something, say so in the PR; never imply it passed.
   - decisions and changes: [ADR 0001](docs/adr/0001-decision-records-and-change-rules.md)
   - logs and audit: [logging-and-audit.md](docs/style/logging-and-audit.md)
   - names, including the [glossary](docs/architecture.md#glossary): [naming.md](docs/style/naming.md)
-  - UI: [ui-ux.md](docs/style/ui-ux.md)
+  - UI tokens: colours, sizes, spacing, radii and weights are the CSS variables defined once in `clients/desktop/ui/tokens.css` (byte-identical in `services/admin/src/ui/tokens.css`); `scripts/check-ui-tokens.sh` fails on a divergence or a text colour under 4.5:1.
+  - Admin components: pages are built from the macros in `ui/templates/components.html` and the builders in `ui/components.js` (`window.ui`); `drift.rs` fails on markup a component covers but a page hand-writes.
+  - Desktop components: the popup is plain HTML, CSS and JavaScript with no build step; `ui/markdown.js` HTML-escapes everything, then adds only its allowlisted markup.
+  - The look: a quiet card, the input bar the only loud thing; no hard-coded colour, size or radius in a rule or in script — Stylelint and ESLint fail on a new one.
+  - Exceptions: a UI rule's exception is a named list with a file, context and reason (`MARKUP_EXEMPT`, `LITERAL_EXEMPT`, the e2e `EXEMPT`), and an exemption that matches nothing fails.
 
 ## Stop and ask first
 
