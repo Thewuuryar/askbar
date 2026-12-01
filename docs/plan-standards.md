@@ -46,7 +46,7 @@ Branch `ci/standards-checks`. PR title `ci(ci): add the standards checks with sh
   Do: a POSIX-sh check with inline Python over non-test Rust under `services/` and `crates/`. It fails on a `const` or `static` holding a number, string or array literal outside the two constants files, and on `Duration::from_*` called with a number. A line after `// fixed: <why>` is exempt. The per-file baseline fails when a file goes above its count, and also when below without the baseline being lowered. Note `drift.rs` already has `no_script_or_template_types_in_a_number_the_constants_define`.
   Accept: `scripts/check-constants.sh` fails on a fresh literal and records today's per-file counts.
 
-- [ ] **C0.2** `ci(ci): wire the constants check into npm test and AGENTS.md` · fast · after C0.1
+- [x] **C0.2** `ci(ci): wire the constants check into npm test and AGENTS.md` · fast · after C0.1
   Files: `package.json`, `AGENTS.md` (Commands, Conventions: Constants).
   Do: run `scripts/check-constants.sh` in `test:services:core`. Add it to the Commands list and add the Conventions Constants line: two files, `DEFAULT_*`, `MIN_*`/`MAX_*` and a LIMITS row only when the admin may change it on the Advanced page; a protocol fact or security parameter stays beside its code with `// fixed: <why>`.
   Accept: `npm run test:services:core` reaches the check; the AGENTS.md lines read true.
