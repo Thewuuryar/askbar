@@ -33,6 +33,8 @@
   --text-l: 1.3rem;
   --weight-regular: 400;
   --weight-bold: 600;
+  /* prose leading: body text and anything that reads as a paragraph */
+  --leading: 1.5;
 
   /* spacing */
   --space-1: 4px;
@@ -47,6 +49,10 @@
   /* radii: two */
   --radius-control: 8px;
   --radius-card: 16px;
+
+  /* strokes: a hairline, and the focus ring around a focused control */
+  --line-w: 1px;
+  --focus-w: 2px;
 
   /* motion: one duration, none under prefers-reduced-motion */
   --motion: 150ms;
