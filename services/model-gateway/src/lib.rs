@@ -23,11 +23,11 @@ pub mod seal;
 pub mod task;
 pub mod usage;
 
-use axum::extract::State;
+use axum::extract::{rejection::JsonRejection, State};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
-use llm::{ChatMessage, Provider, ProviderKind, StreamOutcome};
+use llm::{ChatMessage, Provider, StreamOutcome};
 use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
 use std::path::{Path as FsPath, PathBuf};
@@ -35,7 +35,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 use tetera_proto::audit::{SpanFinish, SpanKind, SpanStart};
 use tetera_proto::gateway::{pinned_model, ChatEvent, ChatRequest, FailureClass, GatewayConfig, Role};
-use tetera_proto::http::ApiError;
+use tetera_proto::http::{ApiError, ApiJson};
 use tetera_proto::links::{ADMIN_MODEL_GATEWAY, SERVER_MODEL_GATEWAY};
 use tetera_proto::paths::MODEL_GATEWAY_V1;
 use tetera_proto::ErrorCode;
@@ -336,8 +336,16 @@ async fn catalog(State(gw): State<Arc<Gateway>>) -> Result<Json<tetera_proto::Mo
 }
 
 /// `POST /models`: the models a provider offers. Always `200`; `ok: false` and a sentence when it could not say.
-async fn list_models(State(gw): State<Arc<Gateway>>, Json(req): Json<models::ModelsRequest>) -> Json<models::ModelsResult> {
-    Json(models::run(&gw, req).await)
+async fn list_models(
+    State(gw): State<Arc<Gateway>>,
+    req: Result<Json<models::ModelsRequest>, JsonRejection>,
+) -> Result<Json<models::ModelsResult>, JsonRejection> {
+    match req {
+        Ok(Json(req)) => Ok(Json(models::run(&gw, req).await)),
+        // A type that is neither openai nor anthropic is an answer, not a refusal.
+        Err(JsonRejection::JsonDataError(_)) => Ok(Json(models::ModelsResult::fail("Type must be openai or anthropic."))),
+        Err(e) => Err(e),
+    }
 }
 
 /// `POST /providers/{id}/test`: one short message through the provider, and how it went.
@@ -365,14 +373,9 @@ fn check_config(c: &GatewayConfig) -> Result<Applied, String> {
         if p.api_key.chars().count() > MAX_KEY_CHARS {
             return Err(format!("A provider's key must be at most {MAX_KEY_CHARS} characters."));
         }
-        let kind = match p.kind.as_str() {
-            "openai" => ProviderKind::OpenAi,
-            "anthropic" => ProviderKind::Anthropic,
-            _ => return Err("A provider's type is openai or anthropic.".into()),
-        };
         let provider = Provider {
             name: p.name.clone(),
-            kind,
+            kind: p.kind,
             base_url: p.base_url.clone(),
             api_key: p.api_key.clone(),
             model: p.model.clone(),
@@ -514,7 +517,7 @@ impl Gateway {
 async fn put_config(
     State(gw): State<Arc<Gateway>>,
     Extension(Caller(_)): Extension<Caller>,
-    Json(c): Json<GatewayConfig>,
+    ApiJson(c): ApiJson<GatewayConfig>,
 ) -> Result<Json<serde_json::Value>, Failure> {
     gw.apply_config(&c).map_err(bad)?;
     Ok(Json(serde_json::json!({ "version": c.version })))

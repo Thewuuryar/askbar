@@ -64,7 +64,7 @@ pub use routes::Routes;
 /// to, taken from the login's own URL, which the pasted address has to match.
 #[derive(Clone, Debug)]
 pub struct CpaLogin {
-    pub provider: String,
+    pub provider: tetera_proto::ProviderKind,
     pub expires: i64,
     pub redirect: Option<String>,
 }

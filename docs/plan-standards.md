@@ -100,7 +100,7 @@ Branch `ci/standards-checks`. PR title `ci(ci): add the standards checks with sh
 
 Branch `refactor/extension-foundations`. PR title `refactor(proto): extension foundations: roles, features and manifests`.
 
-- [ ] **E1.1** `refactor(proto): finish ProviderKind where a String remains` · worker
+- [x] **E1.1** `refactor(proto): finish ProviderKind where a String remains` · worker
   Files: `crates/tetera-proto/`, `services/admin/src/{admin_api,cost,cpa}.rs`, `services/server/src/snapshot.rs`, `services/model-gateway/src/lib.rs`.
   Do: one `ProviderKind` enum in `tetera-proto`, used everywhere `Kind` is a `String` today (about 87 uses; find what remains and finish it).
   Accept: no `String` kind remains outside the enum; `cargo test` passes.

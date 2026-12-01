@@ -113,7 +113,7 @@ pub fn build_snapshot(conn: &rusqlite::Connection) -> rusqlite::Result<Snapshot>
             Ok(SnapshotProvider {
                 id: r.get(0)?,
                 name: r.get(1)?,
-                kind: r.get(2)?,
+                kind: crate::db::provider_kind(r, 2)?,
                 base_url: r.get(3)?,
                 model: r.get(4)?,
                 max_tokens: r.get(5)?,

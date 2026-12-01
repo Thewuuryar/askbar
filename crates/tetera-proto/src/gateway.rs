@@ -4,7 +4,7 @@
 //! (`POST /chat`, a Server-Sent Events stream). A provider's error text is not here: the server gets a
 //! code and a class, and the text goes to the auditor sealed.
 
-use crate::{AuditKey, Billing, Budget, CatalogEntry, ErrorCode};
+use crate::{AuditKey, Billing, Budget, CatalogEntry, ErrorCode, ProviderKind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -15,7 +15,7 @@ pub struct GatewayProvider {
     pub id: String,
     pub name: String,
     #[serde(rename = "type")]
-    pub kind: String,
+    pub kind: ProviderKind,
     #[serde(default)]
     pub base_url: String,
     pub model: String,
@@ -342,7 +342,7 @@ mod tests {
         let p = GatewayProvider {
             id: "p".into(),
             name: "n".into(),
-            kind: "openai".into(),
+            kind: ProviderKind::OpenAi,
             base_url: String::new(),
             model: "m".into(),
             max_tokens: None,

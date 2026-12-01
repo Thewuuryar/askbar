@@ -188,7 +188,7 @@ impl Rig {
             .map(|p| GatewayProvider {
                 id: p.id.clone(),
                 name: p.name.clone(),
-                kind: p.kind.clone(),
+                kind: p.kind,
                 base_url: p.base_url.clone(),
                 model: p.model.clone(),
                 max_tokens: p.max_tokens,

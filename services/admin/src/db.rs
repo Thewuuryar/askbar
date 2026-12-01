@@ -258,6 +258,13 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE providers ADD COLUMN context_tokens INTEGER;",
 ];
 
+/// Column `i` of a `providers` row as a kind. The column's CHECK allows only the two words, so a miss is a damaged file.
+pub(crate) fn provider_kind(r: &rusqlite::Row<'_>, i: usize) -> rusqlite::Result<tetera_proto::ProviderKind> {
+    let word: String = r.get(i)?;
+    let bad = || rusqlite::Error::InvalidColumnType(i, "type".into(), rusqlite::types::Type::Text);
+    tetera_proto::ProviderKind::parse(&word).ok_or_else(bad)
+}
+
 /// The schema steps, in order (for the upgrade tests).
 #[doc(hidden)]
 pub fn migrations() -> &'static [&'static str] {

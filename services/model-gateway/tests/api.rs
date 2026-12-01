@@ -200,7 +200,7 @@ fn provider(rig: &Rig, id: &str, model: &str) -> GatewayProvider {
     GatewayProvider {
         id: id.into(),
         name: format!("mock-{id}"),
-        kind: "openai".into(),
+        kind: tetera_proto::ProviderKind::OpenAi,
         base_url: format!("http://127.0.0.1:{}/v1", rig.mock.port),
         model: model.into(),
         max_tokens: None,
@@ -405,11 +405,12 @@ async fn a_bad_configuration_is_refused_and_changes_nothing() {
     let mut bad = config(&rig, 2, &[("p", "m")]);
     bad.audit_public_key.as_mut().unwrap().key_id = "0000000000000000".into();
     assert_eq!(rig.push(&bad).await.status(), 400);
-    let mut bad = config(&rig, 2, &[("p", "m"), ("p", "m2")]);
+    let bad = config(&rig, 2, &[("p", "m"), ("p", "m2")]);
     assert_eq!(rig.push(&bad).await.status(), 400, "two providers with one id");
-    bad = config(&rig, 2, &[("p", "m")]);
-    bad.providers[0].kind = "carrier-pigeon".into();
-    assert_eq!(rig.push(&bad).await.status(), 400);
+    let mut pigeon = serde_json::to_value(config(&rig, 2, &[("p", "m")])).unwrap();
+    pigeon["providers"][0]["type"] = "carrier-pigeon".into();
+    let r = rig.http.put(format!("{}/api/model-gateway/v1/config", rig.admin)).bearer_auth(ADM).json(&pigeon).send().await.unwrap();
+    assert_eq!(r.status(), 400);
     assert_eq!(rig.gw.config_version(), Some(1), "a refused push leaves the last good configuration in place");
 }
 

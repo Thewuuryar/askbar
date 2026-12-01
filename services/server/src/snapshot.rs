@@ -75,9 +75,6 @@ pub fn validate(s: &Snapshot) -> Result<(), String> {
         if p.id.trim().is_empty() || !ids.insert(p.id.as_str()) {
             return Err("provider ids must be present and unique".into());
         }
-        if !matches!(p.kind.as_str(), "openai" | "anthropic") {
-            return Err(format!("provider {}: type must be openai or anthropic", p.id));
-        }
         if p.name.trim().is_empty() || p.model.trim().is_empty() {
             return Err(format!("provider {}: name and model are required", p.id));
         }

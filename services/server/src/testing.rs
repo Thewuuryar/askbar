@@ -50,7 +50,7 @@ pub fn provider(id: &str, name: &str, base_url: &str, model: &str) -> SnapshotPr
     SnapshotProvider {
         id: id.into(),
         name: name.into(),
-        kind: "openai".into(),
+        kind: tetera_proto::ProviderKind::OpenAi,
         base_url: base_url.into(),
         model: model.into(),
         max_tokens: None,
