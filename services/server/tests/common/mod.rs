@@ -7,7 +7,6 @@ use std::io::{BufRead, BufReader};
 use std::net::SocketAddr;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
 /// `tests/e2e/mock_llm.py` on a free port, killed when dropped. `log` holds the lines it prints, one per request.
 pub struct MockLlm {
@@ -18,23 +17,26 @@ pub struct MockLlm {
 
 impl MockLlm {
     pub fn start() -> MockLlm {
-        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        // Port 0: the mock binds a free port itself and names it in its first line, so no other
+        // process can take the port between choosing it and binding it.
         let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/e2e/mock_llm.py");
-        let mut child =
-            Command::new("python3").args(["-u", script, &port.to_string()]).stdout(Stdio::piped()).spawn().expect("python3 is needed");
+        let mut child = Command::new("python3").args(["-u", script, "0"]).stdout(Stdio::piped()).spawn().expect("python3 is needed");
+        let mut out = BufReader::new(child.stdout.take().unwrap());
+        let mut first = String::new();
+        out.read_line(&mut first).unwrap();
+        let port = first
+            .trim()
+            .strip_prefix("mock LLM on http://127.0.0.1:")
+            .and_then(|r| r.strip_suffix("/v1"))
+            .and_then(|p| p.parse().ok())
+            .unwrap_or_else(|| panic!("mock did not start: {first:?}"));
         let log = Arc::new(Mutex::new(Vec::new()));
-        let out = BufReader::new(child.stdout.take().unwrap());
         let l = log.clone();
         std::thread::spawn(move || {
             for line in out.lines().map_while(Result::ok) {
                 l.lock().unwrap().push(line);
             }
         });
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
-            assert!(Instant::now() < deadline, "mock did not start");
-            std::thread::sleep(Duration::from_millis(50));
-        }
         MockLlm { child, port, log }
     }
 
