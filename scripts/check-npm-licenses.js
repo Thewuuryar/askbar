@@ -6,6 +6,10 @@
 const fs = require('fs');
 const path = require('path');
 
+// Dev-only licenses allowed only for packages marked "dev": true in the lockfile.
+// See ADR 0058: PSF-2.0 and Python-2.0 for dev tools.
+const DEV_ONLY_ALLOW = new Set(['PSF-2.0', 'Python-2.0']);
+
 function allowlist() {
   const toml = fs.readFileSync(path.join(__dirname, '..', 'deny.toml'), 'utf8');
   const block = toml.match(/^allow\s*=\s*\[([\s\S]*?)^\]/m);
@@ -54,7 +58,7 @@ function covered(expr, allowed) {
   return v;
 }
 
-function check(lockPath, allowed) {
+function check(lockPath, allowed, devAllowed = DEV_ONLY_ALLOW) {
   const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
   const bad = [];
   for (const [key, pkg] of Object.entries(lock.packages || {})) {
@@ -62,7 +66,8 @@ function check(lockPath, allowed) {
     const name = key.replace(/^.*node_modules\//, '') + '@' + pkg.version;
     let ok = false;
     try {
-      ok = typeof pkg.license === 'string' && covered(pkg.license, allowed);
+      const effective = new Set([...allowed, ...(pkg.dev === true ? devAllowed : [])]);
+      ok = typeof pkg.license === 'string' && covered(pkg.license, effective);
     } catch (e) {
       ok = false;
     }
@@ -88,4 +93,4 @@ if (require.main === module) {
   process.exit(failed ? 1 : 0);
 }
 
-module.exports = { covered, allowlist };
+module.exports = { covered, allowlist, check };
