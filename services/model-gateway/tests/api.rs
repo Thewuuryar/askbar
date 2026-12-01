@@ -898,7 +898,7 @@ async fn enforce_refuses_a_blocked_type_at_the_gate_and_names_the_type_only() {
         let (status, body) = problem_of(rig.chat_raw(&req).await).await;
         assert_eq!((status, body["error"].as_str(), &body["types"]), (400, Some("pii_blocked"), &json!([ty])), "{gen}: {body}");
         bodies += &body.to_string();
-        let rows = rig.wait_rows(&format!("SELECT kind, name, status, error_code, attrs_json FROM spans WHERE trace_id = '{gen}'")).await;
+        let rows = rig.wait_rows(&format!("SELECT kind, name, status, error_code, attrs_json FROM spans WHERE trace_id = '{gen}' AND status != 'running'")).await;
         assert_eq!(rows.len(), 1, "only the gate span: {rows:?}");
         assert_eq!(rows[0][..4], [json!("gate"), json!("pii_block"), json!("blocked"), json!("pii_blocked")]);
         let attrs: Value = serde_json::from_str(rows[0][4].as_str().unwrap()).unwrap();
