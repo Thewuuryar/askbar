@@ -41,7 +41,7 @@ Condensed from the owner's standards; where a doc already says it, this plan lin
 
 Branch `ci/standards-checks`. PR title `ci(ci): add the standards checks with shrink-only baselines`.
 
-- [ ] **C0.1** `ci(ci): add the constants check with a shrink-only baseline` · worker
+- [x] **C0.1** `ci(ci): add the constants check with a shrink-only baseline` · worker
   Files: new `scripts/check-constants.sh`, new `scripts/constants-baseline.txt`.
   Do: a POSIX-sh check with inline Python over non-test Rust under `services/` and `crates/`. It fails on a `const` or `static` holding a number, string or array literal outside the two constants files, and on `Duration::from_*` called with a number. A line after `// fixed: <why>` is exempt. The per-file baseline fails when a file goes above its count, and also when below without the baseline being lowered. Note `drift.rs` already has `no_script_or_template_types_in_a_number_the_constants_define`.
   Accept: `scripts/check-constants.sh` fails on a fresh literal and records today's per-file counts.
