@@ -7,7 +7,7 @@ A step is `[x]` only when its box is ticked on `main`. A step whose branch or pu
 | Plan | Completed | In progress | Not started | Total |
 | --- | --- | --- | --- | --- |
 | [Refactor](plan-refactor.md) | 37 | 0 | 0 | 37 |
-| [Standards](plan-standards.md) | 0 | 0 | 46 | 46 |
+| [Standards](plan-standards.md) | 0 | 0 | 61 | 61 |
 | [Order of work and web search](plan-priorities.md) | 11 | 0 | 0 | 11 |
 | [Audit viewer](plan-audit-viewer.md) | 4 | 0 | 5 | 9 |
 | [Tiered routing Phase 0: records and docs](plan-tiered-routing/phase-0-docs.md) | 3 | 0 | 14 | 17 |
@@ -23,7 +23,7 @@ A step is `[x]` only when its box is ticked on `main`. A step whose branch or pu
 | [Tiered routing Phase 10: script library](plan-tiered-routing/phase-10-script-library.md) | 0 | 0 | 10 | 10 |
 | [PII detection and redaction](plan-pii-redaction.md) | 11 | 0 | 0 | 11 |
 | [Context checks and canaries](plan-canaries.md) | 9 | 0 | 0 | 9 |
-| **Total** | **160** | **0** | **204** | **364** |
+| **Total** | **160** | **0** | **219** | **379** |
 
 ## Completed (160)
 
@@ -221,19 +221,34 @@ A step is `[x]` only when its box is ticked on `main`. A step whose branch or pu
 
 Nothing: no step has an open branch or pull request.
 
-## Not started (204)
+## Not started (219)
 
 ### Standards
 
-- [ ] **[C0](plan-standards.md)** add the constants check with a shrink-only baseline
-- [ ] **[U0](plan-standards.md)** pin playwright and add the visual regression tests
-- [ ] **[U1](plan-standards.md)** add Stylelint and ESLint with suppressions
-- [ ] **[E1](plan-standards.md)** finish ProviderKind and drop the type check
-- [ ] **[E6](plan-standards.md)** six roles with serde aliases and weighted pins
-- [ ] **[E3](plan-standards.md)** a table-driven feature switch
-- [ ] **[E4](plan-standards.md)** one manifest for tools, handlers and upstream servers
-- [ ] **[E2](plan-standards.md)** setup gaps endpoint and server-side SETUP_GAPS
-- [ ] **[C1](plan-standards.md)** one constants file with re-exports
+- [ ] **[C0.1](plan-standards.md)** add the constants check with a shrink-only baseline
+- [ ] **[C0.2](plan-standards.md)** wire the constants check into npm test and AGENTS.md
+- [ ] **[C0.3](plan-standards.md)** the LIMITS invariant test
+- [ ] **[U0.1](plan-standards.md)** pin playwright exactly and add @playwright/test
+- [ ] **[U0.2](plan-standards.md)** admin page visual tests and the update wrapper
+- [ ] **[U0.3](plan-standards.md)** popup visual tests
+- [ ] **[U0.4](plan-standards.md)** commit the first visual baselines
+- [ ] **[U1.1](plan-standards.md)** add the line-width, focus-width and leading tokens
+- [ ] **[U1.2](plan-standards.md)** add Stylelint with per-UI overrides and suppressions
+- [ ] **[U1.3](plan-standards.md)** add ESLint with noInlineConfig and suppressions
+- [ ] **[U1.4](plan-standards.md)** trim check-ui-tokens.sh and add the AGENTS.md UI lines
+- [ ] **[E1.1](plan-standards.md)** finish ProviderKind where a String remains
+- [ ] **[E1.2](plan-standards.md)** drop the provider type CHECK with a table rebuild
+- [ ] **[E6.1](plan-standards.md)** six roles with serde aliases and a purpose span
+- [ ] **[E6.2](plan-standards.md)** turn role pins into weighted lists
+- [ ] **[E6.3](plan-standards.md)** the roles UI and docs for six roles
+- [ ] **[E3.1](plan-standards.md)** a Feature enum and per-feature settings booleans
+- [ ] **[E3.2](plan-standards.md)** feature rows in the constants file
+- [ ] **[E4.1](plan-standards.md)** the manifest TOML format and parser
+- [ ] **[E4.2](plan-standards.md)** search and fetch manifests with egress from manifests
+- [ ] **[E4.3](plan-standards.md)** take the approval path from the manifest effect
+- [ ] **[E2.1](plan-standards.md)** the setup gaps endpoint with the first arms
+- [ ] **[E2.2](plan-standards.md)** move SETUP_GAPS server-side
+- [ ] **[C1.0](plan-standards.md)** one constants file with re-exports
 - [ ] **[C1.1](plan-standards.md)** audit retention bounds in one place
 - [ ] **[C1.2](plan-standards.md)** generation timeout bounds in one place
 - [ ] **[C1.3](plan-standards.md)** history turns maximum in one place

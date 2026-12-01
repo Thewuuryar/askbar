@@ -35,61 +35,136 @@ Condensed from the owner's standards; where a doc already says it, this plan lin
 - **Accept check:** the step's named check passes; `cargo test` and the client and e2e suites pass; `scripts/check-isolation.sh` passes when the step touches what it covers; every stage-4 check that exists by then passes; the step's baseline is lower or unchanged, never higher.
 - **Never get past a check:** no new entry in a suppressions file or baseline, and no disable comment, to make a check pass.
 - **Models:** a step runs on `worker` or `fast`. A step with a migration or that touches audit or approval also carries `deep`, the model that reviews it. See [orchestration.md](orchestration.md) for the mapping.
-- **`AGENTS.md` lines** land in the step that adds the check they name, named in that step's `Do`.
+- **`AGENTS.md` lines** land with their checks: the Constants line in C0.2, and the UI token, component, look and exception lines in U1.4, each named in that step's `Do`.
 
 ## S1: standards checks
 
-Branch `ci/standards-checks`. PR title `ci(standards): add the standards checks with shrink-only baselines`.
+Branch `ci/standards-checks`. PR title `ci(ci): add the standards checks with shrink-only baselines`.
 
-- [ ] **C0** `ci(standards): add the constants check with a shrink-only baseline` · worker
-  Files: new `scripts/check-constants.sh`, new `scripts/constants-baseline.txt`, `AGENTS.md` (Conventions: Constants), `services/admin/tests/`.
-  Do: a POSIX-sh check with inline Python over non-test Rust under `services/` and `crates/`. It fails on a `const` or `static` holding a number, string or array literal outside the two constants files, and on `Duration::from_*` called with a number. A line after `// fixed: <why>` is exempt. The per-file baseline fails when a file goes above its count, and also when below without the baseline being lowered. Add the `AGENTS.md` Constants line (two files, `DEFAULT_*`, `MIN_*`/`MAX_*` and a LIMITS row only when the admin may change it on the Advanced page). Note `drift.rs` already has `no_script_or_template_types_in_a_number_the_constants_define`. Add the admin LIMITS invariant test: `min <= default <= max` per row.
-  Accept: `scripts/check-constants.sh` fails on a fresh literal; the LIMITS test passes and guards C1's rows.
+- [ ] **C0.1** `ci(ci): add the constants check with a shrink-only baseline` · worker
+  Files: new `scripts/check-constants.sh`, new `scripts/constants-baseline.txt`.
+  Do: a POSIX-sh check with inline Python over non-test Rust under `services/` and `crates/`. It fails on a `const` or `static` holding a number, string or array literal outside the two constants files, and on `Duration::from_*` called with a number. A line after `// fixed: <why>` is exempt. The per-file baseline fails when a file goes above its count, and also when below without the baseline being lowered. Note `drift.rs` already has `no_script_or_template_types_in_a_number_the_constants_define`.
+  Accept: `scripts/check-constants.sh` fails on a fresh literal and records today's per-file counts.
 
-- [ ] **U0** `ci(standards): pin playwright and add the visual regression tests` · worker
-  Files: `package.json`, `clients/desktop/package.json`, new `tests/visual/`, `scripts/`.
-  Do: pin `playwright` exactly and add `@playwright/test` at the matching version (new dev dependency, same project as playwright). Add `tests/visual/` covering every admin page in `PAGE_SLUGS` and the main popup states, at 1280 and 390 wide, light and dark, reusing `tests/e2e/page-shots.js` boot code and `clients/desktop/tests/ui.test.js` screenshot hooks. Mask times, counts, boot id and live chart values; fixed seed data; animation off; a few-pixels tolerance. Baselines are made and checked only inside the official Playwright Docker image pinned by digest; `npm run visual:update` wraps the docker run. Add the `AGENTS.md` line "The look": a change to the look updates baselines with `npm run visual:update` and commits them; never raise a threshold or delete a baseline to pass.
-  Accept: `npm run visual:update` records the first baselines; a rerun reports no differences.
+- [ ] **C0.2** `ci(ci): wire the constants check into npm test and AGENTS.md` · fast · after C0.1
+  Files: `package.json`, `AGENTS.md` (Commands, Conventions: Constants).
+  Do: run `scripts/check-constants.sh` in `test:services:core`. Add it to the Commands list and add the Conventions Constants line: two files, `DEFAULT_*`, `MIN_*`/`MAX_*` and a LIMITS row only when the admin may change it on the Advanced page; a protocol fact or security parameter stays beside its code with `// fixed: <why>`.
+  Accept: `npm run test:services:core` reaches the check; the AGENTS.md lines read true.
 
-- [ ] **U1** `ci(standards): add Stylelint and ESLint with suppressions` · worker
-  Files: `package.json`, `clients/desktop/package.json`, new `stylelint-suppressions.json`, new `eslint-suppressions.json`, `scripts/check-ui-tokens.sh`, `AGENTS.md` (Conventions: UI tokens, Exceptions).
-  Do: add Stylelint (core rules only: per-property-family allowed lists, `color-no-hex`, `color-named`, colour-function disallowed list, breakpoint value list) and ESLint (`no-restricted-syntax` only: string literals assigned to `*.style.*`, `+ 'px'` on a number, `style=` in a string), both pinned exactly, with bulk suppressions as the shrink-only baseline. Refuse disable comments (`reportDisableComments`, `linterOptions.noInlineConfig`). Decide the tokens `--line-w: 1px`, `--focus-w: 2px`, `--leading`. Trim `scripts/check-ui-tokens.sh` (its font-size/weight part moves to Stylelint) and keep identical-copies + contrast. Add the `AGENTS.md` UI-tokens line (shared `tokens.css` twice, `tokens-admin.css`, `tokens-desktop.css`; no literal colours, sizes, spacing, radii, line widths or durations) and the Exceptions line.
-  Accept: `npx stylelint` and `npx eslint` pass on the suppressions and fail on a new literal.
+- [ ] **C0.3** `test(admin): the LIMITS invariant test` · worker · after C0.1
+  Files: `services/admin/tests/`.
+  Do: one admin test on LIMITS: `min <= default <= max` per row and unique group names. Written now to guard C1's rows.
+  Accept: the test passes and fails when a C1 row breaks the invariant.
+
+- [ ] **U0.1** `chore(deps): pin playwright exactly and add @playwright/test` · worker
+  Files: `package.json`, `clients/desktop/package.json`.
+  Do: pin `playwright` to an exact version in both files and add `@playwright/test` at the matching version (same project as playwright).
+  Accept: both lockfiles resolve the pinned version; `playwright` and `@playwright/test` agree.
+
+- [ ] **U0.2** `ci(ci): admin page visual tests and the update wrapper` · worker · after U0.1
+  Files: new `tests/visual/`, `scripts/`, `package.json`.
+  Do: `tests/visual/` covers every admin page in `PAGE_SLUGS` at 1280 and 390 wide, light and dark, reusing `tests/e2e/page-shots.js` boot code. Mask times, counts, boot id and live chart values; fixed seed data; animation off; a few-pixels tolerance. `npm run visual` and `npm run visual:update` wrap the official Playwright Docker image pinned by digest; baselines are made and checked only inside it.
+  Accept: `npm run visual` runs against the pinned image; no differences on a clean checkout.
+
+- [ ] **U0.3** `ci(ci): popup visual tests` · worker · after U0.1
+  Files: new `tests/visual/`, `clients/desktop/tests/ui.test.js`.
+  Do: cover the main popup states at both widths, light and dark, reusing the desktop screenshot hooks.
+  Accept: the popup baselines cover every state; the test runs in the pinned image.
+
+- [ ] **U0.4** `ci(ci): commit the first visual baselines` · fast · after U0.2, U0.3
+  Files: the baseline PNGs.
+  Do: commit the first baselines generated by `npm run visual:update`.
+  Accept: `npm run visual` reports no differences; the baselines are tracked.
+
+- [ ] **U1.1** `refactor(ui): add the line-width, focus-width and leading tokens` · fast
+  Files: `clients/desktop/ui/tokens.css`, `services/admin/src/ui/tokens.css`.
+  Do: decide and add `--line-w: 1px`, `--focus-w: 2px`, `--leading` to the shared token file (both copies).
+  Accept: the two token copies stay byte-identical; `scripts/check-ui-tokens.sh` passes.
+
+- [ ] **U1.2** `ci(ci): add Stylelint with per-UI overrides and suppressions` · worker · after U1.1
+  Files: `package.json`, `clients/desktop/package.json`, Stylelint config, new `stylelint-suppressions.json`.
+  Do: pin Stylelint exactly. Core rules only: per-property-family allowed lists, `color-no-hex`, `color-named`, colour-function disallowed list, breakpoint value list, with per-UI overrides (desktop may use only base + `--d-*`). Bulk suppressions are the shrink-only baseline; `reportDisableComments` refuses disable comments.
+  Accept: `npx stylelint` passes on the suppressions and fails on a new literal.
+
+- [ ] **U1.3** `ci(ci): add ESLint with noInlineConfig and suppressions` · worker
+  Files: `package.json`, `clients/desktop/package.json`, ESLint config, new `eslint-suppressions.json`.
+  Do: pin ESLint exactly. `no-restricted-syntax` only: string literals assigned to `*.style.*`, `+ 'px'` on a number, `style=` in a string. Bulk suppressions as the baseline; `linterOptions.noInlineConfig`.
+  Accept: `npx eslint` passes on the suppressions and fails on a new literal.
+
+- [ ] **U1.4** `ci(ci): trim check-ui-tokens.sh and add the AGENTS.md UI lines` · worker · after U1.2, U1.3
+  Files: `scripts/check-ui-tokens.sh`, `AGENTS.md` (Conventions: UI tokens, Admin components, Desktop components, The look, Exceptions).
+  Do: trim `check-ui-tokens.sh` (its font-size/weight part moves to Stylelint) and add the layer rules: a layer file may not define a colour or redefine a base token; only base + two layer files define `--` variables. Add the AGENTS.md UI-tokens, Admin-components, Desktop-components, The-look and Exceptions lines.
+  Accept: `scripts/check-ui-tokens.sh` passes and fails on a layer file that defines a colour.
 
 ## S2: extension foundations
 
 Branch `refactor/extension-foundations`. PR title `refactor(proto): extension foundations: roles, features and manifests`.
 
-- [ ] **E1** `refactor(proto): finish ProviderKind and drop the type check` · worker · deep
-  Files: `crates/tetera-proto/`, `services/admin/src/{db,admin_api,cost,cpa}.rs`, `services/server/src/snapshot.rs`, `services/model-gateway/src/lib.rs`.
-  Do: one `ProviderKind` enum in `tetera-proto`, used everywhere `Kind` is a `String` today. The same migration drops the `CHECK (type IN ('openai','anthropic'))` (`services/admin/src/db.rs`), which needs a table rebuild. Since ProviderKind already appears about 87 times, this step finds what remains and finishes it.
-  Accept: the table rebuild migration runs without touching earlier migrations; `cargo test` passes; `cargo clippy` is clean.
+- [ ] **E1.1** `refactor(proto): finish ProviderKind where a String remains` · worker
+  Files: `crates/tetera-proto/`, `services/admin/src/{admin_api,cost,cpa}.rs`, `services/server/src/snapshot.rs`, `services/model-gateway/src/lib.rs`.
+  Do: one `ProviderKind` enum in `tetera-proto`, used everywhere `Kind` is a `String` today (about 87 uses; find what remains and finish it).
+  Accept: no `String` kind remains outside the enum; `cargo test` passes.
 
-- [ ] **E6** `refactor(proto): six roles with serde aliases and weighted pins` · worker · deep
-  Files: `crates/tetera-proto/`, `services/admin/src/{db,gateway_link,admin_api,roles}.rs`, the admin roles UI and docs.
-  Do: replace the fifteen roles with six — chat, writer, worker, planner, judge, decider — each call keeping a `purpose` on its span. Old names still parse via `#[serde(alias)]`. When two old pins merge and point at different models, keep the more expensive and show a gap. Only chat uses Auto. The same migration turns `role_pins` into weighted lists (`role, provider_id, model, weight`). Update the admin roles UI and its docs.
-  Accept: old config parses unchanged; `cargo test` passes; a merged pin that differs shows a setup gap, not a silent skip.
+- [ ] **E1.2** `refactor(admin): drop the provider type CHECK with a table rebuild` · worker · deep · after E1.1
+  Files: `services/admin/src/db.rs`.
+  Do: a new migration drops the `CHECK (type IN ('openai','anthropic'))`, which needs a table rebuild. Append; never edit an earlier migration.
+  Accept: the rebuild migration runs; `cargo test` passes; the CHECK is gone.
 
-- [ ] **E3** `feat(proto): a table-driven feature switch` · worker
-  Files: `crates/tetera-proto/`, `services/admin/src/{constants,admin_api}.rs`, `/settings`.
-  Do: one `Feature` enum in `tetera-proto`, one boolean per feature on `/settings`. `quick_search_enabled` and `research_enabled` become its first rows and keep their JSON names. Each row in `admin/constants.rs` names its limits group, tools and handlers, roles, and whether it is private. Features are global; per-user access is a tool permission.
-  Accept: the two existing toggles keep their JSON names and behaviour; `cargo test` passes.
+- [ ] **E6.1** `refactor(proto): six roles with serde aliases and a purpose span` · worker
+  Files: `crates/tetera-proto/src/gateway.rs`, tests.
+  Do: `Role` with six variants — chat, writer, worker, planner, judge, decider. Old names parse via `#[serde(alias)]`. Each call keeps a `purpose` on its span.
+  Accept: old config and request JSON parse unchanged; `cargo test` passes.
 
-- [ ] **E4** `feat(proto): one manifest for tools, handlers and upstream servers` · worker · deep
-  Files: `crates/tetera-proto/`, `services/admin/src/egress_link.rs`, `services/model-gateway/src/call.rs`, `services/admin/src/constants.rs`.
-  Do: one TOML manifest format in `tetera-proto`: name, kind, effect, permission, inputs (JSON schema), `[[egress]]`, `[[credential]]` (scope `global|user|project`), tests, hash. `egress_link.rs` builds egress sources from manifests (removing `CPA_EGRESS_HOSTS` and `SEARXNG_EGRESS_HOSTS` from admin constants), and `call.rs` takes the approval path from `effect`. Removing a manifest drops its egress and credentials. `search` and `fetch` are the first manifests; `fetch` keeps `any_public` as the stated exception.
-  Accept: the egress sources and the approval path come from the manifests; removing a manifest drops its egress; `cargo test` passes.
+- [ ] **E6.2** `refactor(admin): turn role pins into weighted lists` · worker · deep · after E6.1
+  Files: `services/admin/src/{db,gateway_link}.rs`, a migration.
+  Do: the same migration turns `role_pins` into weighted lists (`role, provider_id, model, weight`). When two old pins merge and point at different models, keep the more expensive and show a gap. Only chat uses Auto.
+  Accept: old pins parse; a merged pin that differs shows a setup gap, not a silent skip; `cargo test` passes.
 
-- [ ] **E2** `feat(admin): setup gaps endpoint and server-side SETUP_GAPS` · worker · deep · after E3, E4
-  Files: new `services/admin/src/setup.rs`, `services/admin/src/{admin_api,app.js,roles}.rs`, `docs/openapi/admin.v1.yaml`.
-  Do: `GET /api/admin/v1/setup/gaps` with `Need` arms `FeatureOn`, `Approved`, `Tested`, `ListUsable`, `PrivateOk`, `ContextLimit`, `EgressOk`, `PrivateApproval`, `Credential`, `Permission`, `Restarted`, and functions `provider_needs`, `manifest_needs`, `feature_needs`; each arm added with the feature that first needs it. Move the browser `SETUP_GAPS` (`app.js`) server-side. Fix: a role-list entry pointing at a model no longer approved is skipped silently today (`roles.rs`); make it a shown gap.
-  Accept: the gaps endpoint returns the browser's gaps and the unapproved-model gap; `docs/openapi/admin.v1.yaml` matches the route.
+- [ ] **E6.3** `refactor(admin): the roles UI and docs for six roles` · worker · after E6.2
+  Files: `services/admin/src/ui/` roles templates and JS, the admin roles docs.
+  Do: the roles UI edits six roles with weighted lists and shows the merge gap; update the admin docs.
+  Accept: the admin browser tests pass; `scripts/check-docs.sh` passes.
+
+- [ ] **E3.1** `feat(proto): a Feature enum and per-feature settings booleans` · worker
+  Files: `crates/tetera-proto/`, `/settings`.
+  Do: one `Feature` enum in `tetera-proto`, one boolean per feature on `/settings`. `quick_search_enabled` and `research_enabled` become its first rows and keep their JSON names.
+  Accept: the two toggles keep their JSON names and behaviour; `cargo test` passes.
+
+- [ ] **E3.2** `feat(admin): feature rows in the constants file` · worker · after E3.1
+  Files: `services/admin/src/constants.rs`.
+  Do: one row per feature naming its limits group, tools and handlers, roles, and whether it is private. Features are global; per-user access is a tool permission.
+  Accept: `cargo test` passes; the constants baseline is unchanged.
+
+- [ ] **E4.1** `feat(proto): the manifest TOML format and parser` · worker
+  Files: `crates/tetera-proto/`.
+  Do: one TOML format — name, kind, effect, permission, inputs (JSON schema), `[[egress]]`, `[[credential]]` (scope `global|user|project`), tests, hash — and its parser.
+  Accept: the parser round-trips a manifest; `cargo test` passes.
+
+- [ ] **E4.2** `feat(proto): search and fetch manifests with egress from manifests` · worker · after E4.1
+  Files: the `search` and `fetch` manifests, `services/admin/src/egress_link.rs`, `services/admin/src/constants.rs`.
+  Do: `search` and `fetch` are the first manifests; `egress_link.rs` builds egress sources from manifests, removing `CPA_EGRESS_HOSTS` and `SEARXNG_EGRESS_HOSTS` from admin constants. `fetch` keeps `any_public` as the stated exception. Removing a manifest drops its egress and credentials.
+  Accept: egress sources come from the manifests; removing a manifest drops its egress; `cargo test` passes.
+
+- [ ] **E4.3** `refactor(model-gateway): take the approval path from the manifest effect` · worker · deep · after E4.1
+  Files: `services/model-gateway/src/call.rs`.
+  Do: `call.rs` takes the approval path from the manifest's `effect` instead of a hard-coded branch.
+  Accept: `cargo test` passes; the approval path matches each manifest's effect.
+
+- [ ] **E2.1** `feat(admin): the setup gaps endpoint with the first arms` · worker · deep · after E3.2, E4.3
+  Files: new `services/admin/src/setup.rs`, `services/admin/src/{admin_api,roles}.rs`, `docs/openapi/admin.v1.yaml`.
+  Do: `GET /api/admin/v1/setup/gaps` with `Need` arms `FeatureOn`, `Approved`, `Tested`, `ListUsable`, `PrivateOk`, `ContextLimit`, `EgressOk`, `PrivateApproval`, `Credential`, `Permission`, `Restarted`, and functions `provider_needs`, `manifest_needs`, `feature_needs`; each arm added with the feature that first needs it. Fix the unapproved-model gap: a role-list entry pointing at a model no longer approved is skipped silently today (`roles.rs`); make it a shown gap.
+  Accept: the endpoint returns the gaps and the unapproved-model gap; `docs/openapi/admin.v1.yaml` matches the route.
+
+- [ ] **E2.2** `refactor(admin): move SETUP_GAPS server-side` · worker · after E2.1
+  Files: `services/admin/src/app.js`, `services/admin/src/setup.rs`.
+  Do: move the browser `SETUP_GAPS` logic server-side so the gaps come from the endpoint.
+  Accept: the admin browser tests pass; the gaps shown match the endpoint.
 
 ## S3: constants
 
 Branch `refactor/constants`. PR title `refactor(proto): two constants files and no literals outside them`.
 
-- [ ] **C1** `refactor(proto): one constants file with re-exports` · worker
+- [ ] **C1.0** `refactor(proto): one constants file with re-exports` · worker
   Files: new `crates/tetera-proto/src/constants.rs`, `services/admin/src/constants.rs`, `services/mcp-gateway/src/constants.rs`, the `mcp.rs`, `quick_search.rs`, `research.rs`, `audit.rs`, `pii.rs` modules.
   Do: `crates/tetera-proto/src/constants.rs` holds every value a service other than the admin reads, and the default and bounds of every value the admin may change, one module per owner (`links`, `service`, `server`, `model_gateway`, `mcp`, `quick_search`, `research`, `auditor`, `alerter`, `egress`, `cpa_supervisor`, `settings`); each tunable has `DEFAULT_*`, plus `MIN_*`/`MAX_*` when the admin may change it. `services/admin/src/constants.rs` grows the admin's own values. `mcp-gateway/src/constants.rs` folds in and is deleted. No call-site changes: old modules re-export (`pub use crate::constants::mcp::*;`). Each `*Limits` struct stays in its module with `validate()`; only numbers move.
   Accept: `cargo test` passes; `scripts/check-constants.sh` baseline unchanged; no caller changes its value.
@@ -169,9 +244,9 @@ Branch `refactor/constants`. PR title `refactor(proto): two constants files and 
   Do: as C2.1, for `model-gateway`.
   Accept: the baseline for `services/model-gateway` is lower, never higher.
 
-- [ ] **C2.4** `refactor(mcp-gateway): mcp-gateway literals into the constants file` · fast
+- [ ] **C2.4** `refactor(proto): mcp-gateway literals into the constants file` · fast
   Files: `services/mcp-gateway/src/`.
-  Do: as C2.1, for `mcp-gateway`.
+  Do: as C2.1, for `mcp-gateway` (the values land in the shared constants file).
   Accept: the baseline for `services/mcp-gateway` is lower, never higher.
 
 - [ ] **C2.5** `refactor(auditor): auditor literals into the constants file` · fast
@@ -184,14 +259,14 @@ Branch `refactor/constants`. PR title `refactor(proto): two constants files and 
   Do: as C2.1, for the alerter.
   Accept: the baseline for `services/alerter` is lower, never higher.
 
-- [ ] **C2.7** `refactor(cpa-supervisor): supervisor literals into the constants file` · fast
+- [ ] **C2.7** `refactor(proto): supervisor literals into the constants file` · fast
   Files: `services/cpa-supervisor/src/`.
-  Do: as C2.1, for `cpa-supervisor`.
+  Do: as C2.1, for `cpa-supervisor` (the values land in the shared constants file).
   Accept: the baseline for `services/cpa-supervisor` is lower, never higher.
 
-- [ ] **C2.8** `refactor(egress-proxy): proxy literals and drop the baseline` · fast
+- [ ] **C2.8** `refactor(proto): proxy literals and drop the baseline` · fast
   Files: `services/egress-proxy/src/`, `scripts/constants-baseline.txt`.
-  Do: as C2.1, for `egress-proxy`. When every count is zero, delete `scripts/constants-baseline.txt`; from then on `check-constants.sh` fails on any new literal.
+  Do: as C2.1, for `egress-proxy` (the values land in the shared constants file). When every count is zero, delete `scripts/constants-baseline.txt`; from then on `check-constants.sh` fails on any new literal.
   Accept: the baseline file is gone; `scripts/check-constants.sh` still fails on a fresh literal.
 
 ## S4: UI tokens and components
@@ -214,8 +289,8 @@ Branch `refactor/ui-tokens`. PR title `refactor(ui): tokens and components for b
   Accept: the visual baselines are unchanged; `npx stylelint` passes without new suppressions.
 
 - [ ] **U4.1** `refactor(ui): admin createElement calls onto ui.el` · worker
-  Files: `services/admin/src/ui/{app,audit}.js`, `drift.rs`, `.eslintrc` config.
-  Do: replace the 9 `document.createElement` calls in `app.js` and the helper in `audit.js` with `ui.el`. Add `<button`, `<input`, `<select`, `<textarea`, `<table` to `drift.rs` `COVERED`. Add the `AGENTS.md` Admin-components line (macros and `window.ui` builders; no raw controls, no `createElement` or `innerHTML` outside `components.js`). ESLint: `createElement`, `innerHTML`, `insertAdjacentHTML` only in `components.js`.
+  Files: `services/admin/src/ui/{app,audit}.js`, `drift.rs`, the ESLint config.
+  Do: replace the 9 `document.createElement` calls in `app.js` and the helper in `audit.js` with `ui.el`. Add `<button`, `<input`, `<select`, `<textarea`, `<table` to `drift.rs` `COVERED`. ESLint: `createElement`, `innerHTML`, `insertAdjacentHTML` only in `components.js`.
   Accept: `drift.rs` passes; ESLint fails on a new `createElement` outside `components.js`.
 
 - [ ] **U4.2** `refactor(ui): notifications template onto macros` · fast
@@ -240,39 +315,39 @@ Branch `refactor/ui-tokens`. PR title `refactor(ui): tokens and components for b
 
 - [ ] **U3.1** `refactor(ui): split the shared and admin token files` · fast
   Files: `clients/desktop/ui/tokens.css`, new `services/admin/src/ui/tokens-admin.css`, `scripts/check-ui-tokens.sh`.
-  Do: `tokens.css` stays the shared base (colours both themes, `--sans`, `--mono`, weights, motion, `--line-w`, `--focus-w`, `--leading`); `tokens-admin.css` gains `--space-1..8`, `--text-*`, `--radius-*` and layout (`--rail-w`, `--panel-w`, `--btn-h*`, `--status-h`, `--chart-h`, `--box-w`), names unchanged. `check-ui-tokens.sh` adds: a layer file may not define a colour or redefine a base token; only base + two layer files define `--` variables.
+  Do: `tokens.css` stays the shared base (colours both themes, `--sans`, `--mono`, weights, motion, `--line-w`, `--focus-w`, `--leading`); `tokens-admin.css` gains `--space-1..8`, `--text-*`, `--radius-*` and layout (`--rail-w`, `--panel-w`, `--btn-h*`, `--status-h`, `--chart-h`, `--box-w`), names unchanged. `check-ui-tokens.sh` adds the layer rules.
   Accept: `scripts/check-ui-tokens.sh` passes; `--space-*` names are unchanged.
 
 - [ ] **U3.2** `refactor(ui): desktop tokens and popup CSS` · fast
   Files: new `clients/desktop/ui/tokens-desktop.css`, `clients/desktop/ui/` CSS.
-  Do: `--d-` prefixed scale + layout (`--d-space-1..8` = 2,4,6,8,10,12,14,20 px; `--d-radius-s/m/l/card`; `--d-text-*`; heading sizes; `--d-pad`, `--d-card-w`, `--d-hist-w`, `--d-card-max-h`, `--d-input-max-h` = the 180 px `main.js` repeats). Move the popup CSS onto them. Exact steps chosen by looking at image diffs. Stylelint overrides: desktop may use only base + `--d-*`.
+  Do: `--d-` prefixed scale + layout (`--d-space-1..8` = 2,4,6,8,10,12,14,20 px; `--d-radius-s/m/l/card`; `--d-text-*`; heading sizes; `--d-pad`, `--d-card-w`, `--d-hist-w`, `--d-card-max-h`, `--d-input-max-h` = the 180 px `main.js` repeats). Move the popup CSS onto them. Exact steps chosen by looking at image diffs.
   Accept: the popup's visual baselines are unchanged; Stylelint passes with the desktop override.
 
 - [ ] **U3.3** `refactor(ui): desktop components.js and live.html` · worker
   Files: new `clients/desktop/ui/components.js`, new `clients/desktop/ui/live.html`, `clients/desktop/ui/main.js`.
-  Do: `window.ui` exposes `el`, `iconButton`, `turn`, `historyRow`, `notice`; the 30 `createElement` calls in `main.js` use `ui.el`, and one-offs stay in `main.js` via `ui.el`. No code shared with admin. `live.html` (not shipped) shows each component in both themes. Add the `AGENTS.md` Desktop-components line. Add the desktop catalogue test (Node, same as U4.5, against `docs/style/desktop-components.md`).
+  Do: `window.ui` exposes `el`, `iconButton`, `turn`, `historyRow`, `notice`; the 30 `createElement` calls in `main.js` use `ui.el`, and one-offs stay in `main.js` via `ui.el`. No code shared with admin. `live.html` (not shipped) shows each component in both themes. Add the desktop catalogue test (Node, same as U4.5, against `docs/style/desktop-components.md`).
   Accept: ESLint passes; the desktop catalogue test passes.
 
-- [ ] **U3.4** `docs(style): ui-ux token split and desktop-components` · fast
+- [ ] **U3.4** `docs(docs): ui-ux token split and desktop-components` · fast
   Files: `docs/style/ui-ux.md`, new `docs/style/desktop-components.md`.
   Do: in `ui-ux.md` record the base+layer token split and the desktop scale next to the admin's. Add `desktop-components.md` with one section per desktop component.
   Accept: `scripts/check-docs.sh` passes; the catalogue tests (U4.5 and U3.3) still match.
 
 ## S5: extension points and constants docs
 
-Branch `docs/architecture-extension-points`. PR title `docs(architecture): extension points, constants and UI rules`.
+Branch `docs/architecture-extension-points`. PR title `docs(docs): extension points, constants and UI rules`.
 
-- [ ] **E5** `docs(architecture): the extension points table and its test` · fast
+- [ ] **E5** `docs(docs): the extension points table and its test` · fast
   Files: `docs/architecture.md`, the table test.
   Do: a table of extension points (provider, wire format, native tool or handler, upstream MCP server, library script, feature, container; role deliberately missing) with the code, admin and ADR per row, and a test asserting each row's references exist.
   Accept: `scripts/check-docs.sh` passes; the table test passes.
 
-- [ ] **C5** `docs(architecture): the constants and tunables section` · fast
+- [ ] **C5** `docs(docs): the constants and tunables section` · fast
   Files: `docs/architecture.md`.
   Do: a short "Constants and tunables" section: the two files, build-time vs the Advanced page, rules 2-4.
   Accept: `scripts/check-docs.sh` passes.
 
-- [ ] **U5** `docs(style): ui-ux targets, writing, focus and fixes` · fast
+- [ ] **U5** `docs(docs): ui-ux targets, writing, focus and fixes` · fast
   Files: `docs/style/ui-ux.md`.
   Do: Targets: "WCAG 2.2 AA for both UIs; Apple HIG, Microsoft Fluent and GNOME HIG for the popup's window behaviour." Writing: voice (plain, direct, second person), sentence case, buttons named by verb, dates/numbers in the reader's locale. Focus: stays in the open dialog, returns to the opener. Fixes: the line 38 empty state becomes "popup:"; the stale gap note is rewritten.
   Accept: `scripts/check-docs.sh` passes.
