@@ -13,6 +13,8 @@ case "$1" in
 esac
 
 docker run --rm \
+  --user "$(id -u):$(id -g)" \
+  -e HOME=/tmp \
   -v "$ROOT:/workspace" \
   -w /workspace \
   "$IMAGE" \
