@@ -13,6 +13,7 @@
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",
-    "playwright": "1.65.0"
+    "playwright": "1.65.0",
+    "stylelint": "18.1.0"
   }
 }
