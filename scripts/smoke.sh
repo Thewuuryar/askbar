@@ -404,10 +404,10 @@ print("ok" if ok else "bad", meta["conversation_id"], meta["generation_id"])' "$
     pass "quick search: history holds the question and the answer, no sources text"
   else fail "quick search: history holds the question and the answer" "$(head -c 300 "$WORK/qs-conv.json")"; fi
   sleep 1; qs_trace "${QS_GEN:-x}" >"$WORK/qs-trace.json"
-  QS_SPANS=$(json "$WORK/qs-trace.json" "sorted((s['kind'],s['name'],s['status'],(s.get('attrs') or {}).get('role')) for s in d if s['kind'] in ('tool','gate','turn'))")
+  QS_SPANS=$(json "$WORK/qs-trace.json" "sorted((s['kind'],s['name'],s['status'],(s.get('attrs') or {}).get('purpose')) for s in d if s['kind'] in ('tool','gate','turn'))")
   if [ "$(json "$WORK/qs-trace.json" "[(s['kind'],s['name'],s['status']) for s in d].count(('tool','search','ok'))")" = "2" ] \
      && [ "$(json "$WORK/qs-trace.json" "sum(1 for s in d if s['kind']=='gate' and s['name']=='quick_search_approval')")" -ge 4 ] 2>/dev/null \
-     && [ "$(json "$WORK/qs-trace.json" "sorted((s.get('attrs') or {}).get('role') for s in d if s['kind']=='turn')")" = "['search.query', 'search.writer']" ]; then
+     && [ "$(json "$WORK/qs-trace.json" "sorted((s.get('attrs') or {}).get('purpose') for s in d if s['kind']=='turn')")" = "['search.query', 'search.writer']" ]; then
     pass "the trace holds 2 search tool spans, the gateway's approval spans and a turn for each of search.query and search.writer"
   else fail "the quick search trace" "$QS_SPANS"; fi
   # A second user without the `search` permission: a plain reply with the fixed note, a refusal span, no search made.
@@ -473,10 +473,10 @@ print(st+"|"+",".join(dict.fromkeys(names))+"|"+gen+"|"+text.replace("\n"," "))'
   else fail "research reply: stages, events, note" "$RS_STAGES | $RS_NAMES | $RS_TEXT"; fi
   if [ "$(( $(RS_HITS) - H0 ))" = "4" ]; then pass "research: two researchers made 4 searches through the front (2 queries each)"; else fail "research: 4 searches" "$(( $(RS_HITS) - H0 ))"; fi
   sleep 1; qs_trace "${RS_GEN:-x}" >"$WORK/rs-trace.json"
-  RS_SPANS=$(json "$WORK/rs-trace.json" "sorted((s['kind'],s['name'],(s.get('attrs') or {}).get('role')) for s in d if s['kind']!='generation')")
+  RS_SPANS=$(json "$WORK/rs-trace.json" "sorted((s['kind'],s['name'],(s.get('attrs') or {}).get('purpose')) for s in d if s['kind']!='generation')")
   if [ "$(json "$WORK/rs-trace.json" "[(s['kind'],s['name'],s['status']) for s in d].count(('tool','search','ok'))")" = "4" ] \
      && [ "$(json "$WORK/rs-trace.json" "sum(1 for s in d if s['kind']=='tool' and s['name']=='fetch')")" -ge 2 ] 2>/dev/null \
-     && [ "$(json "$WORK/rs-trace.json" "sorted((s.get('attrs') or {}).get('role') for s in d if s['kind']=='turn')")" = "['research.researcher', 'research.researcher', 'research.writer']" ] \
+     && [ "$(json "$WORK/rs-trace.json" "sorted((s.get('attrs') or {}).get('purpose') for s in d if s['kind']=='turn')")" = "['research.researcher', 'research.researcher', 'research.writer']" ] \
      && [ "$(json "$WORK/rs-trace.json" "sum(1 for s in d if s['kind']=='gate' and s['name']=='research_approval')")" -ge 4 ] 2>/dev/null; then
     pass "research trace: 4 search and 2 or more failed fetch tool spans, turns for the split (research.writer) and both researchers, the gateway's research_approval spans"
   else fail "the research trace" "$RS_SPANS"; fi
@@ -487,7 +487,7 @@ print(st+"|"+",".join(dict.fromkeys(names))+"|"+gen+"|"+text.replace("\n"," "))'
   IFS='|' read -r _ RS_NAMES RS_CGEN RS_TEXT < <(rs_read "$WORK/rs-cap.sse")
   sleep 1; qs_trace "${RS_CGEN:-x}" >"$WORK/rs-cap-trace.json"
   if [ "${RS_NAMES:-}" = "meta,progress,delta,done" ] && echo "$RS_TEXT" | grep -q 'No sources could be gathered' && [ "$(RS_HITS)" = "$H0" ] \
-     && [ "$(json "$WORK/rs-cap-trace.json" "sorted((s.get('attrs') or {}).get('role') for s in d if s['kind']=='turn')")" = "['research.writer']" ]; then
+     && [ "$(json "$WORK/rs-cap-trace.json" "sorted((s.get('attrs') or {}).get('purpose') for s in d if s['kind']=='turn')")" = "['research.writer']" ]; then
     pass "research cap: at the minimum token cap the second model call is refused, no search is made and the reply is the plain note"
   else fail "research cap path" "$RS_NAMES | $RS_TEXT | $(json "$WORK/rs-cap-trace.json" "[(s['kind'],s['name'],s['status']) for s in d]")"; fi
   admin PUT /api/admin/v1/limits '{"token_cap":null}' >/dev/null 2>&1
@@ -499,7 +499,7 @@ print(st+"|"+",".join(dict.fromkeys(names))+"|"+gen+"|"+text.replace("\n"," "))'
   IFS='|' read -r _ RS_NAMES RS_OGEN RS_TEXT < <(rs_read "$WORK/rs-off.sse")
   sleep 1; qs_trace "${RS_OGEN:-x}" >"$WORK/rs-off-trace.json"
   if ! echo "$RS_NAMES" | grep -q progress && echo "$RS_TEXT" | grep -q 'Research is turned off by your administrator' && [ "$(RS_HITS)" = "$H0" ] \
-     && [ "$(json "$WORK/rs-off-trace.json" "[s for s in d if (s.get('attrs') or {}).get('role') in ('research.writer','research.researcher','judge.review')]")" = "[]" ]; then
+     && [ "$(json "$WORK/rs-off-trace.json" "[s for s in d if (s.get('attrs') or {}).get('purpose') in ('research.writer','research.researcher','judge.review')]")" = "[]" ]; then
     pass "research off: a plain reply with the note, no progress, no search and no research model call"
   else fail "research off path" "$RS_NAMES | $RS_TEXT"; fi
   rs_enable true

@@ -16,7 +16,7 @@ use futures_util::stream::{FuturesUnordered, StreamExt};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use tetera_proto::gateway::Role;
+use tetera_proto::gateway::Purpose;
 use tetera_proto::quick_search::QuickSearchLimits;
 use tetera_proto::research::{JudgeInput, JudgeOutput, JudgeSummary, ResearchApprovalRequest, TaskLimits};
 use tetera_proto::{ErrorCode, SearchSource};
@@ -208,7 +208,7 @@ pub(crate) async fn run(cx: &Ctx<'_>, question: &str, progress: Progress<'_>) ->
         Err(f) => return Err(f),
     };
     let (id, space) = (cx.generation_id, open_space(cx)?);
-    let role = |r: Role| serde_json::to_value(r).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
+    let role = |r: Purpose| serde_json::to_value(r).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
     let stored = |_| Failed::new("store", "The report could not be recorded.");
     let end = |status: &str, code: &str, tokens: u64| {
         let _ = space.lock().finish_task(id, status, Some(code), g.tool_calls, tokens);
@@ -225,8 +225,8 @@ pub(crate) async fn run(cx: &Ctx<'_>, question: &str, progress: Progress<'_>) ->
 
     // 5. Write: one call, summaries only. The draft stays here.
     progress("writing", None, None);
-    let step = space.lock().begin_step(id, g.steps, "write", &role(Role::ResearchWriter)).map_err(stored)?;
-    let written = call_model(cx, Role::ResearchWriter, WRITER_SYSTEM, &writer_prompt(question, &g)).await;
+    let step = space.lock().begin_step(id, g.steps, "write", &role(Purpose::ResearchWriter)).map_err(stored)?;
+    let written = call_model(cx, Purpose::ResearchWriter, WRITER_SYSTEM, &writer_prompt(question, &g)).await;
     let _ = space.lock().finish_step(
         &step,
         if written.is_ok() { "done" } else { "stopped" },
@@ -248,7 +248,7 @@ pub(crate) async fn run(cx: &Ctx<'_>, question: &str, progress: Progress<'_>) ->
 
     // 6. Judge: the question, the summaries and the draft; any answer but an exact approval is a refusal.
     progress("reviewing", None, None);
-    let step = space.lock().begin_step(id, g.steps + 1, "judge", &role(Role::JudgeReview)).map_err(stored)?;
+    let step = space.lock().begin_step(id, g.steps + 1, "judge", &role(Purpose::JudgeReview)).map_err(stored)?;
     let input = JudgeInput {
         task_id: id.into(),
         user_id: cx.user_id.into(),
@@ -340,13 +340,13 @@ impl Run {
         progress: Progress<'_>,
     ) -> Result<Gathered, Failed> {
         let id = cx.generation_id;
-        let role = |r: Role| serde_json::to_value(r).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
+        let role = |r: Purpose| serde_json::to_value(r).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
         let mut notes = vec![];
         // 1. Split: the writer sees only the message.
         progress("splitting", None, None);
         let step = space
             .lock()
-            .begin_step(id, 0, "split", &role(Role::ResearchWriter))
+            .begin_step(id, 0, "split", &role(Purpose::ResearchWriter))
             .map_err(|_| Failed::new("store", "The report could not be recorded."))?;
         let system = format!(
             "You split one question into independent sub-questions for researchers who search the web. Reply with only a JSON \\
@@ -355,7 +355,7 @@ impl Run {
             l.researchers_max,
             qs.max_query_chars
         );
-        let split = call_model(cx, Role::ResearchWriter, &system, question).await;
+        let split = call_model(cx, Purpose::ResearchWriter, &system, question).await;
         let _ = space.lock().finish_step(&step, if split.is_ok() { "done" } else { "stopped" }, None, split.as_ref().map_or(0, |s| s.1));
         let (reply, tokens) = split?;
         self.tokens += tokens;
@@ -369,7 +369,7 @@ impl Run {
         let share = (l.tool_calls / n).max(1);
         let mut steps = vec![];
         for i in 0..subs.len() {
-            let s = space.lock().begin_step(id, i as u32 + 1, "research", &role(Role::ResearchResearcher));
+            let s = space.lock().begin_step(id, i as u32 + 1, "research", &role(Purpose::ResearchResearcher));
             steps.push(s.map_err(|_| Failed::new("store", "The report could not be recorded."))?);
         }
         let stop = AtomicBool::new(false);
@@ -472,7 +472,7 @@ async fn research_one(cx: &Ctx<'_>, mcp: &McpClient, question: &str, share: u32,
         "You propose web search queries for one question. Reply with only a JSON array of at most {MAX_QUERIES} strings, each at \
          most 200 characters, and nothing else."
     );
-    let Ok((reply, t)) = call_model(cx, Role::ResearchResearcher, &system, question).await.inspect_err(|f| ended(f, stop)) else {
+    let Ok((reply, t)) = call_model(cx, Purpose::ResearchResearcher, &system, question).await.inspect_err(|f| ended(f, stop)) else {
         return d;
     };
     d.tokens += t;
@@ -548,7 +548,7 @@ async fn research_one(cx: &Ctx<'_>, mcp: &McpClient, question: &str, share: u32,
         tetera_proto::mcp::DATAMARK
     );
     let system = "You summarise web pages for a research report, faithfully and briefly.";
-    if let Ok((text, t)) = call_model(cx, Role::ResearchResearcher, system, &message).await.inspect_err(|f| ended(f, stop)) {
+    if let Ok((text, t)) = call_model(cx, Purpose::ResearchResearcher, system, &message).await.inspect_err(|f| ended(f, stop)) {
         d.tokens += t;
         d.read = pages.iter().map(|(i, _)| *i).collect();
         d.summary = Some(text.chars().take(l.summary_tokens as usize * 4).collect());

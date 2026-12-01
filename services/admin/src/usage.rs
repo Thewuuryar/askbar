@@ -68,7 +68,10 @@ fn aggregate(traces: &[Vec<Value>], since: i64, price_of: PriceOf) -> (Vec<Value
                 (Some("tool"), "fetch") => days.entry(day).or_default().fetches += 1,
                 (Some("gate"), "quick_search_refused" | "quick_search_approval") => days.entry(day).or_default().refusals += 1,
                 (Some("turn"), _) => {
-                    let Some(role) = ROLES.into_iter().find(|r| s["attrs"]["role"] == *r) else { continue };
+                    // `purpose` is the old role name; a span from before plan E6.1 carries it in `role`.
+                    let attrs = &s["attrs"];
+                    let purpose = if attrs["purpose"].is_null() { &attrs["role"] } else { &attrs["purpose"] };
+                    let Some(role) = ROLES.into_iter().find(|r| *purpose == *r) else { continue };
                     let n = |k: &str| s[k].as_i64();
                     let r = roles.entry((day, role)).or_default();
                     r.turns += 1;

@@ -5,7 +5,7 @@
 mod common;
 use reqwest::Method as M;
 use serde_json::json;
-use tetera_proto::gateway::Role;
+use tetera_proto::gateway::Purpose;
 
 async fn config(t: &common::T) -> tetera_proto::gateway::GatewayConfig {
     let db = t.admin.db.lock().await;
@@ -54,7 +54,7 @@ async fn pins_round_trip_need_an_approved_model_are_audited_and_only_approved_on
     let (_, list) = t.call(M::GET, roles, json!(null)).await;
     assert_eq!(list[1], json!({ "role": "search.query", "pin": pin, "approved": true }));
     let before = config(&t).await;
-    assert_eq!(before.role_pins.get(&Role::SearchQuery).map(String::as_str), Some(format!("{pid}/gpt-x").as_str()));
+    assert_eq!(before.role_pins.get(&Purpose::SearchQuery).map(String::as_str), Some(format!("{pid}/gpt-x").as_str()));
 
     // The three research roles pin like the others, are listed, and reach the gateway.
     for r in ["research.researcher", "research.writer", "judge.review"] {
@@ -64,7 +64,7 @@ async fn pins_round_trip_need_an_approved_model_are_audited_and_only_approved_on
     assert_eq!(list[5], json!({ "role": "judge.review", "pin": pin, "approved": true }));
     let pins = config(&t).await.role_pins;
     assert_eq!(pins.len(), 4);
-    assert!([Role::ResearchResearcher, Role::ResearchWriter, Role::JudgeReview].iter().all(|r| pins.contains_key(r)));
+    assert!([Purpose::ResearchResearcher, Purpose::ResearchWriter, Purpose::JudgeReview].iter().all(|r| pins.contains_key(r)));
 
     // Audited with the role and the model, no more.
     let rows = t.rig.rows("SELECT outcome, detail_json FROM admin_actions WHERE category = 'roles' ORDER BY at, rowid");

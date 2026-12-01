@@ -1,5 +1,6 @@
-//! The model pinned to each role (plan W4.2, P5B.3): each of the six roles of the `Role` enum uses one approved model.
-//! The pins go to `model-gateway` in `PUT /config` (`role_pins`), which uses them for a request that names a role. A pin
+//! The model pinned to each role (plan W4.2, P5B.3): each of the six `Purpose`s, the old role names, uses one approved
+//! model; plan E6.2 re-keys the pins to the six `Role`s. The pins go to `model-gateway` in `PUT /config` (`role_pins`),
+//! which uses them for a request that names a role. A pin
 //! whose model is no longer approved stays listed, marked not approved, and is not pushed. Each change is an audited admin
 //! action (role and `provider/model`, no more), refused when the record cannot be appended.
 
@@ -10,14 +11,20 @@ use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use tetera_proto::gateway::Role;
+use tetera_proto::gateway::Purpose;
 use tetera_proto::{CatalogEntry, ErrorCode};
 
 /// Every role, in the order the page lists them.
-const ROLES: [Role; 6] =
-    [Role::ChatManual, Role::SearchQuery, Role::SearchWriter, Role::ResearchResearcher, Role::ResearchWriter, Role::JudgeReview];
+const ROLES: [Purpose; 6] = [
+    Purpose::ChatManual,
+    Purpose::SearchQuery,
+    Purpose::SearchWriter,
+    Purpose::ResearchResearcher,
+    Purpose::ResearchWriter,
+    Purpose::JudgeReview,
+];
 
-fn name(r: Role) -> String {
+fn name(r: Purpose) -> String {
     serde_json::to_value(r).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
 }
 
@@ -26,7 +33,7 @@ fn internal<E>(_: E) -> Failure {
     err(StatusCode::INTERNAL_SERVER_ERROR, "The admin could not read or store the role pins.")
 }
 
-fn parse(role: &str) -> Result<Role, Failure> {
+fn parse(role: &str) -> Result<Purpose, Failure> {
     serde_json::from_value(role.into()).map_err(|_| err(StatusCode::NOT_FOUND, "No such role."))
 }
 
@@ -56,7 +63,7 @@ fn saved(conn: &Connection) -> rusqlite::Result<BTreeMap<String, Pin>> {
 }
 
 /// The pins the gateway is given, `provider/model` per role: only those whose model is still approved.
-pub fn pushed(conn: &Connection) -> rusqlite::Result<BTreeMap<Role, String>> {
+pub fn pushed(conn: &Connection) -> rusqlite::Result<BTreeMap<Purpose, String>> {
     let mut out = BTreeMap::new();
     for (role, pin) in saved(conn)? {
         if let (Ok(role), true) = (parse(&role), approved(conn, &pin)?) {

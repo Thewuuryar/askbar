@@ -346,7 +346,7 @@ async fn a_judge_that_is_down_unpinned_malformed_or_over_the_cap_gives_the_note_
                 s.task_limits.token_cap = 20_000;
             }
             if case == "unpinned" {
-                rig.unpin(tetera_proto::gateway::Role::JudgeReview);
+                rig.unpin(tetera_proto::gateway::Purpose::JudgeReview);
             }
         })
         .await;
@@ -408,7 +408,7 @@ async fn without_the_setting_the_permission_or_the_pins_the_reply_is_plain_with_
         let t = start(if case == "tools" { &["search"] } else { &["search", "fetch"] }, SPLIT2, |s, rig| {
             s.research_enabled = case != "off";
             if case == "unpinned" {
-                rig.unpin(tetera_proto::gateway::Role::ResearchWriter);
+                rig.unpin(tetera_proto::gateway::Purpose::ResearchWriter);
             }
         })
         .await;

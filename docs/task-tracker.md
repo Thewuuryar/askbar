@@ -7,7 +7,7 @@ A step is `[x]` only when its box is ticked on `main`. A step whose branch or pu
 | Plan | Completed | In progress | Not started | Total |
 | --- | --- | --- | --- | --- |
 | [Refactor](plan-refactor.md) | 37 | 0 | 0 | 37 |
-| [Standards](plan-standards.md) | 0 | 11 | 50 | 61 |
+| [Standards](plan-standards.md) | 0 | 12 | 49 | 61 |
 | [Order of work and web search](plan-priorities.md) | 11 | 0 | 0 | 11 |
 | [Audit viewer](plan-audit-viewer.md) | 4 | 0 | 5 | 9 |
 | [Tiered routing Phase 0: records and docs](plan-tiered-routing/phase-0-docs.md) | 3 | 0 | 14 | 17 |
@@ -23,7 +23,7 @@ A step is `[x]` only when its box is ticked on `main`. A step whose branch or pu
 | [Tiered routing Phase 10: script library](plan-tiered-routing/phase-10-script-library.md) | 0 | 0 | 10 | 10 |
 | [PII detection and redaction](plan-pii-redaction.md) | 11 | 0 | 0 | 11 |
 | [Context checks and canaries](plan-canaries.md) | 9 | 0 | 0 | 9 |
-| **Total** | **160** | **11** | **208** | **379** |
+| **Total** | **160** | **12** | **207** | **379** |
 
 ## Completed (160)
 
@@ -217,7 +217,7 @@ A step is `[x]` only when its box is ticked on `main`. A step whose branch or pu
 - [x] **[C3.2](plan-canaries.md)** alert on truncated context
 - [x] **[C3.3](plan-canaries.md)** context canary checkbox
 
-## In progress (11)
+## In progress (12)
 
 The S1 standards-checks steps are on branch `ci/standards-checks`.
 
@@ -234,13 +234,13 @@ The S1 standards-checks steps are on branch `ci/standards-checks`.
 - [ ] **[U1.3](plan-standards.md)** add ESLint with noInlineConfig and suppressions
 - [ ] **[U1.4](plan-standards.md)** trim check-ui-tokens.sh and add the AGENTS.md UI lines
 - [ ] **[E1.1](plan-standards.md)** finish ProviderKind where a String remains
+- [ ] **[E6.1](plan-standards.md)** six roles with serde aliases and a purpose span
 
-## Not started (208)
+## Not started (207)
 
 ### Standards
 - [ ] **[U0.4](plan-standards.md)** commit the first visual baselines
 - [ ] **[E1.2](plan-standards.md)** drop the provider type CHECK with a table rebuild
-- [ ] **[E6.1](plan-standards.md)** six roles with serde aliases and a purpose span
 - [ ] **[E6.2](plan-standards.md)** turn role pins into weighted lists
 - [ ] **[E6.3](plan-standards.md)** the roles UI and docs for six roles
 - [ ] **[E3.1](plan-standards.md)** a Feature enum and per-feature settings booleans

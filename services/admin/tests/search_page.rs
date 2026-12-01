@@ -90,7 +90,7 @@ fn span(kind: &str, name: &str, status: &str, at: i64, role: Option<&str>, token
         "kind": kind, "name": name, "status": status, "started_at": at, "provider_id": null,
         "tokens_in": tokens.map(|t| t.0), "tokens_out": tokens.map(|t| t.1), "tokens_cached": tokens.map(|_| 0),
         // What a real span may carry: a query must never come out of the admin.
-        "attrs": { "role": role, "query": SECRET, "url": "https://r.example/secret" },
+        "attrs": { "role": role.map(|_| "worker"), "purpose": role, "query": SECRET, "url": "https://r.example/secret" },
     })
 }
 
@@ -105,11 +105,14 @@ async fn auditor_stub(now: i64) -> String {
         assert_eq!(id, "t1", "a trace outside the window is not read");
         let mut attempt = span("attempt", "provider", "done", now - 60, None, None);
         attempt["provider_id"] = json!("p1");
+        // A span from before the six roles has the old name in `role` and no `purpose`.
+        let mut judge = span("turn", "chat", "done", now - 25, Some("judge.review"), Some((200_000, 0)));
+        judge["attrs"] = json!({ "role": "judge.review" });
         Json(json!([
             span("turn", "chat", "done", now - 60, Some("search.query"), Some((1_000_000, 250_000))),
             attempt,
             span("turn", "chat", "done", now - 30, Some("search.writer"), Some((500_000, 0))),
-            span("turn", "chat", "done", now - 25, Some("judge.review"), Some((200_000, 0))),
+            judge,
             span("turn", "chat", "done", now - 20, None, Some((9_000_000, 9_000_000))),
             span("tool", "search", "ok", now - 50, None, None),
             span("tool", "search", "error", now - 49, None, None),

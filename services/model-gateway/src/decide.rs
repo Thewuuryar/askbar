@@ -1,7 +1,7 @@
 //! `POST /decide` (plan step P5.6): the judge reads a research draft and approves it or refuses it with a reason code.
 //!
-//! One model call through the same turn path as `/chat`, with the role `judge.review`, so the pin, the kill switch, the
-//! pause, the budget and the task cap apply as for any call. The turn span carries the role, the verdict and the reason
+//! One model call through the same turn path as `/chat`, with the purpose `judge.review`, so the pin, the kill switch, the
+//! pause, the budget and the task cap apply as for any call. The turn span carries the role, the purpose, the verdict and the reason
 //! code, never text; the prompt and the reply are sealed payloads on it. The judge fails closed: only a reply that is
 //! exactly `{"verdict":"approve"}` approves, a malformed one is a refusal (`bad_format`), and every other failure is an
 //! error the caller must treat as a refusal. Only `decision: judge` is taken until P5.8.
@@ -11,7 +11,7 @@ use axum::extract::State;
 use axum::Json;
 use std::sync::Arc;
 use tetera_proto::decide::{DecideRequest, DecideResponse, Decision};
-use tetera_proto::gateway::{pinned_model, ChatEvent, ChatMessage, ChatRequest, Role};
+use tetera_proto::gateway::{pinned_model, ChatEvent, ChatMessage, ChatRequest, Purpose};
 use tetera_proto::http::{default_detail, ApiError};
 use tetera_proto::research::{JudgeInput, JudgeOutput, JudgeReason};
 use tetera_proto::ErrorCode;
@@ -84,7 +84,7 @@ pub async fn decide(State(gw): State<Arc<Gateway>>, Json(req): Json<DecideReques
     let mut chat = ChatRequest {
         provider_id: String::new(),
         model: String::new(),
-        role: Some(Role::JudgeReview),
+        role: Some(Purpose::JudgeReview),
         user_id: user,
         client_id: None,
         space_id: None,

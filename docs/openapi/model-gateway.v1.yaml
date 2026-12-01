@@ -850,7 +850,7 @@ components:
           description: The catalog's default, `provider/model`. Present exactly when the catalog is not empty, and one of its models.
         role_pins:
           type: object
-          description: The model each role uses, `provider/model`, keyed by role (plan W4.1). Left out while empty.
+          description: The model each purpose uses, `provider/model`, keyed by the old role name (plan W4.1; plan E6.2 re-keys it to the six roles). Left out while empty.
           additionalProperties:
             type: string
           propertyNames:
@@ -908,7 +908,7 @@ components:
         role:
           type: string
           enum: [chat.manual, search.query, search.writer, research.researcher, research.writer, judge.review]
-          description: What the request is for. A role with no model pinned is refused (`400 role_not_pinned`). Absent means none.
+          description: What the request is for, by the old role name (the call's purpose). A purpose with no model pinned is refused (`400 role_not_pinned`). Absent means none. The turn and attempt spans carry it as `purpose` and carry the six-role word (`chat`, `writer`, `worker`, `planner`, `judge`, `decider`) as `role`.
         user_id:
           type: string
         client_id:

@@ -110,7 +110,7 @@ Branch `refactor/extension-foundations`. PR title `refactor(proto): extension fo
   Do: a new migration drops the `CHECK (type IN ('openai','anthropic'))`, which needs a table rebuild. Append; never edit an earlier migration.
   Accept: the rebuild migration runs; `cargo test` passes; the CHECK is gone.
 
-- [ ] **E6.1** `refactor(proto): six roles with serde aliases and a purpose span` · worker
+- [x] **E6.1** `refactor(proto): six roles with serde aliases and a purpose span` · worker
   Files: `crates/tetera-proto/src/gateway.rs`, tests.
   Do: `Role` with six variants — chat, writer, worker, planner, judge, decider. Old names parse via `#[serde(alias)]`. Each call keeps a `purpose` on its span.
   Accept: old config and request JSON parse unchanged; `cargo test` passes.
