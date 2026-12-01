@@ -56,7 +56,7 @@ Branch `ci/standards-checks`. PR title `ci(ci): add the standards checks with sh
   Do: one admin test on LIMITS: `min <= default <= max` per row and unique group names. Written now to guard C1's rows.
   Accept: the test passes and fails when a C1 row breaks the invariant.
 
-- [ ] **U0.1** `chore(deps): pin playwright exactly and add @playwright/test` · worker
+- [x] **U0.1** `chore(deps): pin playwright exactly and add @playwright/test` · worker
   Files: `package.json`, `clients/desktop/package.json`.
   Do: pin `playwright` to an exact version in both files and add `@playwright/test` at the matching version (same project as playwright).
   Accept: both lockfiles resolve the pinned version; `playwright` and `@playwright/test` agree.
