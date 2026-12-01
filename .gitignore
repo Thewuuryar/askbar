@@ -11,3 +11,6 @@ data-staging/
 
 # The throwaway crate scripts/check-deny-fixture.sh makes
 .deny-fixture/
+
+# Visual regression test output (baselines live in tests/visual/snapshots and are committed separately).
+tests/visual/output/
