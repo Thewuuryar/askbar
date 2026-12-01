@@ -133,7 +133,12 @@ async fn complete_reply_is_streamed_and_saved_in_full() {
         "{:?}",
         events[1]
     );
-    assert!(matches!(events.last().unwrap(), (n, ChatEvent::Done) if n == "done"));
+    assert!(
+        matches!(events.last().unwrap(), (n, ChatEvent::Done) if n == "done"),
+        "last event {:?}, generations {:?}",
+        events.last(),
+        t.generations()
+    );
     let mut reply = String::new();
     for (name, e) in &events[2..events.len() - 1] {
         let ChatEvent::Delta { text } = e else { panic!("unexpected {e:?}") };
