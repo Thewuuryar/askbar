@@ -86,7 +86,7 @@ Branch `ci/standards-checks`. PR title `ci(ci): add the standards checks with sh
   Do: pin Stylelint exactly. Core rules only: per-property-family allowed lists, `color-no-hex`, `color-named`, colour-function disallowed list, breakpoint value list, with per-UI overrides (desktop may use only base + `--d-*`). Bulk suppressions are the shrink-only baseline; `reportDisableComments` refuses disable comments.
   Accept: `npx stylelint` passes on the suppressions and fails on a new literal.
 
-- [ ] **U1.3** `ci(ci): add ESLint with noInlineConfig and suppressions` · worker
+- [x] **U1.3** `ci(ci): add ESLint with noInlineConfig and suppressions` · worker
   Files: `package.json`, `clients/desktop/package.json`, ESLint config, new `eslint-suppressions.json`.
   Do: pin ESLint exactly. `no-restricted-syntax` only: string literals assigned to `*.style.*`, `+ 'px'` on a number, `style=` in a string. Bulk suppressions as the baseline; `linterOptions.noInlineConfig`.
   Accept: `npx eslint` passes on the suppressions and fails on a new literal.
