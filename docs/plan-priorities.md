@@ -11,6 +11,7 @@ This file decides **order** and the few things the order changes. Each track's o
 | # | Track | Plan | Delivers | Status |
 | --- | --- | --- | --- | --- |
 | 0 | Refactor | [plan-refactor.md](plan-refactor.md) | Less duplicated code, before track 1 adds three services, new links and new checks on top of it. No behaviour change | done |
+| — | Standards | [plan-standards.md](plan-standards.md) | The checks, constants, UI tokens and extension foundations the other tracks build on. Runs first, interleaved with track 1; the exact place is an open owner decision | proposed |
 | 1 | Web search | this file, then the [tiered routing](plan-tiered-routing.md) and [audit viewer](plan-audit-viewer.md) steps it names | Step records, search and fetch through the MCP gateway, quick search in chat, then research reports and the judge | in progress |
 | 2 | PII detection and redaction | [plan-pii-redaction.md](plan-pii-redaction.md) | Placeholders out, real values back, blocked secrets, PII checks on search queries | PR open |
 | 3 | Context checks and canaries | [plan-canaries.md](plan-canaries.md) | Stop reasons, context limits, the echo canary, leak tripwire, injection markers on fetched pages | not started |
@@ -59,6 +60,7 @@ Every plan in reading order. Each carries a `Previous / Next / Tracker` line at 
 | 21 | [plan-single-image.md](plan-single-image.md) | proposed, no steps (G-R2) | not started |
 | 22 | [plan-release-branches.md](plan-release-branches.md) | proposed, no steps | not started |
 | 23 | [plan-admin-redesign.md](plan-admin-redesign.md) | finished, kept as the redesign record | done |
+| 24 | [plan-standards.md](plan-standards.md) | standards, proposed | proposed |
 
 Not plans, so outside the order: [orchestration.md](orchestration.md) (how every plan runs) and [design-tiered-routing.md](design-tiered-routing.md) (the design the tiered routing plan cites; it stays in `docs/` beside it).
 

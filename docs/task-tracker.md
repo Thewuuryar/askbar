@@ -7,6 +7,7 @@ A step is `[x]` only when its box is ticked on `main`. A step whose branch or pu
 | Plan | Completed | In progress | Not started | Total |
 | --- | --- | --- | --- | --- |
 | [Refactor](plan-refactor.md) | 37 | 0 | 0 | 37 |
+| [Standards](plan-standards.md) | 0 | 0 | 46 | 46 |
 | [Order of work and web search](plan-priorities.md) | 11 | 0 | 0 | 11 |
 | [Audit viewer](plan-audit-viewer.md) | 4 | 0 | 5 | 9 |
 | [Tiered routing Phase 0: records and docs](plan-tiered-routing/phase-0-docs.md) | 3 | 0 | 14 | 17 |
@@ -22,7 +23,7 @@ A step is `[x]` only when its box is ticked on `main`. A step whose branch or pu
 | [Tiered routing Phase 10: script library](plan-tiered-routing/phase-10-script-library.md) | 0 | 0 | 10 | 10 |
 | [PII detection and redaction](plan-pii-redaction.md) | 11 | 0 | 0 | 11 |
 | [Context checks and canaries](plan-canaries.md) | 9 | 0 | 0 | 9 |
-| **Total** | **160** | **0** | **158** | **318** |
+| **Total** | **160** | **0** | **204** | **364** |
 
 ## Completed (160)
 
@@ -220,7 +221,56 @@ A step is `[x]` only when its box is ticked on `main`. A step whose branch or pu
 
 Nothing: no step has an open branch or pull request.
 
-## Not started (158)
+## Not started (204)
+
+### Standards
+
+- [ ] **[C0](plan-standards.md)** add the constants check with a shrink-only baseline
+- [ ] **[U0](plan-standards.md)** pin playwright and add the visual regression tests
+- [ ] **[U1](plan-standards.md)** add Stylelint and ESLint with suppressions
+- [ ] **[E1](plan-standards.md)** finish ProviderKind and drop the type check
+- [ ] **[E6](plan-standards.md)** six roles with serde aliases and weighted pins
+- [ ] **[E3](plan-standards.md)** a table-driven feature switch
+- [ ] **[E4](plan-standards.md)** one manifest for tools, handlers and upstream servers
+- [ ] **[E2](plan-standards.md)** setup gaps endpoint and server-side SETUP_GAPS
+- [ ] **[C1](plan-standards.md)** one constants file with re-exports
+- [ ] **[C1.1](plan-standards.md)** audit retention bounds in one place
+- [ ] **[C1.2](plan-standards.md)** generation timeout bounds in one place
+- [ ] **[C1.3](plan-standards.md)** history turns maximum in one place
+- [ ] **[C1.4](plan-standards.md)** query length in one place
+- [ ] **[C1.5](plan-standards.md)** pairing code TTL in one place
+- [ ] **[C1.6](plan-standards.md)** passphrase minimum in one place
+- [ ] **[C1.7](plan-standards.md)** sealed payload cap in one place
+- [ ] **[C1.8](plan-standards.md)** display bounds in constants only
+- [ ] **[C1.9](plan-standards.md)** backup keep bounds in constants only
+- [ ] **[C1.10](plan-standards.md)** sign-in and passphrase lockout in constants only
+- [ ] **[C1.11](plan-standards.md)** trace page cap in one place
+- [ ] **[C1.12](plan-standards.md)** auditor URL default in one place
+- [ ] **[C2.1](plan-standards.md)** server literals into the constants file
+- [ ] **[C2.2](plan-standards.md)** admin literals into the constants file
+- [ ] **[C2.3](plan-standards.md)** model-gateway literals into the constants file
+- [ ] **[C2.4](plan-standards.md)** mcp-gateway literals into the constants file
+- [ ] **[C2.5](plan-standards.md)** auditor literals into the constants file
+- [ ] **[C2.6](plan-standards.md)** alerter literals into the constants file
+- [ ] **[C2.7](plan-standards.md)** supervisor literals into the constants file
+- [ ] **[C2.8](plan-standards.md)** proxy literals and drop the baseline
+- [ ] **[U2.1](plan-standards.md)** admin border and focus widths onto tokens
+- [ ] **[U2.2](plan-standards.md)** admin spacing, breakpoints and radii onto tokens
+- [ ] **[U2.3](plan-standards.md)** admin colours and text onto tokens
+- [ ] **[U4.1](plan-standards.md)** admin createElement calls onto ui.el
+- [ ] **[U4.2](plan-standards.md)** notifications template onto macros
+- [ ] **[U4.3](plan-standards.md)** providers template onto macros
+- [ ] **[U4.4](plan-standards.md)** base template onto macros
+- [ ] **[U4.5](plan-standards.md)** the component catalogue test and components.md fix
+- [ ] **[U3.1](plan-standards.md)** split the shared and admin token files
+- [ ] **[U3.2](plan-standards.md)** desktop tokens and popup CSS
+- [ ] **[U3.3](plan-standards.md)** desktop components.js and live.html
+- [ ] **[U3.4](plan-standards.md)** ui-ux token split and desktop-components
+- [ ] **[E5](plan-standards.md)** the extension points table and its test
+- [ ] **[C5](plan-standards.md)** the constants and tunables section
+- [ ] **[U5](plan-standards.md)** ui-ux targets, writing, focus and fixes
+- [ ] **[P5](plan-standards.md)** plan-admin-redesign token wording
+- [ ] **[CI](plan-standards.md)** the standards workflows and required checks
 
 ### Audit viewer (tracks 1 and 5)
 
