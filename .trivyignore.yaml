@@ -22,6 +22,9 @@ vulnerabilities:
   - id: CVE-2026-78661
     statement: golang.org/x/net v0.60.0 inside CLIProxyAPI's binary in the third-party cpa image; a denial of service in the HTML parser; the fix is in a CLIProxyAPI release, so the pin moves when one has it (our own Caddy build has it raised in the Dockerfile)
     expired_at: 2026-12-12
+  - id: CVE-2026-135388
+    statement: pion/dtls v3.1.5 inside CLIProxyAPI's binary in the third-party cpa image; a peer-impersonation flaw in the DTLS handshake, reachable only on the internal cpa-admin and cpa-gateway networks and from the providers it calls; the fix is in a CLIProxyAPI release, and none carries it yet (v8.1.10, the latest, still bundles v3.1.5), so the pin moves when one has it
+    expired_at: 2027-01-01
   # Debian 12 packages in every image built on debian:bookworm-slim (and the cpa image's own base). Debian has fixed them in its security
   # archive, but the newest bookworm-slim (24 Nov 2026) still ships the old versions. Our binaries link only libc, libm and
   # libgcc_s (checked with ldd) and no container authenticates anyone; CLIProxyAPI in the cpa image was not checked. Look again when
