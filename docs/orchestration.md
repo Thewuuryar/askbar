@@ -117,6 +117,19 @@ Default to Haiku. A step names its model, and the orchestrator may move a Haiku 
 
 If a Haiku step turns out to need judgment, move it to Sonnet. Do not ask Haiku twice.
 
+### OpenChamber models
+
+When OpenChamber runs this repo instead of Claude Code, the same classes map to its lite models:
+
+| Class | OpenChamber model |
+| --- | --- |
+| Orchestrator | `lite/planner` in the owner's session; `lite/deep` leads a stage |
+| Sonnet-class steps | `lite/worker` |
+| Haiku-class steps | `lite/fast` |
+| Reviews of migrations and security | `lite/deep` |
+
+A plan names a step `worker` or `fast`, and marks a step with a migration or that touches audit or approval for review by `deep`. The Haiku and Sonnet names above stay valid for Claude Code.
+
 ## Retries
 
 - When a check fails, the same agent gets one fix attempt.
