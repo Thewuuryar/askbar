@@ -1,0 +1,68 @@
+/** @type {import('stylelint').Config} */
+export default {
+  ignoreFiles: ['**/tokens.css'],
+  reportDisables: true,
+  rules: {
+    'color-no-hex': true,
+    'color-named': 'never',
+    'function-disallowed-list': ['rgb', 'rgba', 'hsl', 'hsla'],
+    'media-feature-name-value-allowed-list': {
+      'min-width': ['761px', '1000px'],
+      'max-width': ['359px', '560px', '760px', '1279px', '1397px', '1757px'],
+    },
+  },
+  overrides: [
+    {
+      files: ['clients/desktop/ui/**/*.css'],
+      rules: {
+        'declaration-property-value-allowed-list': {
+          'color': [String.raw`/^var\(--(?:bg|card|surface-2|hover-bg-2|hover-bg|hover-shift|fg|muted|line|field-border|accent|accent-fg|accent-soft|code-bg|danger|danger-soft|good|shadow|d-[^)]+)\)$|^color-mix\(.*\)$/`],
+          'background': [String.raw`/^var\(--(?:bg|card|surface-2|hover-bg-2|hover-bg|hover-shift|fg|muted|line|field-border|accent|accent-fg|accent-soft|code-bg|danger|danger-soft|good|shadow|d-[^)]+)\)$|^color-mix\(.*\)$/`],
+          'background-color': [String.raw`/^var\(--(?:bg|card|surface-2|hover-bg-2|hover-bg|hover-shift|fg|muted|line|field-border|accent|accent-fg|accent-soft|code-bg|danger|danger-soft|good|shadow|d-[^)]+)\)$|^color-mix\(.*\)$/`],
+          'border-color': [String.raw`/^var\(--(?:bg|card|surface-2|hover-bg-2|hover-bg|hover-shift|fg|muted|line|field-border|accent|accent-fg|accent-soft|code-bg|danger|danger-soft|good|shadow|d-[^)]+)\)$|^color-mix\(.*\)$/`],
+          'box-shadow': [String.raw`/^var\(--(?:bg|card|surface-2|hover-bg-2|hover-bg|hover-shift|fg|muted|line|field-border|accent|accent-fg|accent-soft|code-bg|danger|danger-soft|good|shadow|d-[^)]+)\)$|^color-mix\(.*\)$/`],
+          'fill': [String.raw`/^var\(--(?:bg|card|surface-2|hover-bg-2|hover-bg|hover-shift|fg|muted|line|field-border|accent|accent-fg|accent-soft|code-bg|danger|danger-soft|good|shadow|d-[^)]+)\)$|^color-mix\(.*\)$/`],
+          'stroke': [String.raw`/^var\(--(?:bg|card|surface-2|hover-bg-2|hover-bg|hover-shift|fg|muted|line|field-border|accent|accent-fg|accent-soft|code-bg|danger|danger-soft|good|shadow|d-[^)]+)\)$|^color-mix\(.*\)$/`],
+          'border-width': [String.raw`/^(?:var\(--(?:line-w|focus-w)\)|0)$/`],
+          'outline-width': [String.raw`/^(?:var\(--(?:line-w|focus-w)\)|0)$/`],
+          'padding': [String.raw`/^(?:(?:var\(--d-space-[^)]+\)|0)(?:\s+(?:var\(--d-space-[^)]+\)|0))*)$/`],
+          'margin': [String.raw`/^(?:(?:var\(--d-space-[^)]+\)|0)(?:\s+(?:var\(--d-space-[^)]+\)|0))*)$/`],
+          'gap': [String.raw`/^(?:(?:var\(--d-space-[^)]+\)|0)(?:\s+(?:var\(--d-space-[^)]+\)|0))*)$/`],
+          'inset': [String.raw`/^(?:(?:var\(--d-space-[^)]+\)|0)(?:\s+(?:var\(--d-space-[^)]+\)|0))*)$/`],
+          'top': [String.raw`/^(?:var\(--d-space-[^)]+\)|0)$/`],
+          'right': [String.raw`/^(?:var\(--d-space-[^)]+\)|0)$/`],
+          'bottom': [String.raw`/^(?:var\(--d-space-[^)]+\)|0)$/`],
+          'left': [String.raw`/^(?:var\(--d-space-[^)]+\)|0)$/`],
+          'font-size': [String.raw`/^var\(--d-text-[^)]+\)$/`],
+          'border-radius': [String.raw`/^var\(--d-radius-[^)]+\)$/`],
+        },
+      },
+    },
+    {
+      files: ['services/admin/src/ui/**/*.css'],
+      rules: {
+        'declaration-property-value-allowed-list': {
+          'color': [String.raw`/^var\(--[^)]+\)$|^color-mix\(.*\)$/`],
+          'background': [String.raw`/^var\(--[^)]+\)$|^color-mix\(.*\)$/`],
+          'background-color': [String.raw`/^var\(--[^)]+\)$|^color-mix\(.*\)$/`],
+          'border-color': [String.raw`/^var\(--[^)]+\)$|^color-mix\(.*\)$/`],
+          'box-shadow': [String.raw`/^var\(--[^)]+\)$|^color-mix\(.*\)$/`],
+          'fill': [String.raw`/^var\(--[^)]+\)$|^color-mix\(.*\)$/`],
+          'stroke': [String.raw`/^var\(--[^)]+\)$|^color-mix\(.*\)$/`],
+          'border-width': [String.raw`/^(?:var\(--(?:line-w|focus-w)\)|0)$/`],
+          'outline-width': [String.raw`/^(?:var\(--(?:line-w|focus-w)\)|0)$/`],
+          'padding': [String.raw`/^(?:(?:var\(--space-[^)]+\)|0)(?:\s+(?:var\(--space-[^)]+\)|0))*)$/`],
+          'margin': [String.raw`/^(?:(?:var\(--space-[^)]+\)|0)(?:\s+(?:var\(--space-[^)]+\)|0))*)$/`],
+          'gap': [String.raw`/^(?:(?:var\(--space-[^)]+\)|0)(?:\s+(?:var\(--space-[^)]+\)|0))*)$/`],
+          'inset': [String.raw`/^(?:(?:var\(--space-[^)]+\)|0)(?:\s+(?:var\(--space-[^)]+\)|0))*)$/`],
+          'top': [String.raw`/^(?:var\(--space-[^)]+\)|0)$/`],
+          'right': [String.raw`/^(?:var\(--space-[^)]+\)|0)$/`],
+          'bottom': [String.raw`/^(?:var\(--space-[^)]+\)|0)$/`],
+          'left': [String.raw`/^(?:var\(--space-[^)]+\)|0)$/`],
+          'font-size': [String.raw`/^var\(--text-[^)]+\)$/`],
+          'border-radius': [String.raw`/^var\(--radius-(?:control|card)\)$/`],
+        },
+      },
+    },
+  ],
+};

@@ -81,7 +81,7 @@ Branch `ci/standards-checks`. PR title `ci(ci): add the standards checks with sh
   Do: decide and add `--line-w: 1px`, `--focus-w: 2px`, `--leading` to the shared token file (both copies).
   Accept: the two token copies stay byte-identical; `scripts/check-ui-tokens.sh` passes.
 
-- [ ] **U1.2** `ci(ci): add Stylelint with per-UI overrides and suppressions` · worker · after U1.1
+- [x] **U1.2** `ci(ci): add Stylelint with per-UI overrides and suppressions` · worker · after U1.1
   Files: `package.json`, `clients/desktop/package.json`, Stylelint config, new `stylelint-suppressions.json`.
   Do: pin Stylelint exactly. Core rules only: per-property-family allowed lists, `color-no-hex`, `color-named`, colour-function disallowed list, breakpoint value list, with per-UI overrides (desktop may use only base + `--d-*`). Bulk suppressions are the shrink-only baseline; `reportDisableComments` refuses disable comments.
   Accept: `npx stylelint` passes on the suppressions and fails on a new literal.

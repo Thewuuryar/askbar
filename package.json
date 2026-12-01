@@ -19,6 +19,7 @@
   "devDependencies": {
     "@playwright/test": "1.65.0",
     "axe-core": "^4.10.3",
-    "playwright": "1.65.0"
+    "playwright": "1.65.0",
+    "stylelint": "18.1.0"
   }
 }

@@ -1,0 +1,21 @@
+{
+  "clients/desktop/ui/style.css": {
+    "color-no-hex": {
+      "count": 1
+    },
+    "declaration-property-value-allowed-list": {
+      "count": 118
+    }
+  },
+  "services/admin/src/ui/style.css": {
+    "declaration-property-value-allowed-list": {
+      "count": 120
+    },
+    "function-disallowed-list": {
+      "count": 3
+    },
+    "media-feature-name-value-allowed-list": {
+      "count": 1
+    }
+  }
+}
