@@ -23,8 +23,8 @@ EXEMPT_FILES = {
 }
 
 FIXED_RE = re.compile(r"//\s*fixed:\s*\S")
-# `const` or `static` item, e.g. `pub const FOO: T = ...`
-ITEM_RE = re.compile(r"^\s*(?:pub\s+)?(?:const|static)\s+\w+\s*:")
+# const or static item, e.g. pub const FOO: T = ..., also pub(crate), pub(super), pub(in path)
+ITEM_RE = re.compile(r"^\s*(?:pub(?:\s*\([^)]*\))?\s+)?(?:const|static)\s+\w+\s*:")
 # Numeric literal: decimal, hex, octal, binary, float, with optional underscores.
 NUM_RE = re.compile(
     r"^\s*-?(?:0[xX][\da-fA-F_]+|0[oO][0-7_]+|0[bB][01_]+|\d[\d_]*(?:\.[\d_]+)?(?:[eE][+-]?[\d_]+)?)\s*$"
