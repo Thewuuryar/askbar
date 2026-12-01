@@ -25,6 +25,7 @@ cargo test --workspace                 # services and crates; needs python3 (moc
 npm install && npm --prefix clients/desktop install && npx playwright install chromium
 npm test                               # docs checks, cargo tests (root and clients/desktop), markdown, UI and admin browser tests
 scripts/smoke.sh                       # end to end, no Docker
+scripts/check-constants.sh             # numbers and strings only in the two constants files
 scripts/check-isolation.sh             # needs Docker; throwaway stack
 ```
 
@@ -60,6 +61,7 @@ If you cannot run something, say so in the PR; never imply it passed.
 - **New endpoint:** follow "Adding an endpoint, end to end" in CONTRIBUTING.md. The OpenAPI test fails if a route and its file disagree.
 - **Errors:** return `ApiError` with an `ErrorCode`. Clients branch on `error`, never on prose ([ADR 0023](docs/adr/0023-api-error-format.md)).
 - **Conventions:**
+  - Constants: `services/admin/src/constants.rs` and `services/mcp-gateway/src/constants.rs` are the only two. A number or string the admin may change on the Advanced page gets `DEFAULT_*`, `MIN_*`/`MAX_*` and a row in `LIMITS`; a protocol fact or security parameter stays beside its code with `// fixed: <why>`. `scripts/check-constants.sh` fails on a literal anywhere else.
   - API paths: [ADR 0022](docs/adr/0022-api-path-conventions.md)
   - decisions and changes: [ADR 0001](docs/adr/0001-decision-records-and-change-rules.md)
   - logs and audit: [logging-and-audit.md](docs/style/logging-and-audit.md)
