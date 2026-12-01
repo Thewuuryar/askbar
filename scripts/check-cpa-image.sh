@@ -45,7 +45,7 @@ for pair in "anthropic-auth-url http://localhost:54545/callback" "codex-auth-url
 done
 [ "$(curl -s -H "$H" "$B/get-auth-status?state=nope" | field status)" = error ] && ok "an unknown state reads as status error" || bad "an unknown state does not read as status error"
 
-# v8.0.77 writes <auth-dir>/kv.db (replies, thinking) unless server.kv-store.disabled is true; the admin's config turns it off.
+# v8.1.10 writes <auth-dir>/kv.db (replies, thinking) unless server.kv-store.disabled is true; the admin's config turns it off.
 [ -z "$(find "$WORK/auth" -name 'kv.db*')" ] && [ ! -e "$WORK/auth/kv.db" ] && ok "the on-disk KV store is off: no kv.db is written" || bad "a kv.db was written to the auth directory" "$(find "$WORK/auth" -name 'kv.db*')"
 
 echo; echo "$pass passed, $failn failed"; [ "$failn" = 0 ]

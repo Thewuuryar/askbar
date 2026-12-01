@@ -616,7 +616,7 @@ Written by hand; the base images are the ones pinned by digest in the `Dockerfil
 
 ### CLIProxyAPI
 
-Copied unchanged from the LICENSE file of the upstream tag `v8.0.77` (the version the Dockerfile pins), which is the license of the code in the `tetera-cpa` image.
+Copied unchanged from the LICENSE file of the upstream tag `v8.1.10` (the version the Dockerfile pins), which is the license of the code in the `tetera-cpa` image.
 
 ```text
 MIT License

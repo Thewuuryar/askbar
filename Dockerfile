@@ -102,7 +102,7 @@ CMD ["caddy", "run", "--config", "/etc/caddy/bootstrap.Caddyfile", "--adapter", 
 # CLIProxyAPI, pinned by digest, with our supervisor as the entry point (ADR 0037). The supervisor runs it as a
 # child and restarts it when /cpa-config/config.yaml changes, when the admin writes a new value to
 # /cpa-config/restart-request, or after a crash; it opens no port. CLIProxyAPI itself is unchanged.
-FROM eceasy/cli-proxy-api:v8.0.77@sha256:2acf44fbadf9933a04e971048b4c2ddd184ce6e3ea08fc2dc25354f3a365f5ab AS cpa
+FROM eceasy/cli-proxy-api:v8.1.10@sha256:a3f676ce2cffc8075cecb2dfb9a1f532851fe36869a8d9fc3685b3e03dd09295 AS cpa
 COPY --from=build /src/target/release/tetera-cpa-supervisor /usr/local/bin/tetera-cpa-supervisor
 WORKDIR /CLIProxyAPI
 ENV TETERA_CPA_CONFIG_DIR=/cpa-config

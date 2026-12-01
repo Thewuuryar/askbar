@@ -1,7 +1,7 @@
 //! CLIProxyAPI (CPA): the admin makes its configuration and API key, connects Claude and ChatGPT accounts
 //! through CPA's own control API (no terminal), and keeps one "managed" provider pointing at it.
 //!
-//! The control API paths and shapes below are checked against the pinned image (`eceasy/cli-proxy-api:v8.0.77`, the
+//! The control API paths and shapes below are checked against the pinned image (`eceasy/cli-proxy-api:v8.1.10`, the
 //! base of the `tetera-cpa` image) by `scripts/check-cpa-image.sh`; run it after changing the pinned digest. They are all
 //! in this file, and `tests/mock_cpa` in `tetera-admin/tests/cpa.rs` states what is assumed.
 //!
@@ -59,7 +59,7 @@ fn config_yaml(api_key: &str, secret: &str, proxy: Option<&str>) -> String {
     // The same file cpa/init.sh used to write.
     let requests = proxy.map(|u| format!("requests:\n  proxy-url: \"{u}\"\n")).unwrap_or_default();
     format!(
-        "config-version: 8\nserver:\n  host: \"\"\n  port: 8317\n  # CLIProxyAPI v8.0.77 keeps replies and thinking in a local file (kv.db) unless told not to: that is an unencrypted copy of replies, and it would be in backups.\n  kv-store:\n    disabled: true\noauth:\n  auth-dir: \"/root/.cli-proxy-api\"\naccess:\n  api-keys:\n    - \"{api_key}\"\nmanagement: # names-ok: CLIProxyAPI's own config key\n  # Reachable only on the compose networks: the API port is not published to the host.\n  allow-remote: true\n  secret-key: \"{secret}\"\n{requests}"
+        "config-version: 8\nserver:\n  host: \"\"\n  port: 8317\n  # CLIProxyAPI v8.1.10 keeps replies and thinking in a local file (kv.db) unless told not to: that is an unencrypted copy of replies, and it would be in backups.\n  kv-store:\n    disabled: true\noauth:\n  auth-dir: \"/root/.cli-proxy-api\"\naccess:\n  api-keys:\n    - \"{api_key}\"\nmanagement: # names-ok: CLIProxyAPI's own config key\n  # Reachable only on the compose networks: the API port is not published to the host.\n  allow-remote: true\n  secret-key: \"{secret}\"\n{requests}"
     )
 }
 
