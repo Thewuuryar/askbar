@@ -12,6 +12,8 @@
     "test:desktop": "npm --prefix clients/desktop test",
     "mock": "python3 tests/e2e/mock_llm.py 8765",
     "shots": "node tests/e2e/page-shots.js",
+    "visual": "scripts/visual.sh",
+    "visual:update": "scripts/visual.sh --update",
     "docs": "scripts/check-docs.sh"
   },
   "devDependencies": {

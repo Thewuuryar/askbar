@@ -7,7 +7,7 @@ A step is `[x]` only when its box is ticked on `main`. A step whose branch or pu
 | Plan | Completed | In progress | Not started | Total |
 | --- | --- | --- | --- | --- |
 | [Refactor](plan-refactor.md) | 37 | 0 | 0 | 37 |
-| [Standards](plan-standards.md) | 0 | 4 | 57 | 61 |
+| [Standards](plan-standards.md) | 0 | 5 | 56 | 61 |
 | [Order of work and web search](plan-priorities.md) | 11 | 0 | 0 | 11 |
 | [Audit viewer](plan-audit-viewer.md) | 4 | 0 | 5 | 9 |
 | [Tiered routing Phase 0: records and docs](plan-tiered-routing/phase-0-docs.md) | 3 | 0 | 14 | 17 |
@@ -23,7 +23,7 @@ A step is `[x]` only when its box is ticked on `main`. A step whose branch or pu
 | [Tiered routing Phase 10: script library](plan-tiered-routing/phase-10-script-library.md) | 0 | 0 | 10 | 10 |
 | [PII detection and redaction](plan-pii-redaction.md) | 11 | 0 | 0 | 11 |
 | [Context checks and canaries](plan-canaries.md) | 9 | 0 | 0 | 9 |
-| **Total** | **160** | **4** | **215** | **379** |
+| **Total** | **160** | **5** | **214** | **379** |
 
 ## Completed (160)
 
@@ -217,7 +217,7 @@ A step is `[x]` only when its box is ticked on `main`. A step whose branch or pu
 - [x] **[C3.2](plan-canaries.md)** alert on truncated context
 - [x] **[C3.3](plan-canaries.md)** context canary checkbox
 
-## In progress (4)
+## In progress (5)
 
 The S1 standards-checks steps are on branch `ci/standards-checks`.
 
@@ -227,12 +227,11 @@ The S1 standards-checks steps are on branch `ci/standards-checks`.
 - [ ] **[C0.2](plan-standards.md)** wire the constants check into npm test and AGENTS.md
 - [ ] **[C0.3](plan-standards.md)** the LIMITS invariant test
 - [ ] **[U0.1](plan-standards.md)** pin playwright exactly and add @playwright/test
+- [ ] **[U0.2](plan-standards.md)** admin page visual tests and the update wrapper
 
-## Not started (215)
+## Not started (214)
 
 ### Standards
-
-- [ ] **[U0.2](plan-standards.md)** admin page visual tests and the update wrapper
 - [ ] **[U0.3](plan-standards.md)** popup visual tests
 - [ ] **[U0.4](plan-standards.md)** commit the first visual baselines
 - [ ] **[U1.1](plan-standards.md)** add the line-width, focus-width and leading tokens

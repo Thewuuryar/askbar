@@ -61,7 +61,7 @@ Branch `ci/standards-checks`. PR title `ci(ci): add the standards checks with sh
   Do: pin `playwright` to an exact version in both files and add `@playwright/test` at the matching version (same project as playwright).
   Accept: both lockfiles resolve the pinned version; `playwright` and `@playwright/test` agree.
 
-- [ ] **U0.2** `ci(ci): admin page visual tests and the update wrapper` · worker · after U0.1
+- [x] **U0.2** `ci(ci): admin page visual tests and the update wrapper` · worker · after U0.1
   Files: new `tests/visual/`, `scripts/`, `package.json`.
   Do: `tests/visual/` covers every admin page in `PAGE_SLUGS` at 1280 and 390 wide, light and dark, reusing `tests/e2e/page-shots.js` boot code. Mask times, counts, boot id and live chart values; fixed seed data; animation off; a few-pixels tolerance. `npm run visual` and `npm run visual:update` wrap the official Playwright Docker image pinned by digest; baselines are made and checked only inside it.
   Accept: `npm run visual` runs against the pinned image; no differences on a clean checkout.
