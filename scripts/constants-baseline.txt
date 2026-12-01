@@ -93,11 +93,11 @@
 1 services/server/src/backup.rs
 3 services/server/src/db.rs
 6 services/server/src/gateway.rs
-20 services/server/src/generation.rs
+22 services/server/src/generation.rs
 1 services/server/src/import.rs
 2 services/server/src/lib.rs
 2 services/server/src/main.rs
-6 services/server/src/quick_search.rs
+9 services/server/src/quick_search.rs
 16 services/server/src/research.rs
 4 services/server/src/snapshot.rs
 4 services/server/src/space.rs
