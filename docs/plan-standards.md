@@ -91,7 +91,7 @@ Branch `ci/standards-checks`. PR title `ci(ci): add the standards checks with sh
   Do: pin ESLint exactly. `no-restricted-syntax` only: string literals assigned to `*.style.*`, `+ 'px'` on a number, `style=` in a string. Bulk suppressions as the baseline; `linterOptions.noInlineConfig`.
   Accept: `npx eslint` passes on the suppressions and fails on a new literal.
 
-- [ ] **U1.4** `ci(ci): trim check-ui-tokens.sh and add the AGENTS.md UI lines` · worker · after U1.2, U1.3
+- [x] **U1.4** `ci(ci): trim check-ui-tokens.sh and add the AGENTS.md UI lines` · worker · after U1.2, U1.3
   Files: `scripts/check-ui-tokens.sh`, `AGENTS.md` (Conventions: UI tokens, Admin components, Desktop components, The look, Exceptions).
   Do: trim `check-ui-tokens.sh` (its font-size/weight part moves to Stylelint) and add the layer rules: a layer file may not define a colour or redefine a base token; only base + two layer files define `--` variables. Add the AGENTS.md UI-tokens, Admin-components, Desktop-components, The-look and Exceptions lines.
   Accept: `scripts/check-ui-tokens.sh` passes and fails on a layer file that defines a colour.

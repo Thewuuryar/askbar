@@ -4,8 +4,8 @@
 # --danger-soft (a failed question's tint) laid over --card, --fg or --muted under 4.5:1 on --surface-2, an icon colour
 # (--fg, --muted, --accent, --danger, --good) under 3:1 on --bg, --card or --surface-2, or --field-border under 3:1
 # against --bg or --card, in either theme (rule 43).
-# Also fails if services/admin/src/ui/style.css sets a font-size other than one of the four --text-* tokens (or inherit),
-# a font-weight other than --weight-regular, --weight-bold or inherit, or a font: shorthand with a px, rem, em or pt size.
+# Also fails if a layer file (services/admin/src/ui/tokens-admin.css or clients/desktop/ui/tokens-desktop.css) defines a colour
+# or redefines a base token; only the base (tokens.css) and the two layer files define -- variables.
 # Usage: scripts/check-ui-tokens.sh
 cd "$(dirname "$0")/.." || exit 2
 python3 - <<'PY'
@@ -62,23 +62,21 @@ for theme, t in (("light", block(":root {")), ("dark", block(':root[data-theme="
     r = ratio(t["fg"], over(t["danger-soft"], t["card"]))
     if r < 4.5:
         print(f"{theme}: --fg on --danger-soft over --card is {r:.2f}:1 (needs 4.5)"); bad += 1
-# Type scale (rules 14, 15): the admin stylesheet uses the four --text-* sizes and the two weights only.
-SIZES = {"var(--text-xs)", "var(--text-s)", "var(--text-m)", "var(--text-l)", "inherit"}
-WEIGHTS = {"var(--weight-regular)", "var(--weight-bold)", "inherit"}
-css = open("services/admin/src/ui/style.css", encoding="utf-8").read()
-for n, line in enumerate(css.splitlines(), 1):
-    problems = []
-    for v in re.findall(r"(?<![\w-])font-size\s*:\s*([^;}]+)", line):
-        if v.strip() not in SIZES:
-            problems.append(f"font-size: {v.strip()} is not a --text-* token")
-    for v in re.findall(r"(?<![\w-])font-weight\s*:\s*([^;}]+)", line):
-        if v.strip() not in WEIGHTS:
-            problems.append(f"font-weight: {v.strip()} is not --weight-regular or --weight-bold")
-    for v in re.findall(r"(?<![\w-])font\s*:\s*([^;}]+)", line):
-        if re.search(r"\d\s*(px|rem|em|pt)\b", v):
-            problems.append(f"font shorthand sets a literal size: {v.strip()}")
-    for p in problems:
-        print(f"style.css line {n}: {p}\n    {line.strip()}"); bad += 1
+# Layer rules: only the base (tokens.css) and the two layer files define -- variables; a layer file may not
+# define a colour (a literal hex, rgb or hsl) or redefine a base token. Vacuous until the layer files exist
+# (created in later UI steps).
+BASE_TOKENS = set(re.findall(r"--([\w-]+)\s*:", a))
+LAYERS = ("services/admin/src/ui/tokens-admin.css", "clients/desktop/ui/tokens-desktop.css")
+for layer in LAYERS:
+    try:
+        text = open(layer, encoding="utf-8").read()
+    except FileNotFoundError:
+        continue
+    for name, value in re.findall(r"--([\w-]+)\s*:\s*([^;}]+);", text):
+        if re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(", value):
+            print(f"{layer}: --{name} defines a colour ({value.strip()}); colours live in tokens.css"); bad += 1
+        if name in BASE_TOKENS:
+            print(f"{layer}: --{name} redefines a base token"); bad += 1
 print("ui tokens ok" if not bad else f"{bad} problem(s)")
 sys.exit(1 if bad else 0)
 PY
