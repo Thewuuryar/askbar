@@ -1,0 +1,27 @@
+{
+  "clients/desktop/ui/main.js": {
+    "no-restricted-syntax": {
+      "count": 9
+    }
+  },
+  "clients/desktop/ui/markdown.js": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "services/admin/src/ui/app.js": {
+    "no-restricted-syntax": {
+      "count": 6
+    }
+  },
+  "services/admin/src/ui/audit_calls.js": {
+    "no-restricted-syntax": {
+      "count": 4
+    }
+  },
+  "services/admin/src/ui/components.js": {
+    "no-restricted-syntax": {
+      "count": 6
+    }
+  }
+}
