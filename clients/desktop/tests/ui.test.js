@@ -3,6 +3,7 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const { open, ask, waitIdle } = require('./popup');
 
 const ROOT = path.resolve(__dirname, '..');
 const SHOTS = process.env.SHOT_DIR || null;
@@ -13,34 +14,8 @@ async function step(name, fn) {
   catch (e) { failures++; console.error('FAIL ' + name + '\n     ' + String(e.message).split('\n').join('\n     ')); }
 }
 
-async function open(browser, opts = {}) {
-  const ctx = await browser.newContext({
-    viewport: { width: 900, height: 760 },
-    colorScheme: opts.colorScheme || 'light',
-  });
-  await ctx.addInitScript(`window.__opts = ${JSON.stringify(opts)};`);
-  await ctx.addInitScript({ path: path.join(ROOT, 'tests/mock-tauri.js') });
-  const page = await ctx.newPage();
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto('file://' + path.join(ROOT, 'ui/index.html'));
-  await page.addStyleTag({ content: 'html{background:#7d8088 !important}' }); // stand-in desktop for screenshots
-  await page.waitForFunction(() => window.__calls.some((c) => c[0] === 'list_conversations'));
-  page.errors = errors;
-  return page;
-}
-
 const calls = (page, cmd) => page.evaluate((c) => window.__calls.filter((x) => x[0] === c).map((x) => x[1]), cmd);
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name + '.png') }); };
-
-async function ask(page, text) {
-  await page.fill('#input', text);
-  await page.press('#input', 'Enter');
-}
-async function waitIdle(page) {
-  await page.waitForFunction(() => document.getElementById('stop').hidden && !document.querySelector('.msg.streaming'));
-}
 
 (async () => {
   const browser = await chromium.launch();
