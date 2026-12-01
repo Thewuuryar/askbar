@@ -92,6 +92,8 @@ FROM caddy:2.11.9-builder@sha256:f9beaa5ddbe7df6f26ebbcf9cbf44e05a1917b9bba464f0
 RUN xcaddy build --with github.com/caddy-dns/cloudflare@v0.2.4 --replace golang.org/x/net=golang.org/x/net@v0.62.0
 
 FROM caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b AS caddy
+# The image's Alpine 3.24.4 ships OpenSSL 3.5.9-r0 with CVE-2026-124709 (Trivy, HIGH); Alpine has 3.5.9-r2. Drop this once a Caddy image has it.
+RUN apk upgrade --no-cache libcrypto3 libssl3
 COPY --from=caddy-build /usr/bin/caddy /usr/bin/caddy
 COPY deploy/caddy/bootstrap.Caddyfile /etc/caddy/bootstrap.Caddyfile
 # The admin service pushes the real configuration through the admin socket; `--resume` brings back
