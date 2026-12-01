@@ -61,3 +61,4 @@ This set records the decisions from the original Tetera architecture plan (kept 
 | [0055](0055-alerter.md) | The `alerter` component | Accepted | Plan steps 4.1 to 4.3; owner rule for component ADRs |
 | [0056](0056-egress-proxy.md) | The `egress-proxy` component | Accepted | Plan phase 4 (G8); owner decision |
 | [0057](0057-mcp-gateway.md) | The `mcp-gateway` component | Accepted | Plan phase 5A (G13); owner rule for component ADRs |
+| [0058](0058-psf-2.0-and-python-2.0-for-dev-tools.md) | PSF-2.0 and Python-2.0 for dev tools | Proposed | S1 standards checks |
