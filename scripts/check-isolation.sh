@@ -1022,7 +1022,7 @@ import json, sys
 a, b = json.loads(sys.argv[1]), json.loads(sys.argv[2]); src = sys.argv[3]
 def d(s, r): return b["sources"][s]["denied"].get(r, 0) - a["sources"][s]["denied"].get(r, 0)
 bad = []
-for s, n in (("model-gateway", {"not_listed": 1, "ip_literal": 2, "private_address": 3, "port": 1, "plain_http": 1})):
+for s, n in (("model-gateway", {"not_listed": 1, "ip_literal": 2, "private_address": 3, "port": 1, "plain_http": 1}),):
     bad += ["%s %s +%d" % (s, r, d(s, r)) for r, want in n.items() if d(s, r) < want]
 keys = {tuple(sorted(e)) for e in b["recent_denied"]}
 if keys != {("at", "host", "port", "reason", "source")}: bad.append("keys %s" % keys)
