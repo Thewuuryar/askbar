@@ -259,17 +259,19 @@ async fn research_on_off_round_trips_is_audited_and_changes_the_server_snapshot_
 
 /// Turns `search` and `fetch` on: a fresh database has every tool off (plan E3.3).
 async fn tools_on(t: &common::T) {
-    let body = json!({ "system_prompt": "p", "display": tetera_proto::DisplaySettings::default(), "tools": { "search": true, "fetch": true } });
+    let body =
+        json!({ "system_prompt": "p", "display": tetera_proto::DisplaySettings::default(), "tools": { "search": true, "fetch": true } });
     assert_eq!(t.call(M::PUT, "/api/admin/v1/settings", body).await.0, 204);
 }
 
 #[tokio::test]
 async fn tools_start_off_turn_on_and_off_are_audited_pushed_and_held_to_the_features_that_need_them() {
     let t = common::start(true).await;
+    let tr = &t;
     let put = |extra: Value| {
         let mut body = json!({ "system_prompt": "p", "display": tetera_proto::DisplaySettings::default() });
         body.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
-        async move { t.call(M::PUT, "/api/admin/v1/settings", body).await }
+        async move { tr.call(M::PUT, "/api/admin/v1/settings", body).await }
     };
     let read = || async { t.call(M::GET, "/api/admin/v1/settings", json!(null)).await.1["tools"].clone() };
     let pushed = || async {

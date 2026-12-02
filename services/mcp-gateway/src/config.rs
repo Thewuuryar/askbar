@@ -3,8 +3,8 @@
 
 use crate::permissions::{self, Permissions};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use tetera_proto::mcp::*;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

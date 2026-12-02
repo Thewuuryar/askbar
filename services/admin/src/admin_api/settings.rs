@@ -73,10 +73,7 @@ pub struct AdminSettings {
 /// The tools a save changes, or the refusal (plan E3.3). Only a change is checked, so a save that sends back what it read is
 /// accepted. A feature with no row reads on only while its tools are on, so turning such a tool off is refused unless the same save
 /// turns the feature off.
-fn tools_to_change(
-    c: &Connection,
-    s: &AdminSettings,
-) -> Result<std::collections::BTreeMap<String, bool>, Failure> {
+fn tools_to_change(c: &Connection, s: &AdminSettings) -> Result<std::collections::BTreeMap<String, bool>, Failure> {
     let old = crate::mcp::tools_config(c);
     let mut new = old.clone();
     for (name, on) in s.tools.iter().flatten() {
