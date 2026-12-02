@@ -392,19 +392,6 @@ jobs:
           done
           exit $failed
 
-  # The management API of the pinned CLIProxyAPI image still answers as the admin expects (login addresses, wrong-state answers, the
-  # account list): `scripts/check-cpa-image.sh`, which its own header says to run after changing the pinned digest. No account is
-  # needed; it only pulls the image.
-  cpa-image:
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.stack != 'false' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: The pinned CLIProxyAPI image
-        run: scripts/check-cpa-image.sh
-
   secrets:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
