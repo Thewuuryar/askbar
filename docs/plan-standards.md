@@ -120,7 +120,7 @@ Branch `refactor/extension-foundations`. PR title `refactor(proto): extension fo
   Do: the same migration turns `role_pins` into weighted lists (`role, provider_id, model, weight`). When two old pins merge and point at different models, discard both and show a gap. Only chat uses Auto.
   Accept: old pins parse; a merged pin that differs shows a setup gap, not a silent skip; `cargo test` passes.
 
-- [ ] **E6.3** `refactor(admin): the roles UI and docs for six roles` · worker · after E6.2
+- [x] **E6.3** `refactor(admin): the roles UI and docs for six roles` · worker · after E6.2
   Files: `services/admin/src/ui/` roles templates and JS, the admin roles docs.
   Do: the roles UI edits six roles with weighted lists and shows the merge gap; update the admin docs.
   Accept: the admin browser tests pass; `scripts/check-docs.sh` passes.

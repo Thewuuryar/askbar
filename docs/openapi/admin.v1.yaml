@@ -1915,7 +1915,7 @@ paths:
     get:
       operationId: listRoles
       summary: The model pinned to each role.
-      description: "The six roles (`chat.manual`, `search.query`, `search.writer`, `research.researcher`, `research.writer`, `judge.review`), each with its pin or none. `approved` is false when the pinned model is no longer approved: the gateway is not given that pin."
+      description: "The six roles (`chat`, `writer`, `worker`, `planner`, `judge`, `decider`), each with its pin (with its weight) or none. A role with none needs a model chosen. `approved` is false when the pinned model is no longer approved: the gateway is not given that pin."
       security:
         - adminSession: []
         - adminApiKey: []
@@ -1937,11 +1937,13 @@ paths:
         required: true
         schema:
           type: string
-          enum: [chat.manual, search.query, search.writer, research.researcher, research.writer, judge.review]
+          description: "A role word. The old names (`chat.manual`, `chat.auto`, `search.query`, `search.writer`, `research.researcher`, `research.writer`, `judge.review` and the other earlier job names) are accepted as aliases of the role that replaced them."
+          enum: [chat, writer, worker, planner, judge, decider]
+          x-aliases-accepted: true
     put:
       operationId: putRolePin
       summary: Pin an approved model to a role.
-      description: "The model has to be in the approved catalog (`model_not_approved` otherwise). The change is recorded in the auditor (refused with 503 if it cannot be), and the gateway has the pin within a moment."
+      description: "The model has to be in the approved catalog (`model_not_approved` otherwise). `weight` is a whole number of one or more (default 1, `bad_request` otherwise); it is stored, but the gateway uses a role's single model for now. The change is recorded in the auditor (refused with 503 if it cannot be), and the gateway has the pin within a moment."
       security:
         - adminSession: []
         - adminApiKey: []
@@ -2713,13 +2715,17 @@ components:
           type: string
         model:
           type: string
+        weight:
+          type: integer
+          minimum: 1
+          default: 1
     RolePinRow:
       type: object
       required: [role, pin, approved]
       properties:
         role:
           type: string
-          enum: [chat.manual, search.query, search.writer, research.researcher, research.writer, judge.review]
+          enum: [chat, writer, worker, planner, judge, decider]
         pin:
           oneOf:
             - $ref: '#/components/schemas/RolePin'

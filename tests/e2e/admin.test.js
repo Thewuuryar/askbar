@@ -802,20 +802,23 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     assert.match(await defaultModel(), /\/mock-model-2$/, 'discarding goes back to what is saved');
     assert.equal(await page.isHidden('#catalog-form-save-bar'), true);
   });
-  await step('A model is pinned to a job, saved, and cleared again', async () => {
-    const row = 'tr[data-role="search.query"]';
-    assert.equal(await page.locator('#roles tr').count(), 6, 'one row per job');
-    assert.match(await page.innerText(row), /None/);
+  await step('A model is pinned to a role with a weight, saved, and cleared again; a role with no pin says it needs a model', async () => {
+    const row = 'tr[data-role="worker"]';
+    assert.equal(await page.locator('#roles tr').count(), 6, 'one row per role');
+    assert.deepEqual(await page.$$eval('#roles tr', (rs) => rs.map((r) => r.dataset.role)), ['chat', 'writer', 'worker', 'planner', 'judge', 'decider']);
+    assert.match(await page.innerText(row), /Needs a model/);
     assert.equal(await page.isDisabled(row + ' button >> text=Clear'), true, 'nothing to clear yet');
     await page.selectOption(row + ' select', { index: 1 });
+    await page.fill(row + ' input[type=number]', '3');
     await page.click(row + ' button >> text=Save');
-    await page.waitForFunction(() => /mock-model/.test(document.querySelector('tr[data-role="search.query"] td:nth-child(2)').textContent));
+    await page.waitForFunction(() => /mock-model/.test(document.querySelector('tr[data-role="worker"] td:nth-child(2)').textContent));
     assert.doesNotMatch(await page.innerText(row + ' td:nth-child(2)'), /Not approved/);
     await page.reload();
     await page.waitForSelector(row + ' code');
     assert.match(await page.innerText(row + ' td:nth-child(2)'), /mock-model/, 'the pin persisted');
+    assert.equal(await page.inputValue(row + ' input[type=number]'), '3', 'the weight persisted');
     await page.click(row + ' button >> text=Clear');
-    await page.waitForFunction(() => /None/.test(document.querySelector('tr[data-role="search.query"] td:nth-child(2)').textContent));
+    await page.waitForFunction(() => /Needs a model/.test(document.querySelector('tr[data-role="worker"] td:nth-child(2)').textContent));
   });
   await step('Test sends a message through the provider and shows success', async () => {
     await page.click('tr[data-name="mock"] [data-action="test"]');
@@ -3416,12 +3419,12 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
       clients: [{ id: 'c1' }], 'backup/schedule': { enabled: true, destination: { path: '/b', writable: true, problem: null, same_disk: false, files: [] }, last_success_at: 100, drill_due: false },
       network: { tls_enabled: false, hostname: '' }, // plain HTTP with no host name is fine: no row
       roles: [
-        { role: 'chat.manual', pin: { provider_id: 'p1', model: 'm' }, approved: true },
-        { role: 'search.query', pin: { provider_id: 'p1', model: 'm' }, approved: true },
-        { role: 'search.writer', pin: { provider_id: 'p1', model: 'm' }, approved: true },
-        { role: 'research.researcher', pin: { provider_id: 'p1', model: 'm' }, approved: true },
-        { role: 'research.writer', pin: { provider_id: 'p1', model: 'm' }, approved: true },
-        { role: 'judge.review', pin: { provider_id: 'p1', model: 'm' }, approved: true },
+        { role: 'chat', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
+        { role: 'writer', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
+        { role: 'worker', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
+        { role: 'planner', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
+        { role: 'judge', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
+        { role: 'decider', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
       ],
     };
     let fake = clean;
@@ -3568,12 +3571,12 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
       'backup/schedule': { enabled: true, destination: { path: '/b', writable: true, problem: null, same_disk: false, files: [] }, last_success_at: now - 7200, next_run_at: now + 7200, drill_due: false, missed: false },
       network: { tls_enabled: false, hostname: '' },
       roles: [
-        { role: 'chat.manual', pin: { provider_id: 'p1', model: 'm' }, approved: true },
-        { role: 'search.query', pin: { provider_id: 'p1', model: 'm' }, approved: true },
-        { role: 'search.writer', pin: { provider_id: 'p1', model: 'm' }, approved: true },
-        { role: 'research.researcher', pin: { provider_id: 'p1', model: 'm' }, approved: true },
-        { role: 'research.writer', pin: { provider_id: 'p1', model: 'm' }, approved: true },
-        { role: 'judge.review', pin: { provider_id: 'p1', model: 'm' }, approved: true },
+        { role: 'chat', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
+        { role: 'writer', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
+        { role: 'worker', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
+        { role: 'planner', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
+        { role: 'judge', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
+        { role: 'decider', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
       ],
     };
     const services = { services: [{ name: 'server', state: 'running' }, { name: 'auditor', state: 'exited' }] };

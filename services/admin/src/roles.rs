@@ -10,23 +10,11 @@ use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use tetera_proto::gateway::{Purpose, Role, WeightedPin};
+use tetera_proto::gateway::{Role, WeightedPin};
 use tetera_proto::{CatalogEntry, ErrorCode};
 
-/// Every role, in the order the page lists them. The admin API still speaks the old purpose names so the UI keeps working
-/// until E6.3; the DB stores the new role names.
-const ROLES: [Purpose; 6] = [
-    Purpose::ChatManual,
-    Purpose::SearchQuery,
-    Purpose::SearchWriter,
-    Purpose::ResearchResearcher,
-    Purpose::ResearchWriter,
-    Purpose::JudgeReview,
-];
-
-fn name(r: Purpose) -> String {
-    serde_json::to_value(r).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
-}
+/// Every role, in the order the page lists them.
+const ROLES: [Role; 6] = [Role::Chat, Role::Writer, Role::Worker, Role::Planner, Role::Judge, Role::Decider];
 
 fn role_name(r: Role) -> String {
     serde_json::to_value(r).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
@@ -37,8 +25,13 @@ fn internal<E>(_: E) -> Failure {
     err(StatusCode::INTERNAL_SERVER_ERROR, "The admin could not read or store the role pins.")
 }
 
-fn parse(role: &str) -> Result<Purpose, Failure> {
+/// A role word, or an old purpose name (`search.query`, `judge.review`, ...), which `Role` takes as an alias.
+fn parse(role: &str) -> Result<Role, Failure> {
     serde_json::from_value(role.into()).map_err(|_| err(StatusCode::NOT_FOUND, "No such role."))
+}
+
+fn one() -> u32 {
+    1
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,6 +39,9 @@ fn parse(role: &str) -> Result<Purpose, Failure> {
 pub struct Pin {
     pub provider_id: String,
     pub model: String,
+    /// One or more. Stored, but the gateway uses a role's single model for now.
+    #[serde(default = "one")]
+    pub weight: u32,
 }
 
 #[derive(Debug, Serialize)]
@@ -61,12 +57,12 @@ fn approved(conn: &Connection, p: &Pin) -> rusqlite::Result<bool> {
 }
 
 fn saved(conn: &Connection) -> rusqlite::Result<BTreeMap<Role, Pin>> {
-    let mut stmt = conn.prepare("SELECT role, provider_id, model FROM role_pins")?;
+    let mut stmt = conn.prepare("SELECT role, provider_id, model, weight FROM role_pins")?;
     let rows = stmt.query_map([], |r| {
         let role: String = r.get(0)?;
         let role = serde_json::from_value::<Role>(role.into())
             .map_err(|e| rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(e)))?;
-        Ok((role, Pin { provider_id: r.get(1)?, model: r.get(2)? }))
+        Ok((role, Pin { provider_id: r.get(1)?, model: r.get(2)?, weight: r.get(3)? }))
     })?;
     rows.collect()
 }
@@ -76,7 +72,7 @@ pub fn pushed(conn: &Connection) -> rusqlite::Result<BTreeMap<Role, WeightedPin>
     let mut out = BTreeMap::new();
     for (role, pin) in saved(conn)? {
         if approved(conn, &pin)? {
-            out.insert(role, WeightedPin { provider_id: pin.provider_id, model: pin.model, weight: 1 });
+            out.insert(role, WeightedPin { provider_id: pin.provider_id, model: pin.model, weight: pin.weight });
         }
     }
     Ok(out)
@@ -89,12 +85,12 @@ pub async fn list(State(state): St) -> Result<Json<Vec<RoleRow>>, Failure> {
     let mut pins = saved(conn).map_err(internal)?;
     let mut rows = Vec::new();
     for r in ROLES {
-        let pin = pins.remove(&r.role());
+        let pin = pins.remove(&r);
         let approved = match &pin {
             Some(p) => approved(conn, p).map_err(internal)?,
             None => false,
         };
-        rows.push(RoleRow { role: name(r), pin, approved });
+        rows.push(RoleRow { role: role_name(r), pin, approved });
     }
     Ok(Json(rows))
 }
@@ -108,8 +104,11 @@ pub async fn put(
 ) -> Result<Json<Pin>, Failure> {
     let r = parse(&role)?;
     if let Some(axum::Extension(n)) = &notes {
-        n.add("role", name(r).into());
+        n.add("role", role_name(r).into());
         n.add("model", tetera_proto::model_id(&pin.provider_id, &pin.model).into());
+    }
+    if pin.weight == 0 {
+        return Err(tetera_proto::http::ApiError::new(ErrorCode::BadRequest, "The weight must be one or more."));
     }
     let db = state.db.lock().await;
     let conn = db.conn();
@@ -119,11 +118,11 @@ pub async fn put(
             "That model is not approved. Approve it under Providers first.",
         ));
     }
-    // E6.2 keeps one pin per role; clear any existing pin before saving the new one.
-    conn.execute("DELETE FROM role_pins WHERE role = ?1", [role_name(r.role())]).map_err(internal)?;
+    // One pin per role until the gateway picks among weights: clear any existing pin before saving the new one.
+    conn.execute("DELETE FROM role_pins WHERE role = ?1", [role_name(r)]).map_err(internal)?;
     conn.execute(
-        "INSERT INTO role_pins (role, provider_id, model, weight) VALUES (?1, ?2, ?3, 1)",
-        params![role_name(r.role()), pin.provider_id, pin.model],
+        "INSERT INTO role_pins (role, provider_id, model, weight) VALUES (?1, ?2, ?3, ?4)",
+        params![role_name(r), pin.provider_id, pin.model, pin.weight],
     )
     .map_err(internal)?;
     drop(db);
@@ -141,9 +140,9 @@ pub async fn delete(
 ) -> Result<StatusCode, Failure> {
     let r = parse(&role)?;
     if let Some(axum::Extension(n)) = &notes {
-        n.add("role", name(r).into());
+        n.add("role", role_name(r).into());
     }
-    let gone = state.db.lock().await.conn().execute("DELETE FROM role_pins WHERE role = ?1", [role_name(r.role())]).map_err(internal)?;
+    let gone = state.db.lock().await.conn().execute("DELETE FROM role_pins WHERE role = ?1", [role_name(r)]).map_err(internal)?;
     if gone == 0 {
         return Err(err(StatusCode::NOT_FOUND, "That role has no pin."));
     }

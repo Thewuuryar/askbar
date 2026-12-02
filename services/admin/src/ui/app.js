@@ -497,9 +497,8 @@
   ];
   const setupGapItems = (data) => SETUP_GAPS.filter((g) => g.test(data)).map((g) => ({ key: 'gap-' + g.key, severity: 'warning', source: 'setup', text: g.text, fix: g.fix, href: g.href }));
 
-  const ROLE_OF = { 'chat.manual': 'chat', 'search.query': 'worker', 'search.writer': 'writer', 'research.researcher': 'worker', 'research.writer': 'writer', 'judge.review': 'judge' };
   function hasRolePin(data, role) {
-    return data.roles && data.roles.some((r) => ROLE_OF[r.role] === role && r.pin);
+    return data.roles && data.roles.some((r) => r.role === role && r.pin);
   }
 
   // Reads of the setup answers; a refusal (an answer with a status) leaves that part null, a lost connection throws so
@@ -1235,8 +1234,8 @@
   const SEARXNG_STATES = {
     ok: ['ok', 'Answering'], down: ['warning', 'Down'], no_search_yet: ['ok', 'No search yet'], unknown: ['warning', 'Not known'],
   };
-  const RESEARCH_PINS = [['research.researcher', 'researchers'], ['research.writer', 'writes the report'], ['judge.review', 'judge']];
-  const ROLE_LABELS = { 'search.query': 'Write the query', 'search.writer': 'Write the answer', 'research.researcher': 'Research: researcher', 'research.writer': 'Research: write the report', 'judge.review': 'Research: judge' };
+  const RESEARCH_PINS = [['worker', 'researchers'], ['writer', 'writes the report'], ['judge', 'judge']];
+  const ROLE_LABELS = { worker: 'Write the query', writer: 'Write the answer', judge: 'Research: judge' };
   async function saveLimits(body, text) {
     pageError('');
     try { await api('PUT', '/api/admin/v1/limits', body); ui.toast(text); } catch (ex) { pageError(ex.message); }
@@ -1268,9 +1267,9 @@
         const row = roles.find((x) => x.role === r);
         return what + ': ' + (row && row.pin ? row.pin.model : 'not pinned');
       }).join(' · ') + '.';
-      $('search-pins').textContent = ['search.query', 'search.writer'].map((r) => {
+      $('search-pins').textContent = ['worker', 'writer'].map((r) => {
         const row = roles.find((x) => x.role === r);
-        return (r === 'search.query' ? 'writes the query: ' : 'writes the answer: ') + (row && row.pin ? row.pin.model : 'the default model');
+        return (r === 'worker' ? 'writes the query: ' : 'writes the answer: ') + (row && row.pin ? row.pin.model : 'the default model');
       }).join(' · ') + '.';
       for (const [id, rows] of [['search-limits-quick', limits.quick_search], ['search-limits-research', limits.research], ['search-limits-mcp', limits.mcp]]) {
         ui.rows($(id), rows, limitRow, { key: (l) => l.name, sig: (l) => l.value + '|' + l.default, force: ctx.force });
@@ -1678,7 +1677,7 @@
   }
 
   // ---- the model for each job (plan W4.2): one approved model pinned per role, saved a row at a time.
-  const ROLE_NAMES = { 'chat.manual': 'Chat', 'search.query': 'Search: write the query', 'search.writer': 'Search: write the answer', 'research.researcher': 'Research: researcher', 'research.writer': 'Research: write the report', 'judge.review': 'Research: judge' };
+  const ROLE_NAMES = { chat: 'Chat', writer: 'Writer', worker: 'Worker', planner: 'Planner', judge: 'Judge', decider: 'Decider' };
   let roleRows = [];
 
   async function loadRoles() {
@@ -1702,16 +1701,18 @@
       const id = r.pin ? modelId(r.pin) : '';
       const pick = ui.el('select', { 'aria-label': 'Model for ' + (ROLE_NAMES[r.role] || r.role), disabled: !options.length }, ui.el('option', { value: '', text: 'Choose a model' }), ...options.map((o) => o.cloneNode(true)));
       pick.value = id;
-      const shown = !r.pin ? ui.el('span', { class: 'hint', text: 'None' })
+      // A role with no pin is a gap to fill: a pin the merge discarded and one never set look the same.
+      const shown = !r.pin ? ui.el('span', { class: 'hint', text: 'Needs a model' })
         : ui.el('span', null, ui.el('code', { text: r.pin.model }), ' ', ui.el('small', { class: 'hint', text: providerName(r.pin.provider_id) + (r.approved ? '' : ' · Not approved') }));
+      const weight = ui.el('input', { type: 'number', min: '1', step: '1', value: String(r.pin ? r.pin.weight : 1), 'aria-label': 'Weight for ' + (ROLE_NAMES[r.role] || r.role) });
       const save = ui.el('button', { type: 'button', class: 'btn btn-secondary btn-s', text: 'Save', 'aria-label': 'Save ' + r.role, onclick: () => {
         const m = catalogSaved.models.find((x) => modelId(x) === pick.value);
-        if (m) saveRole(r.role, { provider_id: m.provider_id, model: m.model });
+        if (m) saveRole(r.role, { provider_id: m.provider_id, model: m.model, weight: Math.max(1, Math.floor(Number(weight.value)) || 1) });
       } });
       const clear = ui.el('button', { type: 'button', class: 'btn btn-secondary btn-s', text: 'Clear', 'aria-label': 'Clear ' + r.role, disabled: !r.pin, onclick: () => saveRole(r.role) });
       return ui.el('tr', { 'data-role': r.role },
         ui.el('td', null, ui.el('strong', { text: ROLE_NAMES[r.role] || r.role }), ui.el('div', { class: 'sub' }, ui.el('code', { text: r.role }))),
-        ui.el('td', null, shown), ui.el('td', null, pick),
+        ui.el('td', null, shown), ui.el('td', null, pick), ui.el('td', null, weight),
         ui.el('td', { class: 'actions' }, ui.el('div', { class: 'row-actions' }, save, clear)));
     }));
   }
