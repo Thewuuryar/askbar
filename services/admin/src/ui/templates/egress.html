@@ -63,7 +63,7 @@
     </section>
     {% call c::dialog_box("approval-box", "Add approval") %}
       <form id="approval-form" novalidate>
-        {% call c::field("Source", "a-source", "", "slot", false) %}<select id="a-source" name="a-source" aria-describedby="a-source-error"><option value="model-gateway">model-gateway</option><option value="alerter">alerter</option><option value="cpa">cpa</option></select>{% endcall %}
+        {% call c::field("Source", "a-source", "", "slot", false) %}<select id="a-source" name="a-source" aria-describedby="a-source-error"><option value="model-gateway">model-gateway</option><option value="alerter">alerter</option></select>{% endcall %}
         {% call c::field("Host", "a-host", "A name or an IP address, with no port.", "text", false) %}{% endcall %}
         {% call c::field("Port", "a-port", "", "number", false) %}{% endcall %}
         <div class="field"><label class="check" for="a-plain"><input type="checkbox" id="a-plain" name="a-plain"> Plain HTTP (no encryption)</label></div>

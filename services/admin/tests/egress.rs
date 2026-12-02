@@ -1,5 +1,5 @@
-//! The admin and the egress proxy (ADR 0056): the admin derives the allowlists from the providers, ntfy and SMTP settings and a fixed
-//! `cpa` list, pushes them when the proxy is unconfigured or runs another version, records each push without a host, does not push
+//! The admin and the egress proxy (ADR 0056): the admin derives the allowlists from the providers, ntfy and SMTP settings,
+//! pushes them when the proxy is unconfigured or runs another version, records each push without a host, does not push
 //! when it cannot record, and puts no token, key or topic in a push.
 
 mod common;
@@ -62,6 +62,11 @@ async fn config(State(f): State<Fake>, h: HeaderMap, Json(body): Json<Value>) ->
         return Err(StatusCode::UNAUTHORIZED);
     }
     let cfg: tetera_proto::egress::EgressConfig = serde_json::from_value(body.clone()).map_err(|_| StatusCode::BAD_REQUEST)?;
+    // Like the real proxy (`egress-proxy/src/lib.rs`): a source with no listener is refused. `model-gateway` and `alerter` always have one.
+    let listeners = f.listeners.lock().unwrap();
+    if cfg.sources.keys().any(|s| !["model-gateway", "alerter"].contains(&s.as_str()) && !listeners.contains(&s.as_str())) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     *f.running.lock().unwrap() = Some(cfg.version());
     f.pushes.lock().unwrap().push(body);
     Ok(Json(json!({})))
@@ -117,13 +122,8 @@ async fn the_allowlists_come_from_providers_ntfy_and_smtp_and_a_change_or_a_rest
     let first = fake.pushes.lock().unwrap().last().cloned().unwrap();
     assert!(hosts(&first, "model-gateway").is_empty());
     assert_eq!(hosts(&first, "alerter"), [("api.github.com".to_string(), 443, false, false)]);
-    let cpa = hosts(&first, "cpa");
-    assert!(
-        cpa.len() == 5
-            && cpa
-                .iter()
-                .all(|h| h.0.contains("anthropic") || h.0.contains("openai") || h.0 == "platform.claude.com" || h.0 == "chatgpt.com")
-    );
+    // No `cpa` source: a proxy without that listener takes the push (the fake refuses a source it has no listener for).
+    assert!(first["sources"].get("cpa").is_none());
     assert_eq!(link.sync(&t.admin).await, Sync::Current);
 
     // A provider: one entry for its host and port, plain only for http.
@@ -186,7 +186,7 @@ async fn each_push_is_recorded_without_a_host_and_is_not_made_when_it_cannot_be_
     let outcomes: Vec<&str> = rows.iter().map(|r| r[0].as_str().unwrap()).collect();
     assert_eq!(outcomes, ["requested", "done"]);
     let detail: Value = serde_json::from_str(rows[0][1].as_str().unwrap()).unwrap();
-    assert_eq!(detail["sources"], json!({ "alerter": 1, "cpa": 5, "model-gateway": 1 }));
+    assert_eq!(detail["sources"], json!({ "alerter": 1, "model-gateway": 1 }));
     assert!(detail["version"].as_u64().is_some());
     assert!(!format!("{rows:?}").contains("marker-host"), "a host is in the record");
 
@@ -247,7 +247,7 @@ async fn an_approval_is_an_allow_private_entry_for_its_source_only_and_is_audite
             .collect()
     };
     assert_eq!(private("model-gateway"), ["lan-llm:9000:true", "mock-llm:8765:true"]);
-    assert!(private("alerter").is_empty() && private("cpa").is_empty());
+    assert!(private("alerter").is_empty());
     let (st, list) = t.call(M::GET, a, json!(null)).await;
     assert_eq!((st, list.as_array().unwrap().len()), (200, 2));
 
@@ -336,7 +336,7 @@ async fn searxng_and_fetch_are_pushed_only_to_a_proxy_that_reports_them_and_none
     }
     assert!(!push.to_string().contains("\"allow_private\":true"));
     let sources = push["sources"].as_object().unwrap();
-    assert_eq!(sources.len(), 5);
+    assert_eq!(sources.len(), 4);
 
     // A proxy that loses the listeners gets the sources dropped again (no error).
     fake.listeners.lock().unwrap().retain(|s| *s != "searxng");
@@ -350,7 +350,7 @@ async fn the_status_tags_each_entry_with_where_it_comes_from_and_says_what_the_p
     let (t, fake, link) = rig().await;
     fake.listeners.lock().unwrap().extend(["searxng", "fetch"]);
     add_provider(&t, "https://api.provider.example/v1").await;
-    t.call(M::PUT, "/api/admin/v1/egress/approvals", json!({ "source": "cpa", "host": "lan-box", "port": 8080 })).await;
+    t.call(M::PUT, "/api/admin/v1/egress/approvals", json!({ "source": "alerter", "host": "lan-box", "port": 8080 })).await;
     link.sync(&t.admin).await;
     link.status_now().await; // the proxy's status after the push
     let (st, b) = t.call(M::GET, "/api/admin/v1/egress/status", json!(null)).await;
@@ -365,9 +365,8 @@ async fn the_status_tags_each_entry_with_where_it_comes_from_and_says_what_the_p
             .collect()
     };
     assert_eq!(origins("model-gateway"), [("api.provider.example".to_string(), "provider".to_string())]);
-    assert!(origins("alerter").iter().all(|(_, o)| o == "alerts"));
-    assert!(origins("cpa").contains(&("lan-box".into(), "approval".into())));
-    assert!(origins("cpa").iter().filter(|(h, _)| h != "lan-box").all(|(_, o)| o == "cpa_hosts"));
+    assert!(origins("alerter").contains(&("lan-box".into(), "approval".into())));
+    assert!(origins("alerter").iter().filter(|(h, _)| h != "lan-box").all(|(_, o)| o == "alerts"));
     assert!(origins("searxng").iter().all(|(_, o)| o == "searxng_hosts") && !origins("searxng").is_empty());
     assert!(origins("fetch").iter().all(|(_, o)| o == "fetch_rule"));
     // Read only: asking changes nothing the proxy runs.
