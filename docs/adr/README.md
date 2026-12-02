@@ -40,12 +40,12 @@ This set records the decisions from the original Tetera architecture plan (kept 
 | [0034](0034-self-signed-https-and-certificate-pinning.md) | Self-signed HTTPS and certificate pinning | Merged into 0015 | Required by 0007; owner choice in the v1 plan |
 | [0035](0035-editorial-edits-to-accepted-adrs.md) | Editorial edits to accepted ADRs | Merged into 0001 | Owner review of the v1 layout change |
 | [0036](0036-tetera-service-crate.md) | The `tetera-service` crate | Accepted | Plan step 1.3; owner rule for component ADRs |
-| [0037](0037-tetera-cpa-image-and-supervisor.md) | The `tetera-cpa` image and its supervisor | Accepted | Plan step 1.4; owner choice of a supervisor for `cpa` |
+| [0037](0037-tetera-cpa-image-and-supervisor.md) | The `tetera-cpa` image and its supervisor | Superseded by 0059 | Plan step 1.4; owner choice of a supervisor for `cpa` |
 | [0038](0038-names-and-new-components-without-a-name-check.md) | Names and new components, without a name check | Accepted | Owner decision; supersedes 0021 |
 | [0039](0039-server.md) | The `server` component | Accepted | Plan step 1.14; owner rule for component ADRs |
 | [0040](0040-admin.md) | The `admin` component | Accepted | Plan step 1.14; owner rule for component ADRs |
 | [0041](0041-caddy.md) | The `caddy` component | Accepted | Plan step 1.14; owner rule for component ADRs |
-| [0042](0042-cpa.md) | The `cpa` component | Accepted | Plan step 1.14; owner rule for component ADRs |
+| [0042](0042-cpa.md) | The `cpa` component | Superseded by 0059 | Plan step 1.14; owner rule for component ADRs |
 | [0043](0043-mock-llm.md) | The `mock-llm` component | Accepted | Plan step 1.14; owner rule for component ADRs |
 | [0044](0044-desktop-client.md) | The desktop client | Accepted | Plan step 1.14; owner rule for component ADRs |
 | [0045](0045-tetera-proto-crate.md) | The `tetera-proto` crate | Accepted | Plan step 1.14; owner rule for component ADRs |
@@ -62,3 +62,4 @@ This set records the decisions from the original Tetera architecture plan (kept 
 | [0056](0056-egress-proxy.md) | The `egress-proxy` component | Accepted | Plan phase 4 (G8); owner decision |
 | [0057](0057-mcp-gateway.md) | The `mcp-gateway` component | Accepted | Plan phase 5A (G13); owner rule for component ADRs |
 | [0058](0058-psf-2.0-and-python-2.0-for-dev-tools.md) | PSF-2.0 and Python-2.0 for dev tools | Accepted | S1 standards checks |
+| [0059](0059-external-cpa-searxng.md) | External CPA and SearXNG replace the bundled components | Accepted | Owner decisions 2026-12-02 |

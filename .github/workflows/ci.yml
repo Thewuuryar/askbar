@@ -289,7 +289,7 @@ jobs:
           files: compose.yaml
           load: true
           # One cache scope per exporter: targets writing to a shared scope overwrite each other's
-          # index. server exports the Rust build stage, which admin and cpa reuse; Caddy has its own.
+          # index. server exports the Rust build stage, which admin reuses; Caddy has its own.
           set: |
             *.cache-from=type=gha,scope=tetera-build
             server.cache-to=type=gha,mode=max,scope=tetera-build
@@ -385,25 +385,12 @@ jobs:
       - name: Scan the images
         run: |
           failed=0
-          for image in bootstrap server admin auditor model-gateway alerter egress-proxy caddy cpa mcp-gateway searxng; do
+          for image in bootstrap server admin auditor model-gateway alerter egress-proxy caddy mcp-gateway; do
             echo "== tetera-$image"
             trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore.yaml \
               --exit-code 1 --no-progress "tetera-$image:latest" || failed=1
           done
           exit $failed
-
-  # The management API of the pinned CLIProxyAPI image still answers as the admin expects (login addresses, wrong-state answers, the
-  # account list): `scripts/check-cpa-image.sh`, which its own header says to run after changing the pinned digest. No account is
-  # needed; it only pulls the image.
-  cpa-image:
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.stack != 'false' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: The pinned CLIProxyAPI image
-        run: scripts/check-cpa-image.sh
 
   secrets:
     if: github.event_name != 'schedule'

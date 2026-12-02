@@ -2,7 +2,7 @@
 //!
 //! The proxy denies everything until it is given an allowlist per source, and holds it in memory only. The admin derives the
 //! allowlists (never typed): `model-gateway` gets its providers' base URLs, `alerter` its ntfy server, its mail server (the
-//! `relay` entry) and GitHub, `cpa` the fixed [`CPA_EGRESS_HOSTS`], and, when the proxy reports them, `searxng` (the fixed engine hosts) and `fetch` (`any_public`, ports 443 and 80). Every 12 seconds it reads the proxy's `GET /status` and
+//! `relay` entry) and GitHub, and, when the proxy reports them, `mcp-tools` (for now the fixed SearXNG engine hosts; E4.2 replaces them) and `fetch` (`any_public`, ports 443 and 80). Every 12 seconds it reads the proxy's `GET /status` and
 //! pushes with `PUT /config` when the proxy is unconfigured or runs another version (a hash of the config, so a restarted
 //! proxy is seen at once). No entry is `allow_private` unless the administrator approved that destination for that source
 //! (`egress_approvals`, P4.4a): an approval is the only way a private address is allowed, and its change is an audited action. Each push is recorded in the auditor first (source, count, version:
@@ -77,7 +77,7 @@ fn rules(mut entries: Vec<Entry>) -> SourceRules {
 }
 
 /// The sources the proxy has a listener for.
-const SOURCES: [&str; 3] = ["model-gateway", "alerter", "cpa"];
+const SOURCES: [&str; 2] = ["model-gateway", "alerter"];
 const MAX_NOTE_CHARS: usize = 200;
 
 /// One approved private destination, as stored and as the routes show it.
@@ -120,7 +120,7 @@ fn approve(entries: &mut Vec<(Entry, &'static str)>, a: &Approval) {
     }
 }
 
-/// Every entry of a source with where it comes from: `provider`, `alerts`, `cpa_hosts`, `searxng_hosts`, `fetch_rule` or
+/// Every entry of a source with where it comes from: `provider`, `alerts`, `searxng_hosts`, `fetch_rule` or
 /// `approval` (an approval that only lifts the private ban on a derived entry leaves that entry's origin; `allow_private` shows it).
 type Tagged = Vec<(Entry, &'static str)>;
 
@@ -128,7 +128,7 @@ fn tag(entries: Vec<Entry>, origin: &'static str) -> Tagged {
     entries.into_iter().map(|e| (e, origin)).collect()
 }
 
-/// What the proxy should run, from `admin.db`. `searxng` and `fetch` (P5A.19) are included only when the proxy reports a listener
+/// What the proxy should run, from `admin.db`. `mcp-tools` and `fetch` (P5A.19) are included only when the proxy reports a listener
 /// for them in `status`: it refuses a config naming a source it does not have.
 pub fn build_config(conn: &Connection, secrets: &crate::secrets::AdminSecrets, status: &EgressStatus) -> EgressConfig {
     EgressConfig {
@@ -150,7 +150,6 @@ fn build_tagged(conn: &Connection, secrets: &crate::secrets::AdminSecrets, statu
         alerter.push(Entry { host: mail.host.to_ascii_lowercase(), port: mail.port, relay: true, ..plain_entry() });
     }
     alerter.push(Entry { host: "api.github.com".into(), ..plain_entry() });
-    let cpa = crate::constants::CPA_EGRESS_HOSTS.iter().map(|h| Entry { host: (*h).into(), ..plain_entry() }).collect();
     let searxng = crate::constants::SEARXNG_EGRESS_HOSTS.iter().map(|h| Entry { host: (*h).into(), ..plain_entry() }).collect();
     // The fetch client sends http targets in absolute form (no CONNECT), so port 80 needs `plain_http`. `any_public` takes no host.
     let fetch = vec![Entry { any_public: true, ..plain_entry() }, Entry { any_public: true, port: 80, plain_http: true, ..plain_entry() }];
@@ -158,12 +157,11 @@ fn build_tagged(conn: &Connection, secrets: &crate::secrets::AdminSecrets, statu
     [
         ("model-gateway", tag(gateway, "provider")),
         ("alerter", tag(alerter, "alerts")),
-        ("cpa", tag(cpa, "cpa_hosts")),
-        ("searxng", tag(searxng, "searxng_hosts")),
+        ("mcp-tools", tag(searxng, "searxng_hosts")),
         ("fetch", tag(fetch, "fetch_rule")),
     ]
     .into_iter()
-    .filter(|(name, _)| SOURCES[..3].contains(name) || status.sources.contains_key(*name))
+    .filter(|(name, _)| SOURCES.contains(name) || status.sources.contains_key(*name))
     .map(|(name, mut entries)| {
         approvals.iter().filter(|a| a.source == name).for_each(|a| approve(&mut entries, a));
         entries.sort_by(|(a, _), (b, _)| (&a.host, a.port, a.plain_http, a.relay).cmp(&(&b.host, b.port, b.plain_http, b.relay)));

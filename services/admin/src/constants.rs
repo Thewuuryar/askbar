@@ -76,17 +76,14 @@ pub const NAME_MAX_CHARS: usize = 60;
 pub const PAIR_CODE_TTL_SECS: i64 = 10 * 60;
 /// The services the Services page shows and may restart.
 pub const SERVICES: [&str; 7] = ["server", "model-gateway", "alerter", "egress-proxy", "admin", "caddy", "cpa"];
-/// What `cpa` may reach through the egress proxy (ADR 0056): the hosts behind the two subscription logins, nothing else.
-pub const CPA_EGRESS_HOSTS: [&str; 5] = ["api.anthropic.com", "platform.claude.com", "auth.openai.com", "chatgpt.com", "api.openai.com"];
 /// What `searxng` may reach through the egress proxy's `searxng` source: measured by the owner's run of
-/// `scripts/searxng-engine-trial.sh` on 2026-11-25 (query "tetera", one denied host per engine), approved by the owner (G14)
+/// a trial script on 2026-11-25 (query "tetera", one denied host per engine; the script went with the searxng image, ADR 0059), approved by the owner (G14)
 /// on 2026-11-25. Limit: an engine that stops at its first denied host hides later ones, so a later engine change needs a
 /// new trial against this list (add any host that makes an engine return 0 results). `duckduckgo.com` and `lite.duckduckgo.com` from the
 /// earlier provisional list were not needed and are dropped. Used by P5A.19, not before.
 pub const SEARXNG_EGRESS_HOSTS: [&str; 4] = ["api.mwmbl.org", "html.duckduckgo.com", "search.brave.com", "search.yahoo.com"];
-/// The engines `docker/searxng/settings.yml` keeps (`use_default_settings.engines.keep_only`), each with the host it needs.
-/// The admin's image does not hold that file, so this is the copy the Search page shows; `tests/search_page.rs` fails when the
-/// file and this list or [`SEARXNG_EGRESS_HOSTS`] disagree.
+/// The engines the bundled SearXNG kept (its settings file went with the image, ADR 0059), each with the host it needs; the
+/// copy the Search page shows until R2.3 replaces it.
 pub const SEARXNG_ENGINES: [(&str, &str); 4] =
     [("duckduckgo", "html.duckduckgo.com"), ("brave", "search.brave.com"), ("yahoo", "search.yahoo.com"), ("mwmbl", "api.mwmbl.org")];
 

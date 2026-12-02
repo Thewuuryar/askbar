@@ -1,9 +1,8 @@
 //! CLIProxyAPI (CPA): the admin makes its configuration and API key, connects Claude and ChatGPT accounts
 //! through CPA's own control API (no terminal), and keeps one "managed" provider pointing at it.
 //!
-//! The control API paths and shapes below are checked against the pinned image (`eceasy/cli-proxy-api:v8.0.77`, the
-//! base of the `tetera-cpa` image) by `scripts/check-cpa-image.sh`; run it after changing the pinned digest. They are all
-//! in this file, and `tests/mock_cpa` in `tetera-admin/tests/cpa.rs` states what is assumed.
+//! The control API paths and shapes below were checked against `eceasy/cli-proxy-api:v8.0.77`, the image Tetera no longer
+//! builds or checks (ADR 0059). They are all in this file, and `tests/mock_cpa` in `tetera-admin/tests/cpa.rs` states what is assumed.
 //!
 //! Secrets: the CPA API key and CPA's control secret are made here and kept as files in the admin's secrets
 //! directory (mode 0600). The control secret goes into CPA's config in the shared `cpa-config` volume, which

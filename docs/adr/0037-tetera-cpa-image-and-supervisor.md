@@ -1,6 +1,6 @@
 # 0037. The `tetera-cpa` image and its supervisor
 
-Status: Accepted
+Status: Superseded by 0059
 Date: 2026-11-07
 Source: plan step 1.4 ([plan-v1.md](https://github.com/Thewuuryar/tetera/blob/504481bc62e9290bb20be6401dfcf379a3bdedb6/docs/plan-v1.md)); owner choice of a supervisor for `cpa`; owner rule that every new component gets an ADR before it is created
 Kind: component
@@ -47,3 +47,4 @@ Kind: component
 - 2026-11-11: design for plan step 6.2 (#70, D26): export and import through request files on `cpa-config`, handled by the supervisor, with no port. The code PR adds the 'built' line.
 - 2026-11-12: built export and import (plan step 6.2, PR AK; [0013](0013-backups.md)). Built so: `transfer.rs` in the supervisor. `export-request` is JSON `{id, recipient}`; the supervisor archives the regular files directly in `cpa-auth` (`TETERA_CPA_AUTH_DIR`, default `/root/.cli-proxy-api`), encrypts them to the recipient and writes `export.age`, then `export-done` (`{id, ok, bytes}`), without restarting CLIProxyAPI. `import-request` is `{id}` with the plain archive in `import.tar` (the admin opens the backup in PR AM); the supervisor stops CLIProxyAPI, unpacks flat file names into `cpa-auth` (files not in the archive are kept), starts it again and empties `import.tar`, then writes `import-done`. A request is acted on once: it is done when the done file holds its id. The supervisor runs with every capability dropped and cannot create files in the admin's directory, so the admin makes `export-done`, `export.age`, `import-done` and `import.tar` first (mode 0660, as for `restart-done`) and the supervisor writes them in place. The supervisor now links `tetera-service` (its `backup` feature) for `age` and `tar`; it still opens no port and holds no secret (the key is public).
 - 2026-11-25 (accepted by the owner): pointer for the "as today" networks line above: `outbound` is now `egress-cpa`, and `cpa` reaches its providers through the egress proxy. See the 2026-11-25 amendment of [0042](0042-cpa.md) and [0056](0056-egress-proxy.md).
+- 2026-12-02 (accepted by the owner): superseded by [0059](0059-external-cpa-searxng.md): the `cpa` component, its image and its supervisor are removed, and a CPA an admin runs is added as an ordinary provider. The body above is kept as the last description of them.

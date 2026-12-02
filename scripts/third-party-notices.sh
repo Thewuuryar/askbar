@@ -19,7 +19,7 @@ tree() { # dir package... -> lines "name vX.Y.Z|license"
   done
 }
 {
-  tree . tetera-server tetera-admin tetera-auditor tetera-model-gateway tetera-alerter tetera-mcp-gateway tetera-egress-proxy tetera-bootstrap tetera-cpa-supervisor
+  tree . tetera-server tetera-admin tetera-auditor tetera-model-gateway tetera-alerter tetera-mcp-gateway tetera-egress-proxy tetera-bootstrap
   tree clients/desktop tetera-client
 } > "$TMP/rust.txt"
 
@@ -51,7 +51,7 @@ w("Tetera is licensed under the AGPL-3.0-or-later ([LICENSE](LICENSE)). It inclu
 w()
 w("## Rust crates")
 w()
-w("What the shipped binaries (the services, the `cpa` supervisor and the desktop app) link, without dev-dependencies and build-dependencies, for every target. The license is the one the crate declares.")
+w("What the shipped binaries (the services and the desktop app) link, without dev-dependencies and build-dependencies, for every target. The license is the one the crate declares.")
 w()
 w("| Crate | Version | License |"); w("| --- | --- | --- |")
 for (n, v), l in sorted(rust.items()):

@@ -19,7 +19,6 @@ The [glossary](docs/architecture.md#glossary) is the list. Everything, from path
 | `services/model-gateway/` | Provider keys (in memory) and every provider call; budgets, the kill switch, the model catalog. |
 | `services/alerter/` | Alert delivery and the daily release check. |
 | `services/bootstrap/` | Creates the per-link tokens on first start, then exits. |
-| `services/cpa-supervisor/` | The supervisor in the `tetera-cpa` image: runs CLIProxyAPI, restarts it, and handles backup export and import ([ADR 0037](docs/adr/0037-tetera-cpa-image-and-supervisor.md)). |
 | `clients/desktop/` | The desktop app, its own Cargo workspace: `src-tauri/` (package `tetera-client`, program `tetera`), the popup in `ui/` (no build step) and its `tests/`. |
 | `compose.yaml`, `compose.staging.yaml`, `Dockerfile`, `deploy/` | The stack, the staging override, the images, and Caddy's bootstrap config. |
 | `docs/` | `architecture.md`, `guide.md`, `adr/` (decisions), `style/`, `wire-contract.md`, `openapi/` (one file per API), `releases/`. |
@@ -32,9 +31,11 @@ The layout's rules are in [ADR 0033](docs/adr/0033-repository-layout.md). A new 
 ```sh
 cargo build --workspace            # server and admin (the app is built in clients/desktop)
 cargo fmt --all --check            # CI runs it, here and in clients/desktop
+cargo clippy --workspace --all-targets -- -D warnings   # here and in clients/desktop
 cargo test --workspace             # needs python3 (a mock LLM)
 npm install && npm --prefix clients/desktop install && npx playwright install chromium
 npm test                           # names and link checks, cargo tests (both workspaces), markdown, UI and admin browser tests, mock LLM
+scripts/check-constants.sh         # numbers and strings only in the two constants files
 scripts/smoke.sh                   # server + admin + mock LLM, end to end, no Docker
 docker compose up -d --build && scripts/check-isolation.sh   # needs Docker; a throwaway stack. TETERA_SLOW_CHECKS=1 adds the five-minute alert check
 python3 tests/e2e/mock_llm.py 8765     # a fake OpenAI-compatible server, to try things without a key
@@ -105,15 +106,17 @@ The whole API is [docs/openapi/admin.v1.yaml](docs/openapi/admin.v1.yaml).
   license check (`node scripts/check-npm-licenses.js package-lock.json clients/desktop/package-lock.json`) must
   pass ([ADR 0026](docs/adr/0026-dependency-license-check.md)). Commit both `package-lock.json` files with any
   npm change.
+- **Constants.** `services/admin/src/constants.rs` and `services/mcp-gateway/src/constants.rs` are the only two. A number or string the admin may change on the Advanced page gets `DEFAULT_*`, `MIN_*`/`MAX_*` and a row in `LIMITS`; a protocol fact or security parameter stays beside its code with `// fixed: <why>`. `scripts/check-constants.sh` fails on a literal anywhere else.
 - Names, logs and audit, and UI text follow [docs/style/](docs/style/). The rules an agent must never break are the
   "Hard rules" in [AGENTS.md](AGENTS.md).
 
 ## Workflow
 
+- **Approach.** Write code the ponytail way — the smallest complete change, no code nobody asked for. AI agents load the `ponytail` skill (`.claude/skills/ponytail/SKILL.md`) for every coding task, and read only the code they change: Graphify first, then grep and line ranges, as [Reading the code](docs/orchestration.md#reading-the-code) says.
 - **Branches.** `<type>/<short-kebab-description>`; type is one of `feat`, `fix`, `docs`, `refactor`, `test`, `chore`,
   `ci`. Branch from `main`; never push to it.
 - **Commits.** [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): subject`, imperative, lower
-  case, 72 characters or fewer. The scopes are listed in [AGENTS.md](AGENTS.md#branches-and-commits). The body says why, lists any deviation from a plan, and says when a test was changed. A breaking
+  case, 72 characters or fewer. The scopes are `proto`, `server`, `admin`, `auditor`, `model-gateway`, `alerter`, `client`, `ui`, `compose`, `docs`, `ci`, `deps`. The body says why, lists any deviation from a plan, and says when a test was changed. A breaking
   change has `!` after the scope and a `BREAKING CHANGE:` footer. One concern per commit; tests and docs ride with the code.
 - **Pull requests.** The title is a commit subject. Fill in the template: what was verified, and what was not.
 - **Merging.** Squash by default. A stepwise series where each commit stands alone is rebase-merged; say so in the PR.
@@ -123,16 +126,16 @@ The whole API is [docs/openapi/admin.v1.yaml](docs/openapi/admin.v1.yaml).
   accepts an ADR or approves a change to a decision. A change to a security rule
   includes its docs and isolation tests in the same PR ([ADR 0001](docs/adr/0001-decision-records-and-change-rules.md)).
 - **What CI runs for a pull request.** `lint` (which includes the docs and UI-token checks), `dependencies` and `secrets` always run. A pull
-  request that changes only documentation skips `isolation`, `images`, `cpa-image` and `test-desktop`, and `test-services` too unless it
-  touches `docs/openapi/`, `docs/wire-contract.md` or a file that is not Markdown. One that changes only `clients/desktop/` skips `isolation`,
-  `images` and `cpa-image`. A skipped job counts as passing for the required checks. A push to `main`, a manual run and the weekly run run
+  request that changes only documentation skips `isolation`, `images` and `test-desktop`, and `test-services` too unless it
+  touches `docs/openapi/`, `docs/wire-contract.md` or a file that is not Markdown. One that changes only `clients/desktop/` skips `isolation`
+  and `images`. A skipped job counts as passing for the required checks. A push to `main`, a manual run and the weekly run run
   everything, including the five-minute alert check in `scripts/check-isolation.sh` (`TETERA_SLOW_CHECKS=1`). To change what is skipped, edit
   the `changes` job in `ci.yml`, never the required checks.
 - **Review.** The owner reviews every pull request. Changes to the paths that decide who can reach what get extra care.
 
 ## Pre-built images
 
-The images are published to the GitHub Container Registry. The packages are listed at <https://github.com/Thewuuryar?tab=packages>: `tetera-bootstrap`, `tetera-server`, `tetera-admin`, `tetera-auditor`, `tetera-model-gateway`, `tetera-alerter`, `tetera-caddy` and `tetera-cpa`.
+The images are published to the GitHub Container Registry. The packages are listed at <https://github.com/Thewuuryar?tab=packages>: `tetera-bootstrap`, `tetera-server`, `tetera-admin`, `tetera-auditor`, `tetera-model-gateway`, `tetera-alerter` and `tetera-caddy`.
 
 They are private for now, so sign in first with a GitHub token that has `read:packages` (paste the token when asked):
 
@@ -158,7 +161,7 @@ Only the owner pushes a release tag: the tag ruleset lets nobody else, and `imag
 
 You can also create the tag from the web page: **Releases > Draft a new release**, type the tag in *Choose a tag* (*Create new tag on publish*), tick **Set as a pre-release** for an rc, and publish. The tag run then replaces that release's text with `docs/releases/<tag>.md` and adds the files to it. The release is already public while the run works, so the files appear a few minutes later, and the repository's "immutable releases" setting must be off or the upload is refused.
 
-1. **A release candidate.** On the `main` commit to release, with its `ci` run and its edge `images` run green, and `scripts/check-searxng-image.sh --release` passing (the release check of the AGPL reading of the `searxng` image, [ADR 0057](docs/adr/0057-mcp-gateway.md); `images.yml` runs it on a tag too): `git tag v1.0.0-rc.1 <commit> && git push origin v1.0.0-rc.1`. The `staging` environment has no reviewer. The run builds and signs the images, builds the installers, and drafts a **prerelease** holding `compose.release.yaml`, the installers, a tar of the SBOMs, and `SHA256SUMS` with its signature. Check the draft, and the signatures as the guide says ([Verifying images and files](docs/guide.md#verifying-images-and-files)).
+1. **A release candidate.** On the `main` commit to release, with its `ci` run and its edge `images` run green: `git tag v1.0.0-rc.1 <commit> && git push origin v1.0.0-rc.1`. The `staging` environment has no reviewer. The run builds and signs the images, builds the installers, and drafts a **prerelease** holding `compose.release.yaml`, the installers, a tar of the SBOMs, and `SHA256SUMS` with its signature. Check the draft, and the signatures as the guide says ([Verifying images and files](docs/guide.md#verifying-images-and-files)).
 2. **Staging.** Run the candidate as the guide says ([Staging a release](docs/guide.md#staging-a-release)) and complete the owner's checklist. A fix gets its own pull request, then a new candidate (`-rc.2`); never move a tag.
 3. **The release.** Push `v1.0.0` on the commit that passed staging. The `production` environment waits: **Actions** → the run → *Review deployments* → tick `production` → *Approve and deploy*. The run drafts the release (with `docs/releases/v1.0.0.md` as its notes: write it, and its changelog in `docs/releases/changelog/`, before the tag; the run fails without it); read it, then publish the draft by hand.
 
@@ -168,5 +171,5 @@ date to look again. `scripts/check-deny-fixture.sh` shows that `cargo deny` stil
 
 ## Before you open a pull request
 
-Run `npm test` and `scripts/smoke.sh`. If you touched `compose.yaml`, `Dockerfile`s, Caddy or anything about who can
-reach what, run `scripts/check-isolation.sh` too (it needs Docker) and say that you did.
+Run `npm test` and `scripts/smoke.sh`, and keep clippy clean in both workspaces. If you touched `compose.yaml`, `Dockerfile`s, Caddy or anything about who can
+reach what, run `scripts/check-isolation.sh` too (it needs Docker) and say that you did. If you could not run something, say so in the PR; never imply it passed.

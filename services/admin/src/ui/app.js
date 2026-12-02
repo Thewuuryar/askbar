@@ -1205,7 +1205,7 @@
       const note = $('mcp-egress-note');
       note.textContent = eg.online ? '' : (eg.error || 'The egress proxy does not answer.') + ' The counts are from its last answer.';
       note.hidden = eg.online;
-      const rows = ['searxng', 'fetch'].filter((n) => eg.sources[n]).map((n) => [n, eg.sources[n]]);
+      const rows = ['mcp-tools', 'fetch'].filter((n) => eg.sources[n]).map((n) => [n, eg.sources[n]]);
       ui.rows($('mcp-egress'), rows, ([n, s]) => ui.el('tr', null,
         ui.el('td', { text: n }), ui.el('td', { text: s.entries.map(mcpEntry).join(', ') || 'none' }),
         ui.el('td', { class: 'num', text: String(s.allowed) }), ui.el('td', { class: 'num', text: String(mcpDeniedTotal(s.denied)) })),
@@ -1350,7 +1350,7 @@
     port: 'Port not allowed', private_address: 'Private address', plain_http: 'Plain HTTP not allowed',
   };
   const EGRESS_ORIGINS = {
-    provider: 'A provider URL', alerts: 'The alert settings', cpa_hosts: 'CPA_EGRESS_HOSTS', searxng_hosts: 'SEARXNG_EGRESS_HOSTS',
+    provider: 'A provider URL', alerts: 'The alert settings', searxng_hosts: 'SEARXNG_EGRESS_HOSTS',
     fetch_rule: 'The fetch rule', approval: 'An approval',
   };
   const egressEntry = (e) => (e.any_public ? 'any public host, port ' + e.port : e.host + ':' + e.port) + (e.plain_http ? ' (plain HTTP)' : '')
