@@ -198,23 +198,19 @@ def sp(s): return s.split()
 SPEC = {
   "bootstrap": ("", "server-token admin-token auditor-token model-gateway-token alerter-token egress-proxy-token mcp-gateway-token", ""),
   "server": ("audit-server client-api gateway-server mcp-server server-api", "server-token:ro", ""),
-  "admin": ("alerter-admin audit-admin cpa-admin egress-admin gateway-admin mcp-admin server-api", "cpa-config admin-data admin-secrets backup admin-token:ro admin-run caddy-run caddy-secrets", ""),
+  "admin": ("alerter-admin audit-admin egress-admin gateway-admin mcp-admin server-api", "admin-data admin-secrets backup admin-token:ro admin-run caddy-run caddy-secrets", ""),
   "auditor": ("audit-admin audit-alerter audit-caddy audit-mcp-gateway audit-model-gateway audit-server", "auditor-data auditor-token:ro", ""),
-  "model-gateway": ("audit-model-gateway cpa-gateway egress-model-gateway gateway-admin gateway-server", "model-gateway-token:ro", ""),
+  "model-gateway": ("audit-model-gateway egress-model-gateway gateway-admin gateway-server", "model-gateway-token:ro", ""),
   "alerter": ("alerter-admin audit-alerter egress-alerter", "alerter-data alerter-token:ro", ""),
-  "egress-proxy": ("egress-admin egress-alerter egress-cpa egress-fetch egress-model-gateway egress-outbound egress-searxng", "egress-proxy-token:ro", ""),
-  "mcp-gateway": ("audit-mcp-gateway egress-fetch mcp-admin mcp-searxng mcp-server", "mcp-gateway-token:ro", ""),
-  "searxng": ("egress-searxng mcp-searxng", "", ""),
+  "egress-proxy": ("egress-admin egress-alerter egress-fetch egress-mcp-tools egress-model-gateway egress-outbound", "egress-proxy-token:ro", ""),
+  "mcp-gateway": ("audit-mcp-gateway egress-fetch egress-mcp-tools mcp-admin mcp-server", "mcp-gateway-token:ro", ""),
   "mock-llm": ("edge egress-outbound", "", ""),
   "caddy": ("audit-caddy client-api edge", "caddy-data caddy-config caddy-run admin-run caddy-secrets:ro", "443/tcp 80/tcp"),
-  "cpa": ("cpa-admin cpa-gateway egress-cpa", "cpa-config cpa-auth", ""),
 }
 OPEN = {"edge", "egress-outbound"}  # the networks with a route out
 ADD = {"bootstrap": "CHOWN", "caddy": "NET_BIND_SERVICE"}
-# searxng's entrypoint writes /etc/searxng (the settings the start script makes) and /var/cache/searxng: tmpfs owned by uid 977, in memory only (P5A.13)
-TMPFS = {"searxng": ["/tmp", "/etc/searxng:uid=977,gid=977,mode=0700", "/var/cache/searxng:uid=977,gid=977,mode=0700"]}
-SEPARATE = [("cpa", "caddy"), ("alerter", "server"), ("alerter", "model-gateway"), ("alerter", "caddy"), ("alerter", "cpa"), ("egress-proxy", "server"), ("egress-proxy", "auditor"), ("egress-proxy", "caddy"), ("mcp-gateway", "model-gateway"), ("mcp-gateway", "alerter"), ("mcp-gateway", "caddy"), ("mcp-gateway", "cpa"), ("searxng", "server"), ("searxng", "admin"), ("searxng", "auditor"), ("searxng", "model-gateway"), ("searxng", "alerter"), ("searxng", "caddy"), ("searxng", "cpa")]
-out(set(S) == set(SPEC), "the stack declares exactly the services bootstrap, server, admin, auditor, model-gateway, alerter, mcp-gateway, searxng, egress-proxy, mock-llm, caddy and cpa")
+SEPARATE = [("alerter", "server"), ("alerter", "model-gateway"), ("alerter", "caddy"), ("egress-proxy", "server"), ("egress-proxy", "auditor"), ("egress-proxy", "caddy"), ("mcp-gateway", "model-gateway"), ("mcp-gateway", "alerter"), ("mcp-gateway", "caddy")]
+out(set(S) == set(SPEC), "the stack declares exactly the services bootstrap, server, admin, auditor, model-gateway, alerter, mcp-gateway, egress-proxy, mock-llm and caddy")
 nets = {s: set(S[s].get("networks") or {}) for s in S}
 for s, (n, v, p) in SPEC.items():
     d = S.get(s)
@@ -235,7 +231,7 @@ for s, (n, v, p) in SPEC.items():
     if not any(o in ("no-new-privileges", "no-new-privileges:true") for o in d.get("security_opt") or []): bad.append("security_opt")
     if int(d.get("pids_limit") or 0) <= 0: bad.append("pids_limit")
     if int(d.get("mem_limit") or 0) <= 0: bad.append("mem_limit")
-    if d.get("tmpfs") != TMPFS.get(s, ["/tmp"]): bad.append(f"tmpfs {d.get('tmpfs')}")
+    if d.get("tmpfs") != ["/tmp"]: bad.append(f"tmpfs {d.get('tmpfs')}")
     if "host-gateway" in str(d.get("extra_hosts")) or "host.docker.internal" in str(d.get("extra_hosts")): bad.append("extra_hosts")
     if d.get("privileged"): bad.append("privileged")
     out(not bad, f"{s} is hardened" if not bad else f"{s} is not hardened: {' '.join(bad)}")
@@ -248,8 +244,8 @@ routed = {s for s in S if nets[s] & OPEN} - {"mock-llm"}  # the dev mock LLM sit
 out(routed == {"caddy", "egress-proxy"}, f"only caddy and egress-proxy are on a network with a route out (found: {' '.join(sorted(routed))})")
 for a, b in SEPARATE:
     out(not nets[a] & nets[b], f"{a} shares no network with {b}")
-# P5A.12, P5A.13: each of the front's networks, and searxng's egress network, has two members
-for n, who in (("audit-mcp-gateway", {"auditor", "mcp-gateway"}), ("mcp-server", {"server", "mcp-gateway"}), ("mcp-admin", {"admin", "mcp-gateway"}), ("egress-fetch", {"egress-proxy", "mcp-gateway"}), ("mcp-searxng", {"mcp-gateway", "searxng"}), ("egress-searxng", {"egress-proxy", "searxng"})):
+# P5A.12, R1.1: each of the front's networks, and its mcp-tools egress network, has two members
+for n, who in (("audit-mcp-gateway", {"auditor", "mcp-gateway"}), ("mcp-server", {"server", "mcp-gateway"}), ("mcp-admin", {"admin", "mcp-gateway"}), ("egress-fetch", {"egress-proxy", "mcp-gateway"}), ("egress-mcp-tools", {"egress-proxy", "mcp-gateway"})):
     out({s for s in S if n in nets[s]} == who, f"only {' and '.join(sorted(who))} {'is' if len(who) == 1 else 'are'} on {n}")
 PY
 )
@@ -307,7 +303,7 @@ CLIENT_IP=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$CLIENT_NET\
 [ "$(http "$CLIENT_NET" "http://$CLIENT_IP:8082/api/server/v1/health")" = 0 ] && pass "nothing on the client-api network answers on 8082" || fail "the server port answers on the client-api network"
 [ "$(http "$EDGE" "http://$SERVER_API/api/server/v1/health")" = 0 ] && pass "a container on edge cannot reach the server API address" || fail "the server API address is reachable from edge"
 admin_nets=$(nets_of "$ADMIN")
-[ "$admin_nets" = "${PROJECT}_alerter-admin ${PROJECT}_audit-admin ${PROJECT}_cpa-admin ${PROJECT}_egress-admin ${PROJECT}_gateway-admin ${PROJECT}_mcp-admin ${PROJECT}_server-api " ] && pass "the admin is on server-api, cpa-admin, audit-admin, gateway-admin, alerter-admin, egress-admin and mcp-admin only (all internal: no route out, never edge)" || fail "the admin's networks are: $admin_nets"
+[ "$admin_nets" = "${PROJECT}_alerter-admin ${PROJECT}_audit-admin ${PROJECT}_egress-admin ${PROJECT}_gateway-admin ${PROJECT}_mcp-admin ${PROJECT}_server-api " ] && pass "the admin is on server-api, audit-admin, gateway-admin, alerter-admin, egress-admin and mcp-admin only (all internal: no route out, never edge)" || fail "the admin's networks are: $admin_nets"
 
 echo "== 3. What the server can see"
 refused "the server cannot list /admin-secrets" docker exec "$SERVER" ls /admin-secrets
@@ -359,26 +355,6 @@ call('POST', '/api/admin/v1/audit/session', {'passphrase': '$LOGPASS'})
 call('POST', '/api/admin/v1/audit/rotate-key', {'current': '$LOGPASS', 'new': '$LOGPASS-new', 'confirm': '$LOGPASS-new'})" >/dev/null 2>&1
 docker logs "$ADMIN" 2>&1 | grep -q "$LOGPASS" && fail "the admin's logs contain a passphrase" || pass "the admin's logs contain no passphrase after unseal and rotate attempts"
 docker logs "$SERVER" 2>&1 | grep -q "$LOGPASS" && fail "the server's logs contain a passphrase" || pass "the server's logs contain no passphrase"
-
-echo "== 3d. CLIProxyAPI"
-# It starts with the stack, on its own internal networks plus the route out, and publishes nothing.
-CPA=$(docker compose -p "$PROJECT" ps -q cpa 2>/dev/null | head -1)
-if [ -z "$CPA" ]; then
-  echo "SKIP  cpa is not running"
-else
-  svc_profile "$CPA" cpa <<EOF
-nets cpa-admin cpa-gateway egress-cpa|cpa is on cpa-admin, cpa-gateway and egress-cpa only (never edge)
-EOF
-  # Its only way out is the proxy's listener for it (ADR 0056). The cpa image has no nc, so a throwaway container on
-  # egress-cpa makes the CONNECT: the proxy itself answers a host nobody listed with a 403, so the request got there.
-  got=$(py --network "${PROJECT}_egress-cpa" -- '
-import socket
-s = socket.create_connection(("egress-cpa-host", 3128), timeout=5)
-s.sendall(b"CONNECT unlisted.invalid:443 HTTP/1.1\r\nHost: unlisted.invalid:443\r\n\r\n")
-print(s.recv(64).split(b"\r\n")[0].decode())
-' 2>/dev/null)
-  case "$got" in "HTTP/1.1 403"*) pass "a CONNECT on egress-cpa reaches the proxy, which refuses a host nobody listed";; *) fail "a CONNECT on egress-cpa to the proxy: '$got'";; esac
-fi
 
 echo "== 3d2. Container hardening (ADR 0032)"
 # The declared hardening is section 0 (CapEff 0 is in svc_profile). Live: each hardened service's root filesystem refuses a write.
@@ -554,7 +530,7 @@ if [ "$(docker inspect -f '{{.State.Running}}' "$GW" 2>/dev/null)" != true ]; th
 health yes
 uid 10004
 caps yes
-nets audit-model-gateway cpa-gateway egress-model-gateway gateway-admin gateway-server|model-gateway is on audit-model-gateway, cpa-gateway, egress-model-gateway, gateway-admin and gateway-server only
+nets audit-model-gateway egress-model-gateway gateway-admin gateway-server|model-gateway is on audit-model-gateway, egress-model-gateway, gateway-admin and gateway-server only
 owner $GW|/model-gateway-token/accept/server-model-gateway.sha256|10004 444|the gateway's server hash file (owner, mode)
 owner $GW|/model-gateway-token/accept/admin-model-gateway.sha256|10004 444|the gateway's admin hash file (owner, mode)
 owner $GW|/model-gateway-token/call/model-gateway-auditor.token|10004 400|the gateway's auditor token file (owner, mode)
@@ -566,7 +542,7 @@ owner $ADMIN|/admin-token/call/admin-model-gateway.token|10001 400|the admin's g
 EOF
   # The gateway reaches the auditor and nothing of ours but that.
   docker exec "$GW" bash -c 'exec 3<>/dev/tcp/auditor/8083' >/dev/null 2>&1 && pass "model-gateway reaches the auditor" || fail "model-gateway cannot reach the auditor"
-  # (The admin, the server and cpa share a network with it, so their names do resolve there.)
+  # (The admin and the server share a network with it, so their names do resolve there.)
   docker exec "$GW" bash -c "getent hosts caddy" >/dev/null 2>&1 && fail "model-gateway resolves caddy" || pass "model-gateway cannot resolve caddy"
   # Each listener is on its own network's address, and only its own link's token opens it.
   GW_ADMIN_IP=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$GW_NET\").IPAddress}}" "$GW")
@@ -638,9 +614,7 @@ nets audit-server client-api gateway-server mcp-server server-api|the server is 
 EOF
   docker exec "$SERVER" bash -c 'timeout 4 bash -c "echo > /dev/tcp/1.1.1.1/443"' >/dev/null 2>&1 && fail "the server reached the internet" || pass "the server has no route out"
   docker exec "$SERVER" bash -c 'timeout 4 getent hosts example.com' >/dev/null 2>&1 && fail "the server resolved an outside name" || pass "the server cannot resolve an outside name"
-  for h in cpa mock-llm; do
-    docker exec "$SERVER" bash -c "getent hosts $h" >/dev/null 2>&1 && fail "the server resolves $h" || pass "the server cannot resolve $h"
-  done
+  docker exec "$SERVER" bash -c "getent hosts mock-llm" >/dev/null 2>&1 && fail "the server resolves mock-llm" || pass "the server cannot resolve mock-llm"
   docker exec "$SERVER" bash -c 'exec 3<>/dev/tcp/gateway-server-host/8084' >/dev/null 2>&1 && pass "the server reaches the gateway" || fail "the server cannot reach the gateway"
   docker exec "$SERVER" bash -c 'exec 3<>/dev/tcp/auditor/8083' >/dev/null 2>&1 && pass "the server reaches the auditor" || fail "the server cannot reach the auditor"
   # A key given to the gateway reaches the server nowhere: not its files, not its database.
@@ -671,7 +645,7 @@ EOF
   # The server and the auditor still have no route out (3d4, 3d6); the gateway reaches providers only through the egress proxy, which the alerter is not on.
   # It reaches the auditor on audit-alerter, and nothing else of ours.
   docker exec "$ALERTER" bash -c 'exec 3<>/dev/tcp/auditor/8083' >/dev/null 2>&1 && pass "the alerter reaches the auditor" || fail "the alerter cannot reach the auditor"
-  for h in caddy server tetera-model-gateway cpa; do
+  for h in caddy server tetera-model-gateway; do
     docker exec "$ALERTER" bash -c "getent hosts $h" >/dev/null 2>&1 && fail "the alerter resolves $h" || pass "the alerter cannot resolve $h"
   done
   AL_ADM_TOK=$(docker exec "$ADMIN" cat /admin-token/call/admin-alerter.token 2>/dev/null)
@@ -823,13 +797,13 @@ fi
 
 echo "== 3d7a. The MCP gateway's front (ADR 0057)"
 MCPG=tetera-mcp-gateway
-MG_SRV="${PROJECT}_mcp-server"; MG_ADM="${PROJECT}_mcp-admin"; MG_FETCH="${PROJECT}_egress-fetch"
+MG_SRV="${PROJECT}_mcp-server"; MG_ADM="${PROJECT}_mcp-admin"; MG_FETCH="${PROJECT}_egress-fetch"; MG_TOOLS="${PROJECT}_egress-mcp-tools"
 if [ "$(docker inspect -f '{{.State.Running}}' "$MCPG" 2>/dev/null)" != true ]; then fail "the MCP gateway's front is not running"; else
   svc_profile "$MCPG" "the MCP gateway's front" <<EOF
 health yes
 uid 10007
 caps yes
-nets audit-mcp-gateway egress-fetch mcp-admin mcp-searxng mcp-server|the front is on audit-mcp-gateway, egress-fetch, mcp-admin, mcp-searxng and mcp-server only
+nets audit-mcp-gateway egress-fetch egress-mcp-tools mcp-admin mcp-server|the front is on audit-mcp-gateway, egress-fetch, egress-mcp-tools, mcp-admin and mcp-server only
 owner $MCPG|/mcp-gateway-token/accept/server-mcp-gateway.sha256|10007 444|the front's server hash file (owner, mode)
 owner $MCPG|/mcp-gateway-token/accept/admin-mcp-gateway.sha256|10007 444|the front's admin hash file (owner, mode)
 owner $MCPG|/mcp-gateway-token/call/mcp-gateway-auditor.token|10007 400|the front's auditor token file (owner, mode)
@@ -839,6 +813,7 @@ EOF
   MG_SRV_IP=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$MG_SRV\").IPAddress}}" "$MCPG")
   MG_ADM_IP=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$MG_ADM\").IPAddress}}" "$MCPG")
   MG_FETCH_IP=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$MG_FETCH\").IPAddress}}" "$MCPG")
+  MG_TOOLS_IP=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$MG_TOOLS\").IPAddress}}" "$MCPG")
   [ "$(http "$MG_SRV" "http://$MG_SRV_IP:8087/api/mcp-gateway/v1/health" GET)" = 200 ] && pass "the server's listener answers on mcp-server" || fail "the server's listener does not answer on mcp-server"
   [ "$(http "$MG_ADM" "http://$MG_ADM_IP:8087/api/mcp-gateway/v1/health" GET)" = 200 ] && pass "the admin's listener answers on mcp-admin" || fail "the admin's listener does not answer on mcp-admin"
   # The admin gives the front its config (ADR 0028, every 12 seconds): /status through the admin's link token, from a throwaway container on mcp-admin.
@@ -858,6 +833,14 @@ def up(h, p):
     except Exception: return 0
 print("proxy", up("egress-fetch-host", 3128), "front", up(os.environ["X_IP"], 8087))' 2>/dev/null | tail -1)
   [ "$got" = "proxy 1 front 0" ] && pass "on egress-fetch the proxy answers and the front does not" || fail "on egress-fetch: '$got'"
+  # The same for the mcp-tools source: the front and the proxy are its only members, and the front listens on neither port there.
+  got=$(py --network "$MG_TOOLS" -e "X_IP=$MG_TOOLS_IP" -- '
+import os, socket
+def up(h, p):
+    try: socket.create_connection((h, p), timeout=4).close(); return 1
+    except Exception: return 0
+print("proxy", up("egress-mcp-tools-host", 3128), "front", up(os.environ["X_IP"], 8087))' 2>/dev/null | tail -1)
+  [ "$got" = "proxy 1 front 0" ] && pass "on egress-mcp-tools the proxy answers and the front does not" || fail "on egress-mcp-tools: '$got'"
   [ "$(http "$EDGE" "http://$MG_SRV_IP:8087/api/mcp-gateway/v1/health" GET)" = 0 ] && pass "a container on edge cannot reach the front" || fail "the front is reachable from edge"
   # No route to the server's API (8082) or the admin's (8084), though the front shares a network with each. The server's client API
   # (8080) is not listed: it listens on every network the server joins, as it does for model-gateway, and wants a user token.
@@ -868,62 +851,6 @@ print("proxy", up("egress-fetch-host", 3128), "front", up(os.environ["X_IP"], 80
   docker exec "$MCPG" bash -c 'exec 3<>/dev/tcp/1.1.1.1/443' >/dev/null 2>&1 && fail "the front reached the internet directly" || pass "the front has no direct route out"
 fi
 
-echo "== 3d7b. searxng, the search backend (ADR 0057)"
-# Every expectation about the pinned image's own behaviour is its own line, so a failure names the assumption: the user (977),
-# the paths it writes (tmpfs), the start script's secret, the health path, the JSON-only format and the proxy setting.
-SEARX=tetera-searxng
-SX_MCP="${PROJECT}_mcp-searxng"; SX_EGR="${PROJECT}_egress-searxng"
-if [ "$(docker inspect -f '{{.State.Running}}' "$SEARX" 2>/dev/null)" != true ]; then fail "searxng is not running"; else
-  svc_profile "$SEARX" "searxng" <<EOF
-health yes
-uid 977
-caps yes
-nets egress-searxng mcp-searxng|searxng is on egress-searxng and mcp-searxng only
-EOF
-  SX_MCP_IP=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$SX_MCP\").IPAddress}}" "$SEARX")
-  SX_EGR_IP=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$SX_EGR\").IPAddress}}" "$SEARX")
-  SXPY=/usr/local/searxng/.venv/bin/python
-  # The start script's file: a random key in place of the placeholder and of upstream's default, and the baked settings.
-  [ "$(docker exec "$SEARX" sh -c 'grep -c "@SECRET@\|ultrasecretkey" /etc/searxng/settings.yml; true')" = 0 ] && pass "searxng's settings hold neither the placeholder nor upstream's default secret_key" || fail "searxng's settings still hold @SECRET@ or ultrasecretkey"
-  [ "$(docker exec "$SEARX" sh -c 'grep -c "secret_key: \"[A-Za-z0-9]\{32,\}\"" /etc/searxng/settings.yml')" = 1 ] && pass "searxng's secret_key is a random string of 32 or more characters" || fail "searxng's secret_key is not a random string"
-  [ "$(docker exec "$SEARX" sh -c 'grep -c "favicon_resolver: \"\"\|image_proxy: false\|limiter: false" /etc/searxng/settings.yml')" = 3 ] && pass "searxng's favicon resolver, image proxy and limiter are off" || fail "searxng's favicon resolver, image proxy or limiter is not off"
-  docker exec "$SEARX" sh -c 'env' 2>/dev/null | grep -qi 'secret' && fail "searxng has a secret in its environment" || pass "searxng has no secret in its environment"
-  # The root is read-only; the settings and cache paths are tmpfs and writable by uid 977.
-  refused "searxng cannot write to its root (read-only)" docker exec "$SEARX" sh -c 'touch /usr/local/searxng/x'
-  docker exec "$SEARX" sh -c 'touch /etc/searxng/x /var/cache/searxng/x /tmp/x' >/dev/null 2>&1 && pass "searxng writes /etc/searxng, /var/cache/searxng and /tmp (tmpfs)" || fail "searxng cannot write one of /etc/searxng, /var/cache/searxng, /tmp"
-  [ "$(docker exec "$SEARX" sh -c 'grep -c " /etc/searxng tmpfs\| /var/cache/searxng tmpfs" /proc/mounts')" = 2 ] && pass "/etc/searxng and /var/cache/searxng are tmpfs" || fail "/etc/searxng or /var/cache/searxng is not tmpfs"
-  # It answers on mcp-searxng, JSON over POST works, other formats are refused, and nothing else reaches it.
-  [ "$(http "$SX_MCP" "http://searxng-host:8080/healthz" GET)" = 200 ] && pass "searxng answers /healthz on mcp-searxng" || fail "searxng does not answer /healthz on mcp-searxng"
-  got=$(py --network "$SX_MCP" -- '
-import urllib.request, urllib.error, json
-def post(fmt):
-    try:
-        r = urllib.request.urlopen(urllib.request.Request("http://searxng-host:8080/search", data=("q=tetera&format=" + fmt).encode()), timeout=20)
-        return r.status, r.read()
-    except urllib.error.HTTPError as e: return e.code, b""
-    except Exception: return 0, b""
-s, b = post("json")
-try: ok = isinstance(json.loads(b)["results"], list)
-except Exception: ok = False
-print("json", s, ok, "html", post("html")[0])' 2>/dev/null | tail -1)
-  [ "$got" = "json 200 True html 403" ] && pass "POST /search with format=json answers JSON, and format=html is refused (403)" || fail "searxng's formats: '$got', expected 'json 200 True html 403'"
-  [ "$(http "$EDGE" "http://$SX_MCP_IP:8080/healthz" GET)" = 0 ] && pass "a container on edge cannot reach searxng" || fail "searxng is reachable from edge"
-  got=$(py --network "$SX_EGR" -e "X_IP=$SX_EGR_IP" -- '
-import os, socket
-def up(h, p):
-    try: socket.create_connection((h, p), timeout=4).close(); return 1
-    except Exception: return 0
-print("proxy", up("egress-searxng-host", 3128), "searxng", up(os.environ["X_IP"], 8080))' 2>/dev/null | tail -1)
-  [ "$got" = "proxy 1 searxng 0" ] && pass "on egress-searxng the proxy answers and searxng does not" || fail "on egress-searxng: '$got'"
-  docker exec "$SEARX" "$SXPY" -c 'import socket; socket.create_connection(("127.0.0.1", 8080), timeout=4)' >/dev/null 2>&1 && fail "searxng listens on loopback" || pass "searxng binds only its mcp-searxng address (nothing on loopback)"
-  # No direct route out; the proxy is the one thing it reaches there; it holds no route to the other services.
-  docker exec "$SEARX" "$SXPY" -c 'import socket; socket.create_connection(("1.1.1.1", 443), timeout=4)' >/dev/null 2>&1 && fail "searxng reached the internet directly" || pass "searxng has no direct route out"
-  docker exec "$SEARX" "$SXPY" -c 'import socket; socket.create_connection(("egress-searxng-host", 3128), timeout=4)' >/dev/null 2>&1 && pass "searxng reaches the egress proxy on egress-searxng" || fail "searxng cannot reach the egress proxy"
-  for t in server-api-host/8082 mcp-gateway-server-host/8087 auditor-mcp-gateway-host/8083; do
-    docker exec "$SEARX" "$SXPY" -c "import socket; socket.create_connection(('${t%/*}', ${t#*/}), timeout=4)" >/dev/null 2>&1 && fail "searxng reaches ${t%/*}" || pass "searxng cannot reach ${t%/*}"
-  done
-fi
-
 echo "== 3d8. The egress proxy (ADR 0056)"
 EGP=tetera-egress-proxy
 EGP_OUT="${PROJECT}_egress-outbound"
@@ -932,7 +859,7 @@ if [ "$(docker inspect -f '{{.State.Running}}' "$EGP" 2>/dev/null)" != true ]; t
 health yes
 uid 10006
 caps yes
-nets egress-admin egress-alerter egress-cpa egress-fetch egress-model-gateway egress-outbound egress-searxng|the egress proxy is on egress-admin, egress-alerter, egress-cpa, egress-fetch, egress-model-gateway, egress-outbound and egress-searxng only
+nets egress-admin egress-alerter egress-fetch egress-mcp-tools egress-model-gateway egress-outbound|the egress proxy is on egress-admin, egress-alerter, egress-fetch, egress-mcp-tools, egress-model-gateway and egress-outbound only
 owner $EGP|/egress-proxy-token/accept/admin-egress-proxy.sha256|10006 444|the egress proxy's admin hash file (owner, mode)
 dirs $EGP|10006 500|the egress proxy's|/egress-proxy-token /egress-proxy-token/call /egress-proxy-token/accept
 owner $ADMIN|/admin-token/call/admin-egress-proxy.token|10001 400|the admin's egress proxy token file (owner, mode)
@@ -948,8 +875,6 @@ EOF
   docker exec "$EGP" bash -c 'getent hosts admin' >/dev/null 2>&1 && pass "the egress proxy resolves the admin (they share egress-admin)" || fail "the egress proxy cannot resolve the admin on egress-admin"
   # The gateway is on egress-model-gateway with the proxy (P4.3a), so it resolves it too.
   docker exec "$EGP" bash -c 'getent hosts tetera-model-gateway' >/dev/null 2>&1 && pass "the egress proxy resolves the gateway (they share egress-model-gateway)" || fail "the egress proxy cannot resolve the gateway on egress-model-gateway"
-  # cpa is on egress-cpa with the proxy (P4.3b), so it resolves it too.
-  docker exec "$EGP" bash -c 'getent hosts cpa' >/dev/null 2>&1 && pass "the egress proxy resolves cpa (they share egress-cpa)" || fail "the egress proxy cannot resolve cpa on egress-cpa"
   # The alerter is on egress-alerter with the proxy (P4.3c), so it resolves it too.
   docker exec "$EGP" bash -c 'getent hosts tetera-alerter' >/dev/null 2>&1 && pass "the egress proxy resolves the alerter (they share egress-alerter)" || fail "the egress proxy cannot resolve the alerter on egress-alerter"
   for h in caddy server auditor mock-llm; do
@@ -964,7 +889,7 @@ echo "== 3d9. The egress proxy denies by default and blocks private addresses (A
 # Throwaway containers on each source's network talk to the proxy's listener for that source. The stand-in upstream sits on
 # egress-outbound (the proxy's one route out) and answers "tetera-standin-ok" on 8080 and 8081.
 P45_SRC=tetera-egress-standin; P45_FRESH=tetera-egress-fresh; P45_NET="${PROJECT}_p45-fresh"
-P45_MG="${PROJECT}_egress-model-gateway"; P45_CPA="${PROJECT}_egress-cpa"; P45_AL="${PROJECT}_egress-alerter"; P45_FE="${PROJECT}_egress-fetch"; P45_SE="${PROJECT}_egress-searxng"
+P45_MG="${PROJECT}_egress-model-gateway"; P45_AL="${PROJECT}_egress-alerter"; P45_FE="${PROJECT}_egress-fetch"; P45_MT="${PROJECT}_egress-mcp-tools"
 P45_STAND_PY='
 import http.server as h, threading
 class H(h.BaseHTTPRequestHandler):
@@ -1026,7 +951,7 @@ for h, p in (('$P45_SRC', 8080), ('$P45_SRC', 8081)):
 P45_PIDS=""; p45_clean
 if [ "$(docker inspect -f '{{.State.Running}}' "$EGP" 2>/dev/null)" != true ]; then fail "the egress proxy is not running"; else
   # (2) No route out of a source's network, with a positive control in the same container: the proxy's listener answers there.
-  for pair in "model-gateway $P45_MG egress-model-gateway-host" "cpa $P45_CPA egress-cpa-host" "alerter $P45_AL egress-alerter-host" "fetch $P45_FE egress-fetch-host" "searxng $P45_SE egress-searxng-host"; do
+  for pair in "model-gateway $P45_MG egress-model-gateway-host" "alerter $P45_AL egress-alerter-host" "fetch $P45_FE egress-fetch-host" "mcp-tools $P45_MT egress-mcp-tools-host"; do
     set -- $pair
     got=$(py --network "$2" -e "X_PROXY=$3:3128" -- '
 import os, socket
@@ -1080,7 +1005,7 @@ print('approved')" 2>&1 | tail -1)
     S0=$(egp_status)
     MG=egress-model-gateway-host:3128
     egx_is "an unlisted host is refused: 403 not_listed" "$P45_MG" $MG unlisted.p45.example:443 connect "403 not_listed False"
-    egx_is "source B cannot use source A's entry: cpa gets 403 not_listed for the stand-in the gateway may reach" "$P45_CPA" egress-cpa-host:3128 "$S" connect "403 not_listed False"
+    egx_is "source B cannot use source A's entry: alerter gets 403 not_listed for the stand-in the gateway may reach" "$P45_AL" egress-alerter-host:3128 "$S" connect "403 not_listed False"
     egx_is "the metadata address, listed but not approved, is refused: 403 private_address" "$P45_MG" $MG 169.254.169.254:80 connect "403 private_address False"
     egx_is "127.0.0.1, listed but not approved, is refused: 403 private_address" "$P45_MG" $MG 127.0.0.1:8080 connect "403 private_address False"
     egx_is "[::1], listed but not approved, is refused: 403 private_address" "$P45_MG" $MG '[::1]:8080' connect "403 private_address False"
@@ -1097,12 +1022,12 @@ import json, sys
 a, b = json.loads(sys.argv[1]), json.loads(sys.argv[2]); src = sys.argv[3]
 def d(s, r): return b["sources"][s]["denied"].get(r, 0) - a["sources"][s]["denied"].get(r, 0)
 bad = []
-for s, n in (("model-gateway", {"not_listed": 1, "ip_literal": 2, "private_address": 3, "port": 1, "plain_http": 1}), ("cpa", {"not_listed": 1})):
+for s, n in (("model-gateway", {"not_listed": 1, "ip_literal": 2, "private_address": 3, "port": 1, "plain_http": 1})):
     bad += ["%s %s +%d" % (s, r, d(s, r)) for r, want in n.items() if d(s, r) < want]
 keys = {tuple(sorted(e)) for e in b["recent_denied"]}
 if keys != {("at", "host", "port", "reason", "source")}: bad.append("keys %s" % keys)
 have = {(e["source"], e["host"], e["port"], e["reason"]) for e in b["recent_denied"]}
-for w in (("model-gateway", src, 9999, "port"), ("model-gateway", src, 8081, "plain_http"), ("cpa", src, 8080, "not_listed"),
+for w in (("model-gateway", src, 9999, "port"), ("model-gateway", src, 8081, "plain_http"), ("alerter", src, 8080, "not_listed"),
           ("model-gateway", "unlisted.p45.example", 443, "not_listed"), ("model-gateway", "169.254.169.254", 80, "private_address"),
           ("model-gateway", "::1", 8080, "private_address"), ("model-gateway", "10.0.0.1", 80, "ip_literal"), ("model-gateway", "invalid", None, "ip_literal")):
     if w not in have: bad.append("missing %s" % (w,))
@@ -1339,18 +1264,6 @@ case "$out" in
   *) fail "server restart answered: $out";;
 esac
 out=$(restart caddy); case "$out" in "200 "*) pass "Caddy reloads its configuration";; *) fail "Caddy restart answered: $out";; esac
-# CLIProxyAPI runs under our supervisor (ADR 0037): it is the container's main process, and a restart from
-# the site starts a new CLIProxyAPI process inside the same container.
-cpa_pid() { docker top tetera-cpa -o pid,args 2>/dev/null | awk '/CLIProxyAPI -config/ && !/tetera-cpa-supervisor/ {print $1; exit}'; }
-[ "$(docker inspect -f '{{index .Config.Entrypoint 0}}' tetera-cpa 2>/dev/null)" = tetera-cpa-supervisor ] && docker top tetera-cpa -o pid,args | grep -q 'tetera-cpa-supervisor ./CLIProxyAPI' \
-  && pass "CLIProxyAPI runs under the supervisor" || fail "the cpa container's main process is not the supervisor"
-cpa_before=$(docker inspect -f '{{.State.StartedAt}}' tetera-cpa 2>/dev/null); pid_before=$(cpa_pid)
-out=$(restart cpa)
-case "$out" in
-  "200 "*) [ "$cpa_before" = "$(docker inspect -f '{{.State.StartedAt}}' tetera-cpa)" ] && [ -n "$pid_before" ] && [ "$pid_before" != "$(cpa_pid)" ] \
-    && pass "CLIProxyAPI restarts through its supervisor, in the same container (${out#200 }s)" || fail "cpa restart: container or process not as expected";;
-  *) fail "CLIProxyAPI restart answered: $out";;
-esac
 admin_before=$(docker inspect -f '{{.State.StartedAt}}' "$ADMIN")
 out=$(restart admin)
 back=no
@@ -1366,7 +1279,7 @@ echo "== 8. Failure drills (plan step 7.3, D32)"
 # chat goes in through Caddy, as in the latency block above) and the mock LLM, which the dev profile starts here if it is not running.
 drill_compose() { docker compose -p "$PROJECT" --profile dev "$@"; }
 drill_probe() { python3 tests/e2e/chat_probe.py "$@" --insecure 2>&1 | tail -1; }
-# Healthy by its own health check; Caddy and CLIProxyAPI have none, so for them running is what there is to ask.
+# Healthy by its own health check; Caddy has none, so for them running is what there is to ask.
 drill_healthy() { [ "$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{if .State.Running}}healthy{{end}}{{end}}' "$1" 2>/dev/null)" = healthy ]; }
 drill_wait_healthy() { # container seconds
   local i; for i in $(seq 1 "$2"); do drill_healthy "$1" && return 0; sleep 1; done; return 1
@@ -1378,7 +1291,7 @@ drill_chat_ok() { # token seconds -> 0 when a reply finishes within the time; DR
   done
   return 1
 }
-DRILL_SERVICES="$SERVER $ADMIN $CADDY tetera-cpa tetera-auditor tetera-model-gateway tetera-alerter"
+DRILL_SERVICES="$SERVER $ADMIN $CADDY tetera-auditor tetera-model-gateway tetera-alerter"
 DRILL_AUDITOR=tetera-auditor; DRILL_GW=tetera-model-gateway; DRILL_ALERTER=tetera-alerter
 drill_token=""; drill_pid=""
 if ! command -v python3 >/dev/null 2>&1; then

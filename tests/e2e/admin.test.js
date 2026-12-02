@@ -82,7 +82,7 @@ async function runViewport(viewport) {
   // The egress proxy (ADR 0056): the Services page lists what it refuses.
   const egressBin = path.join(ROOT, 'target/debug/tetera-egress-proxy');
   if (!fs.existsSync(egressBin)) execFileSync('cargo', ['build', '-q', '-p', 'tetera-egress-proxy'], { cwd: ROOT, stdio: 'inherit' });
-  const [egressAdminPort, egressSourcePort, egressAlerterPort, egressCpaPort] = [await freePort(), await freePort(), await freePort(), await freePort()];
+  const [egressAdminPort, egressSourcePort, egressAlerterPort] = [await freePort(), await freePort(), await freePort()];
   const [alerterAuditorPort, alerterAdminPort, ntfyPort, smtpPort, smtpSeenPort, releasesPort] = [await freePort(), await freePort(), await freePort(), await freePort(), await freePort(), await freePort()];
   const auditorBin = path.join(ROOT, 'target/debug/tetera-auditor');
   if (!fs.existsSync(auditorBin)) execFileSync('cargo', ['build', '-q', '-p', 'tetera-auditor'], { cwd: ROOT, stdio: 'inherit' });
@@ -125,7 +125,7 @@ async function runViewport(viewport) {
   });
   run(egressBin, [], {
     TETERA_EGRESS_PROXY_TOKEN_DIR: path.join(dirs.creds, 'egress-proxy-token'), TETERA_EGRESS_PROXY_ADMIN_ADDR: '127.0.0.1:' + egressAdminPort,
-    TETERA_EGRESS_PROXY_SOURCES: 'model-gateway=127.0.0.1:' + egressSourcePort + ',alerter=127.0.0.1:' + egressAlerterPort + ',cpa=127.0.0.1:' + egressCpaPort, TETERA_EGRESS_PROXY_RELAYS: '',
+    TETERA_EGRESS_PROXY_SOURCES: 'model-gateway=127.0.0.1:' + egressSourcePort + ',alerter=127.0.0.1:' + egressAlerterPort, TETERA_EGRESS_PROXY_RELAYS: '',
   });
   run(gatewayBin, [], {
     TETERA_GATEWAY_SERVER_ADDR: '127.0.0.1:' + gatewayServerPort, TETERA_GATEWAY_ADMIN_ADDR: '127.0.0.1:' + gatewayAdminPort,

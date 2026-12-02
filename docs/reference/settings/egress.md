@@ -16,7 +16,7 @@ Whether the proxy has its allowlists (until the admin first pushes them it refus
 
 ## Allowlist
 
-Read only. Each source (`model-gateway`, `alerter`, `searxng` and `fetch`) with its entries, and where each entry comes from: a provider URL, the alert settings, `SEARXNG_EGRESS_HOSTS`, the fetch rule or an approval. The admin works the entries out from its settings and these environment variables; none is typed here. The `fetch` rule lets a page be read from any public name on ports 80 and 443, never from an address literal or a private address. The origin label is for this page only; the proxy does not receive it.
+Read only. Each source (`model-gateway`, `alerter`, `mcp-tools` and `fetch`) with its entries, and where each entry comes from: a provider URL, the alert settings, `SEARXNG_EGRESS_HOSTS`, the fetch rule or an approval. The admin works the entries out from its settings and these environment variables; none is typed here. The `fetch` rule lets a page be read from any public name on ports 80 and 443, never from an address literal or a private address. The origin label is for this page only; the proxy does not receive it.
 
 ## Approvals
 

@@ -102,7 +102,7 @@ async fn status_reports_the_front_and_the_egress_rows_and_an_unconfigured_front_
         "/api/egress-proxy/v1/status",
         get(|| async {
             Json(json!({ "configured": true, "version": 1, "boot_id": "b", "open_tunnels": 0, "recent_denied": [],
-                "sources": { "searxng": { "allowed": 7, "denied": { "not_listed": 2 } }, "fetch": { "allowed": 3, "denied": {} } } }))
+                "sources": { "mcp-tools": { "allowed": 7, "denied": { "not_listed": 2 } }, "fetch": { "allowed": 3, "denied": {} } } }))
         }),
     ))
     .await;
@@ -112,8 +112,8 @@ async fn status_reports_the_front_and_the_egress_rows_and_an_unconfigured_front_
     let (st, b) = t.call(M::GET, "/api/admin/v1/egress/status", json!(null)).await;
     assert_eq!((st, b["online"].clone()), (200, json!(true)), "{b}");
     let s = &b["sources"];
-    assert_eq!((s["searxng"]["allowed"].clone(), s["searxng"]["denied"].clone()), (json!(7), json!({ "not_listed": 2 })));
-    assert_eq!(s["searxng"]["entries"].as_array().unwrap().len(), tetera_admin::constants::SEARXNG_EGRESS_HOSTS.len());
+    assert_eq!((s["mcp-tools"]["allowed"].clone(), s["mcp-tools"]["denied"].clone()), (json!(7), json!({ "not_listed": 2 })));
+    assert_eq!(s["mcp-tools"]["entries"].as_array().unwrap().len(), tetera_admin::constants::SEARXNG_EGRESS_HOSTS.len());
     let fetch = s["fetch"]["entries"].as_array().unwrap();
     assert!(fetch.len() == 2 && fetch.iter().all(|e| e["any_public"] == json!(true)));
     assert_eq!(s["fetch"]["allowed"], json!(3));
