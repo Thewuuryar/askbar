@@ -1,6 +1,6 @@
 # 0059. External CPA and SearXNG replace the bundled components
 
-Status: Proposed
+Status: Accepted (accepted by the owner, 2026-12-02)
 Date: 2026-12-02
 Kind: component
 Source: owner decisions, 2026-12-02 (including the rule "all parts are implemented in a modular and extensible way, including searxng search and egress; all tools require a feature toggle"); supersedes [0037](0037-tetera-cpa-image-and-supervisor.md) and [0042](0042-cpa.md), amends [0056](0056-egress-proxy.md), [0057](0057-mcp-gateway.md) and [0014](0014-model-gateway-and-providers.md)
