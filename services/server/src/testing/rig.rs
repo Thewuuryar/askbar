@@ -223,22 +223,18 @@ impl Rig {
             approval_key: Some(tetera_proto::gateway::ApprovalSigningKey { version: 1, pkcs8: self.approval_pkcs8.clone() }),
             approval_ttl_secs: tetera_proto::DEFAULT_APPROVAL_TTL_SECS,
             // The quick search and research roles run on the default model, so a test sees the role on the turn, not another model.
-            role_pins: [
-                Role::Worker,
-                Role::Writer,
-                Role::Judge,
-            ]
-            .into_iter()
-            .filter(|r| {
-                let unpinned = self.unpinned.lock().unwrap_or_else(|e| e.into_inner());
-                !unpinned.iter().any(|p: &Purpose| p.role() == *r)
-            })
-            .filter_map(|r| {
-                let default = default_model.clone()?;
-                let (provider_id, model) = default.split_once('/')?;
-                Some((r, WeightedPin { provider_id: provider_id.into(), model: model.into(), weight: 1 }))
-            })
-            .collect(),
+            role_pins: [Role::Worker, Role::Writer, Role::Judge]
+                .into_iter()
+                .filter(|r| {
+                    let unpinned = self.unpinned.lock().unwrap_or_else(|e| e.into_inner());
+                    !unpinned.iter().any(|p: &Purpose| p.role() == *r)
+                })
+                .filter_map(|r| {
+                    let default = default_model.clone()?;
+                    let (provider_id, model) = default.split_once('/')?;
+                    Some((r, WeightedPin { provider_id: provider_id.into(), model: model.into(), weight: 1 }))
+                })
+                .collect(),
             quick_search: snap.quick_search,
             quick_search_enabled: snap.quick_search_enabled,
             task_limits: snap.task_limits,

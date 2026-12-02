@@ -492,8 +492,8 @@
     { key: 'no-backup-yet', test: (d) => d.schedule && d.schedule.enabled && !d.schedule.last_success_at, text: 'No backup has been made yet.', fix: 'Open Backup', href: '/admin/backup/' },
     { key: 'drill-due', test: (d) => d.schedule && d.schedule.enabled && d.schedule.drill_due, text: 'A restore drill is due: restore a backup into a throwaway install to be sure it works.', fix: 'Open Backup', href: '/admin/backup/' },
     { key: 'no-hostname', test: (d) => d.network && d.network.tls_enabled && !d.network.hostname, text: 'HTTPS is on but no host name is set.', fix: 'Open Network', href: '/admin/network/#n-host' },
-    { key: 'role-worker-no-model', test: (d) => !hasRolePin(d, 'worker'), text: 'Role worker needs a model chosen.', fix: 'Choose model', href: '/admin/roles/' },
-    { key: 'role-writer-no-model', test: (d) => !hasRolePin(d, 'writer'), text: 'Role writer needs a model chosen.', fix: 'Choose model', href: '/admin/roles/' },
+    { key: 'role-worker-no-model', test: (d) => !hasRolePin(d, 'worker'), text: 'Role worker needs a model chosen.', fix: 'Choose model', href: '/admin/providers/#roles-section' },
+    { key: 'role-writer-no-model', test: (d) => !hasRolePin(d, 'writer'), text: 'Role writer needs a model chosen.', fix: 'Choose model', href: '/admin/providers/#roles-section' },
   ];
   const setupGapItems = (data) => SETUP_GAPS.filter((g) => g.test(data)).map((g) => ({ key: 'gap-' + g.key, severity: 'warning', source: 'setup', text: g.text, fix: g.fix, href: g.href }));
 

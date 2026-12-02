@@ -156,8 +156,7 @@ impl<'de> Deserialize<'de> for WeightedPin {
             where
                 E: serde::de::Error,
             {
-                let (provider_id, model) =
-                    v.split_once('/').ok_or_else(|| E::custom("expected provider/model"))?;
+                let (provider_id, model) = v.split_once('/').ok_or_else(|| E::custom("expected provider/model"))?;
                 Ok(WeightedPin { provider_id: provider_id.into(), model: model.into(), weight: 1 })
             }
 
@@ -172,8 +171,7 @@ impl<'de> Deserialize<'de> for WeightedPin {
                     #[serde(default = "one")]
                     weight: u32,
                 }
-                let fields: Fields =
-                    Deserialize::deserialize(serde::de::value::MapAccessDeserializer::new(map))?;
+                let fields: Fields = Deserialize::deserialize(serde::de::value::MapAccessDeserializer::new(map))?;
                 Ok(WeightedPin { provider_id: fields.provider_id, model: fields.model, weight: fields.weight })
             }
         }
@@ -640,10 +638,8 @@ mod tests {
         assert!(different.role_pins.get(&Role::Worker).is_none());
 
         // A single old pin is kept.
-        let single: GatewayConfig = serde_json::from_str(
-            r#"{"version":1,"providers":[],"audit_public_key":null,"role_pins":{"chat.manual":"p/m"}}"#,
-        )
-        .unwrap();
+        let single: GatewayConfig =
+            serde_json::from_str(r#"{"version":1,"providers":[],"audit_public_key":null,"role_pins":{"chat.manual":"p/m"}}"#).unwrap();
         assert_eq!(single.role_pins.len(), 1);
         assert_eq!(single.role_pins[&Role::Chat].model_id(), "p/m");
     }

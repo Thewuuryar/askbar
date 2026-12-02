@@ -62,14 +62,12 @@ fn approved(conn: &Connection, p: &Pin) -> rusqlite::Result<bool> {
 
 fn saved(conn: &Connection) -> rusqlite::Result<BTreeMap<Role, Pin>> {
     let mut stmt = conn.prepare("SELECT role, provider_id, model FROM role_pins")?;
-    let rows = stmt
-        .query_map([], |r| {
-            let role: String = r.get(0)?;
-            let role = serde_json::from_value::<Role>(role.into()).map_err(|e| {
-                rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(e))
-            })?;
-            Ok((role, Pin { provider_id: r.get(1)?, model: r.get(2)? }))
-        })?;
+    let rows = stmt.query_map([], |r| {
+        let role: String = r.get(0)?;
+        let role = serde_json::from_value::<Role>(role.into())
+            .map_err(|e| rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(e)))?;
+        Ok((role, Pin { provider_id: r.get(1)?, model: r.get(2)? }))
+    })?;
     rows.collect()
 }
 
@@ -145,13 +143,7 @@ pub async fn delete(
     if let Some(axum::Extension(n)) = &notes {
         n.add("role", name(r).into());
     }
-    let gone = state
-        .db
-        .lock()
-        .await
-        .conn()
-        .execute("DELETE FROM role_pins WHERE role = ?1", [role_name(r.role())])
-        .map_err(internal)?;
+    let gone = state.db.lock().await.conn().execute("DELETE FROM role_pins WHERE role = ?1", [role_name(r.role())]).map_err(internal)?;
     if gone == 0 {
         return Err(err(StatusCode::NOT_FOUND, "That role has no pin."));
     }

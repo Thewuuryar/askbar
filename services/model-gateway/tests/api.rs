@@ -15,7 +15,9 @@ use tetera_audit::{AuditDb, Recorder};
 use tetera_auditor::{disk::FreeSpace, Auditor, Limits};
 use tetera_model_gateway::{admin_links, admin_router, server_links, server_router, Gateway};
 use tetera_proto::audit::{SpanKind, SpanStart};
-use tetera_proto::gateway::{ChatEvent, ChatMessage, ChatRequest, FailureClass, GatewayConfig, GatewayProvider, Purpose, Role, WeightedPin};
+use tetera_proto::gateway::{
+    ChatEvent, ChatMessage, ChatRequest, FailureClass, GatewayConfig, GatewayProvider, Purpose, Role, WeightedPin,
+};
 use tetera_proto::{model_id, AuditKey, CatalogEntry, ModelList, SseParser};
 use tetera_service::audit_client::AuditClient;
 use tetera_service::restart::Restarter;
