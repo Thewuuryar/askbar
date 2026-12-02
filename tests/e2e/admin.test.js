@@ -3536,7 +3536,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
           const real = await (await route.fetch()).json();
           await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...real, ...fake }) });
         });
-        await ap.route(/\/api\/admin\/v1\/(providers|catalog|users|clients|backup\/schedule|network)$/, async (route) => {
+        await ap.route(/\/api\/admin\/v1\/(providers|catalog|users|clients|backup\/schedule|network|roles)$/, async (route) => {
           const key = new URL(route.request().url()).pathname.replace('/api/admin/v1/', '');
           await route.fulfill({ contentType: 'application/json', body: JSON.stringify(setup[key]) });
         });
@@ -3548,7 +3548,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
       } finally { await axeCtx.close(); }
     } finally {
       await page.unroute('**/api/admin/v1/status');
-      await page.unroute(/\/api\/admin\/v1\/(providers|catalog|users|clients|backup\/schedule|network)$/);
+      await page.unroute(/\/api\/admin\/v1\/(providers|catalog|users|clients|backup\/schedule|network|roles)$/);
     }
   });
   await step('home: numbers with units right-aligned, the usage chart with a one-line summary and a hidden table of the same values, summaries that link, and greyed items that Tab reaches', async () => {
@@ -3567,9 +3567,17 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
       clients: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }],
       'backup/schedule': { enabled: true, destination: { path: '/b', writable: true, problem: null, same_disk: false, files: [] }, last_success_at: now - 7200, next_run_at: now + 7200, drill_due: false, missed: false },
       network: { tls_enabled: false, hostname: '' },
+      roles: [
+        { role: 'chat.manual', pin: { provider_id: 'p1', model: 'm' }, approved: true },
+        { role: 'search.query', pin: { provider_id: 'p1', model: 'm' }, approved: true },
+        { role: 'search.writer', pin: { provider_id: 'p1', model: 'm' }, approved: true },
+        { role: 'research.researcher', pin: { provider_id: 'p1', model: 'm' }, approved: true },
+        { role: 'research.writer', pin: { provider_id: 'p1', model: 'm' }, approved: true },
+        { role: 'judge.review', pin: { provider_id: 'p1', model: 'm' }, approved: true },
+      ],
     };
     const services = { services: [{ name: 'server', state: 'running' }, { name: 'auditor', state: 'exited' }] };
-    const setupRe = /\/api\/admin\/v1\/(providers|catalog|users|clients|backup\/schedule|network)$/;
+    const setupRe = /\/api\/admin\/v1\/(providers|catalog|users|clients|backup\/schedule|network|roles)$/;
     const install = async (target) => {
       await target.route(setupRe, async (route) => {
         if (route.request().method() !== 'GET') { await route.continue(); return; }

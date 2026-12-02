@@ -65,8 +65,9 @@ fn saved(conn: &Connection) -> rusqlite::Result<BTreeMap<Role, Pin>> {
     let rows = stmt
         .query_map([], |r| {
             let role: String = r.get(0)?;
-            let role = serde_json::from_value::<Role>(role.into())
-                .map_err(|e| rusqlite::Error::FromSql(rusqlite::types::FromSqlError::Other(Box::new(e))))?;
+            let role = serde_json::from_value::<Role>(role.into()).map_err(|e| {
+                rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(e))
+            })?;
             Ok((role, Pin { provider_id: r.get(1)?, model: r.get(2)? }))
         })?;
     rows.collect()

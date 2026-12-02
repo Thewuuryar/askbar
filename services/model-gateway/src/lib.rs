@@ -713,8 +713,10 @@ async fn start_turn(gw: &Arc<Gateway>, mut req: ChatRequest, name: &str) -> Resu
     }
     // A request for a role uses the model pinned to it, whatever provider and model it named (plan W4.2, E6.2). A role with
     // no pin is refused by `gates`; a pin the catalog does not approve is refused there too.
-    if let Ok(Some((provider_id, model))) = pinned_model(&cfg.role_pins, req.role).map(|p| p.and_then(|p| p.split_once('/'))) {
-        (req.provider_id, req.model) = (provider_id.to_string(), model.to_string());
+    if let Ok(Some(model_id)) = pinned_model(&cfg.role_pins, req.role) {
+        if let Some((provider_id, model)) = model_id.split_once('/') {
+            (req.provider_id, req.model) = (provider_id.to_string(), model.to_string());
+        }
     }
     let Some(mut provider) = cfg.providers.get(&req.provider_id).cloned() else {
         return Err(ApiError::new(ErrorCode::NotFound, "No such provider."));

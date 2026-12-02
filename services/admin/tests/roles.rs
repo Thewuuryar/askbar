@@ -56,7 +56,7 @@ async fn pins_round_trip_need_an_approved_model_are_audited_and_only_approved_on
     let before = config(&t).await;
     assert_eq!(
         before.role_pins.get(&Role::Worker),
-        Some(&WeightedPin { provider_id: pid.clone(), model: "gpt-x".into(), weight: 1 }).as_ref(),
+        Some(&WeightedPin { provider_id: pid.clone(), model: "gpt-x".into(), weight: 1 }),
         "the gateway config is keyed by role and carries the weight"
     );
 

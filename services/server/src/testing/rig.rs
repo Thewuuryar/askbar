@@ -234,7 +234,8 @@ impl Rig {
                 !unpinned.iter().any(|p: &Purpose| p.role() == *r)
             })
             .filter_map(|r| {
-                let (provider_id, model) = default_model.clone()?.split_once('/')?;
+                let default = default_model.clone()?;
+                let (provider_id, model) = default.split_once('/')?;
                 Some((r, WeightedPin { provider_id: provider_id.into(), model: model.into(), weight: 1 }))
             })
             .collect(),
