@@ -130,7 +130,7 @@ Branch `refactor/extension-foundations`. PR title `refactor(proto): extension fo
   Do: one `Feature` enum in `tetera-proto`, one boolean per feature on `/settings`. `quick_search_enabled` and `research_enabled` become its first rows and keep their JSON names.
   Accept: the two toggles keep their JSON names and behaviour; `cargo test` passes.
 
-- [ ] **E3.2** `feat(admin): feature rows in the constants file` · worker · after E3.1
+- [x] **E3.2** `feat(admin): feature rows in the constants file` · worker · after E3.1
   Files: `services/admin/src/constants.rs`.
   Do: one row per feature naming its limits group, tools and handlers, roles, and whether it is private. Features are global; per-user access is a tool permission.
   Accept: `cargo test` passes; the constants baseline is unchanged.

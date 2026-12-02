@@ -8,6 +8,7 @@
 
 use serde::Serialize;
 use std::sync::OnceLock;
+use tetera_proto::gateway::{Feature, Role};
 
 // Identity and links.
 /// The one admin account's name (ADR 0007: v1 has one admin account).
@@ -127,6 +128,39 @@ pub const MCP_REMEMBERED_URLS: u32 = tetera_proto::mcp::DEFAULT_REMEMBERED_URLS;
 pub const QUICK_SEARCH_LIMITS: tetera_proto::quick_search::QuickSearchLimits = tetera_proto::quick_search::QuickSearchLimits::DEFAULT;
 // Research task limits (plan P5B.1). Pushed to model-gateway and the server; the bounds live in `tetera-proto::research`.
 pub const TASK_LIMITS: tetera_proto::research::TaskLimits = tetera_proto::research::TaskLimits::DEFAULT;
+
+/// One row per global feature: its limits group, tools and handlers, roles, and whether it is private.
+/// Features are global; per-user access is a tool permission.
+#[derive(Debug, Clone, Copy)]
+pub struct FeatureRow {
+    pub feature: Feature,
+    pub limits_group: &'static str,
+    pub tools: &'static [&'static str],
+    pub handlers: &'static [&'static str],
+    pub roles: &'static [Role],
+    pub private: bool,
+}
+
+/// The feature rows the admin and setup gaps read.
+pub const FEATURES: [FeatureRow; 2] = [
+    FeatureRow {
+        feature: Feature::QuickSearch,
+        limits_group: "quick_search",
+        tools: &tetera_proto::mcp::TOOLS,
+        handlers: &["quick_search"],
+        roles: &[Role::Worker, Role::Writer],
+        private: false,
+    },
+    FeatureRow {
+        feature: Feature::Research,
+        limits_group: "research",
+        tools: &tetera_proto::mcp::TOOLS,
+        handlers: &["research", "decide"],
+        roles: &[Role::Worker, Role::Writer, Role::Judge],
+        private: false,
+    },
+];
+
 /// At most this many service actions in a minute.
 pub const MAX_RESTARTS_PER_MINUTE: usize = 6;
 
@@ -529,6 +563,17 @@ mod tests {
             });
             assert!(h.contains('.') && labels_ok, "{h}: not a plain lowercase hostname (no scheme, port, path or wildcard)");
         }
+    }
+
+    #[test]
+    fn every_feature_row_names_its_parts() {
+        for row in FEATURES {
+            assert!(!row.limits_group.is_empty(), "limits group must be named");
+            assert!(!row.tools.is_empty(), "tools must be named");
+            assert!(!row.handlers.is_empty(), "handlers must be named");
+            assert!(!row.roles.is_empty(), "roles must be named");
+        }
+        assert_eq!(FEATURES.map(|r| r.feature), [Feature::QuickSearch, Feature::Research]);
     }
 
     #[test]
