@@ -223,6 +223,7 @@ pub const HELP_TOPICS: &[&str] = &[
     "settings/providers#model-for-each-job",
     "settings/people#users",
     "settings/people#paired-clients",
+    "settings/mcp#tools",
     "settings/mcp#tool-permissions",
     "settings/mcp#front-status",
     "settings/mcp#approval-key",
