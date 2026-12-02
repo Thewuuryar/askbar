@@ -51,11 +51,12 @@ pub struct AdminSettings {
     #[serde(default)]
     ai_warning_text: Option<String>,
     /// Quick search for everyone: on unless switched off (with no saved value, on once its tools are on), apart from the kill
-    /// switch. Always present when read; a save that leaves it out keeps it. Each user's own permission to search is separate.
+    /// switch. Always present when read; a save that leaves it out keeps it. Each user's own permission to search is separate. A
+    /// value equal to what it reads is not stored, so it keeps following its tools.
     #[serde(default)]
     quick_search_enabled: Option<bool>,
     /// Research reports for everyone: on unless switched off (with no saved value, on once its tools are on), apart from the kill
-    /// switch and quick search. Same rules.
+    /// switch and quick search. Same rules, including that a value equal to what it reads is not stored.
     #[serde(default)]
     research_enabled: Option<bool>,
     /// The context canary the gateway plants in long conversations (C3.1): on unless switched off. Always present when read; a save
@@ -107,6 +108,13 @@ fn tools_to_change(c: &Connection, s: &AdminSettings) -> Result<std::collections
     }
     new.retain(|name, on| old[name] != *on);
     Ok(new)
+}
+
+/// The value of a feature switch to save, or nothing: a value equal to what the feature reads now is not stored. A client that
+/// sends back the whole of what it read (a fresh install reads both features off until their tools are on) would otherwise pin
+/// them off for good; unsaved, the feature keeps following its tools.
+fn feature_to_save(c: &Connection, feature: Feature, sent: Option<bool>) -> Option<bool> {
+    sent.filter(|on| *on != crate::mcp::feature_on(c, feature))
 }
 
 /// The most characters the wording of the notice and of the warning may have.
@@ -188,6 +196,14 @@ pub async fn put_settings(
     notes: Option<axum::Extension<crate::actions::ActionNotes>>,
     ApiJson(s): ApiJson<AdminSettings>,
 ) -> Result<StatusCode, Failure> {
+    // The feature switches that really change (see `feature_to_save`), read before anything is saved.
+    let (search_change, research_change) = {
+        let db = state.db.lock().await;
+        (
+            feature_to_save(db.conn(), Feature::QuickSearch, s.quick_search_enabled),
+            feature_to_save(db.conn(), Feature::Research, s.research_enabled),
+        )
+    };
     // What is worth keeping in the record of this change: the two settings that change what the stack does at once.
     // The prompt and the display are not copied into it.
     if let Some(axum::Extension(n)) = &notes {
@@ -210,10 +226,10 @@ pub async fn put_settings(
         if let Some(on) = s.ai_warning_enabled {
             n.add("ai_warning_enabled", serde_json::json!(on));
         }
-        if let Some(on) = s.quick_search_enabled {
+        if let Some(on) = search_change {
             n.add("quick_search_enabled", serde_json::json!(on));
         }
-        if let Some(on) = s.research_enabled {
+        if let Some(on) = research_change {
             n.add("research_enabled", serde_json::json!(on));
         }
         if let Some(on) = s.canary_enabled {
@@ -230,8 +246,7 @@ pub async fn put_settings(
     let warning_text = s.ai_warning_text.as_deref().map(|t| wording_to_keep(t, tetera_proto::DEFAULT_AI_WARNING));
     let on_off = |b: bool| if b { "1" } else { "0" };
     let (notice_on, warning_on) = (s.privacy_notice_enabled.map(on_off), s.ai_warning_enabled.map(on_off));
-    let search_on = s.quick_search_enabled.map(on_off);
-    let research_on = s.research_enabled.map(on_off);
+    let (search_on, research_on) = (search_change.map(on_off), research_change.map(on_off));
     let canary_on = s.canary_enabled.map(on_off);
     let tools = tools_to_change(state.db.lock().await.conn(), &s)?;
     if let Some(axum::Extension(n)) = &notes {

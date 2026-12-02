@@ -147,6 +147,24 @@ async fn a_feature_with_no_row_reads_on_only_when_its_tools_are_on_and_an_explic
 }
 
 #[tokio::test]
+async fn sending_a_feature_switch_back_as_read_does_not_pin_it_so_it_keeps_following_its_tools() {
+    let t = common::start(true).await;
+    // What a client does: read everything (both features read off on a fresh install), turn the tools on, send it all back.
+    let mut body = t.call(M::GET, "/api/admin/v1/settings", json!(null)).await.1;
+    assert_eq!((body["quick_search_enabled"].clone(), body["research_enabled"].clone()), (json!(false), json!(false)));
+    body["tools"] = json!({ "search": true, "fetch": true });
+    assert_eq!(t.call(M::PUT, "/api/admin/v1/settings", body).await.0, 204);
+    let b = t.call(M::GET, "/api/admin/v1/settings", json!(null)).await.1;
+    assert_eq!((b["quick_search_enabled"].clone(), b["research_enabled"].clone()), (json!(true), json!(true)), "they follow the tools");
+    let db = t.admin.db.lock().await;
+    let pinned: i64 = db
+        .conn()
+        .query_row("SELECT COUNT(*) FROM settings WHERE key IN ('quick_search_enabled', 'research_enabled')", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(pinned, 0, "no row was written");
+}
+
+#[tokio::test]
 async fn quick_search_on_off_round_trips_is_audited_and_changes_what_the_server_and_gateway_are_pushed() {
     let t = common::start(true).await;
     let put = |on: Value| {
