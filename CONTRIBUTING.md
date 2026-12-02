@@ -32,9 +32,11 @@ The layout's rules are in [ADR 0033](docs/adr/0033-repository-layout.md). A new 
 ```sh
 cargo build --workspace            # server and admin (the app is built in clients/desktop)
 cargo fmt --all --check            # CI runs it, here and in clients/desktop
+cargo clippy --workspace --all-targets -- -D warnings   # here and in clients/desktop
 cargo test --workspace             # needs python3 (a mock LLM)
 npm install && npm --prefix clients/desktop install && npx playwright install chromium
 npm test                           # names and link checks, cargo tests (both workspaces), markdown, UI and admin browser tests, mock LLM
+scripts/check-constants.sh         # numbers and strings only in the two constants files
 scripts/smoke.sh                   # server + admin + mock LLM, end to end, no Docker
 docker compose up -d --build && scripts/check-isolation.sh   # needs Docker; a throwaway stack. TETERA_SLOW_CHECKS=1 adds the five-minute alert check
 python3 tests/e2e/mock_llm.py 8765     # a fake OpenAI-compatible server, to try things without a key
@@ -105,15 +107,17 @@ The whole API is [docs/openapi/admin.v1.yaml](docs/openapi/admin.v1.yaml).
   license check (`node scripts/check-npm-licenses.js package-lock.json clients/desktop/package-lock.json`) must
   pass ([ADR 0026](docs/adr/0026-dependency-license-check.md)). Commit both `package-lock.json` files with any
   npm change.
+- **Constants.** `services/admin/src/constants.rs` and `services/mcp-gateway/src/constants.rs` are the only two. A number or string the admin may change on the Advanced page gets `DEFAULT_*`, `MIN_*`/`MAX_*` and a row in `LIMITS`; a protocol fact or security parameter stays beside its code with `// fixed: <why>`. `scripts/check-constants.sh` fails on a literal anywhere else.
 - Names, logs and audit, and UI text follow [docs/style/](docs/style/). The rules an agent must never break are the
   "Hard rules" in [AGENTS.md](AGENTS.md).
 
 ## Workflow
 
+- **Approach.** Write code the ponytail way — the smallest complete change, no code nobody asked for. AI agents load the `ponytail` skill (`.claude/skills/ponytail/SKILL.md`) for every coding task, and read only the code they change: Graphify first, then grep and line ranges, as [Reading the code](docs/orchestration.md#reading-the-code) says.
 - **Branches.** `<type>/<short-kebab-description>`; type is one of `feat`, `fix`, `docs`, `refactor`, `test`, `chore`,
   `ci`. Branch from `main`; never push to it.
 - **Commits.** [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): subject`, imperative, lower
-  case, 72 characters or fewer. The scopes are listed in [AGENTS.md](AGENTS.md#branches-and-commits). The body says why, lists any deviation from a plan, and says when a test was changed. A breaking
+  case, 72 characters or fewer. The scopes are `proto`, `server`, `admin`, `auditor`, `model-gateway`, `alerter`, `client`, `ui`, `compose`, `docs`, `ci`, `deps`. The body says why, lists any deviation from a plan, and says when a test was changed. A breaking
   change has `!` after the scope and a `BREAKING CHANGE:` footer. One concern per commit; tests and docs ride with the code.
 - **Pull requests.** The title is a commit subject. Fill in the template: what was verified, and what was not.
 - **Merging.** Squash by default. A stepwise series where each commit stands alone is rebase-merged; say so in the PR.
@@ -168,5 +172,5 @@ date to look again. `scripts/check-deny-fixture.sh` shows that `cargo deny` stil
 
 ## Before you open a pull request
 
-Run `npm test` and `scripts/smoke.sh`. If you touched `compose.yaml`, `Dockerfile`s, Caddy or anything about who can
-reach what, run `scripts/check-isolation.sh` too (it needs Docker) and say that you did.
+Run `npm test` and `scripts/smoke.sh`, and keep clippy clean in both workspaces. If you touched `compose.yaml`, `Dockerfile`s, Caddy or anything about who can
+reach what, run `scripts/check-isolation.sh` too (it needs Docker) and say that you did. If you could not run something, say so in the PR; never imply it passed.
