@@ -26,4 +26,4 @@ The key that signs the one-time approvals the front checks. The page shows only 
 
 ## Egress status
 
-The destinations the admin allows `searxng` and `fetch` through the [egress proxy](egress.md), and how many requests the proxy allowed and denied for each since it started. If the proxy does not answer, a note says so and the counts are from its last answer. Denied requests and the reasons are on [Egress](egress.md#blocked-outbound-requests).
+The destinations the admin allows `mcp-tools` and `fetch` through the [egress proxy](egress.md), and how many requests the proxy allowed and denied for each since it started. If the proxy does not answer, a note says so and the counts are from its last answer. Denied requests and the reasons are on [Egress](egress.md#blocked-outbound-requests).

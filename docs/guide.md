@@ -23,7 +23,7 @@ Tetera is a desktop client and a small set of containers:
 - **`tetera-model-gateway`**: holds the provider keys in memory and calls the providers ([ADR 0054](adr/0054-model-gateway.md)).
 - **`tetera-auditor`**: keeps the audit store and its hash chain; it has no route out ([The auditor](#the-auditor)).
 - **`tetera-alerter`**: delivers alerts and checks for new releases ([The alerter](#the-alerter)).
-- **`tetera-caddy`** and **`tetera-cpa`**: the HTTPS front end, and CLIProxyAPI for a Claude or ChatGPT subscription.
+- **`tetera-caddy`**: the HTTPS front end.
 - **`tetera-admin`**: the admin site. It owns all configuration (providers, system prompt, display defaults, pairing codes, clients, network and HTTPS settings, limits and the kill switch) and pushes it to the server over a private server API. Its **Audit** page shows what the auditor recorded about every reply.
 
 There is no standalone mode: the client always talks to a server.
@@ -42,7 +42,6 @@ flowchart TB
         auditor["<b>auditor</b><br/>Append-only log, hash chain<br/>No outbound route"]
         admin["<b>admin</b><br/>Secrets, settings, pairing<br/>Backups and restart requests"]
         modelGateway["<b>model-gateway</b><br/>Provider keys, budgets,<br/>kill switch, no route out"]
-        cpa["<b>cpa</b><br/>Optional subscription login<br/>No route out"]
         alerter["<b>alerter</b><br/>Sends alerts, checks releases<br/>No route out"]
         egressProxy["<b>egress-proxy</b><br/>Allowlist per source, default deny<br/>Route out besides Caddy"]
         bootstrap["<b>bootstrap</b><br/>No network. Writes per-link tokens,<br/>then exits. Re-run from the host to rotate"]
@@ -65,9 +64,7 @@ flowchart TB
     server -->|"model calls"| modelGateway
     admin -->|"config, restarts"| server
     admin -->|"config, restarts, keys, budgets"| modelGateway
-    modelGateway --> cpa
     modelGateway -->|"provider calls"| egressProxy
-    cpa -->|"provider calls"| egressProxy
     admin -->|"allowlists"| egressProxy
     egressProxy --> providers
     auditor -->|"alert events"| alerter
@@ -154,7 +151,7 @@ A reply can be answered from the web. It is off until your administrator gives y
 
 What leaves the house, and only this:
 
-- **Search queries:** up to 3 per message, 200 characters each, written by the model from your message alone (not the history or files). They go to the search engines SearXNG uses (DuckDuckGo, Brave, Yahoo and mwmbl) through the egress proxy.
+- **Search queries:** up to 3 per message, 200 characters each, written by the model from your message alone (not the history or files). They go to the search provider your administrator set up (a SearXNG you run yourself), through the egress proxy. Search providers are added on the admin site's Search page; until one is added, search is off.
 - **Page addresses:** up to 3 per message, taken only from the search results. They go to those sites themselves, through the egress proxy, on ports 80 and 443, never to a private address. A result with a query string is shown as not read and is not requested.
 - The model sees the text of each page marked as untrusted data, and the page text is not kept: the conversation holds only your question and the answer.
 
@@ -193,18 +190,17 @@ That starts these containers, with `bootstrap` (no network, exits when it has ma
 |---|---|---|---|
 | `tetera-caddy` | root (group 10001) | `edge`, `client-api`, `audit-caddy` | **443, 80** |
 | `tetera-server` | uid 10002 | `client-api`, `server-api`, `gateway-server`, `audit-server` | nothing |
-| `tetera-admin` | uid 10001 | `server-api`, `cpa-admin`, `audit-admin`, `gateway-admin`, `alerter-admin` | nothing (a unix socket) |
+| `tetera-admin` | uid 10001 | `server-api`, `audit-admin`, `gateway-admin`, `alerter-admin` | nothing (a unix socket) |
 | `tetera-auditor` | uid 10003 | `audit-admin`, `audit-alerter`, `audit-caddy`, `audit-model-gateway`, `audit-server` only | nothing |
-| `tetera-model-gateway` | uid 10004 | `gateway-server`, `gateway-admin`, `audit-model-gateway`, `cpa-gateway`, `egress-model-gateway` | nothing |
+| `tetera-model-gateway` | uid 10004 | `gateway-server`, `gateway-admin`, `audit-model-gateway`, `egress-model-gateway` | nothing |
 | `tetera-alerter` | uid 10005 | `audit-alerter`, `alerter-admin`, `egress-alerter` | nothing |
-| `tetera-cpa` | root (group 10001) | `cpa-admin`, `cpa-gateway`, `egress-cpa` | nothing |
-| `tetera-egress-proxy` | uid 10006 | `egress-admin`, `egress-model-gateway`, `egress-cpa`, `egress-alerter`, `egress-outbound` | nothing |
+| `tetera-egress-proxy` | uid 10006 | `egress-admin`, `egress-model-gateway`, `egress-alerter`, `egress-fetch`, `egress-mcp-tools`, `egress-outbound` | nothing |
 
 `server-api` is an `internal` network shared by the admin and the server's server API. No address is fixed: the server has the alias `server-api-host` on that network only, listens on the address it resolves to (port 8082), and the admin calls `http://server-api-host:8082`. So the server API answers on `server-api` and nowhere else. Caddy is the only thing the outside world can reach.
 
 ### Docker networks
 
-Tetera gives each link between two services its own network, so a service reaches only the services it has to ([architecture.md](architecture.md#links)). The stack has eighteen networks (`edge`, `client-api`, `server-api`, `cpa-admin`, `cpa-gateway`, `audit-admin`, `audit-alerter`, `audit-caddy`, `audit-model-gateway`, `audit-server`, `alerter-admin`, `gateway-admin`, `gateway-server`, `egress-admin`, `egress-model-gateway`, `egress-cpa`, `egress-alerter` and `egress-outbound`). Each network takes a subnet from Docker's address pools, and with Docker's default settings a host has about 30 to share between all its Compose projects. When they run out, `docker compose up` fails with:
+Tetera gives each link between two services its own network, so a service reaches only the services it has to ([architecture.md](architecture.md#links)). The stack has twenty networks (`edge`, `client-api`, `server-api`, `audit-admin`, `audit-alerter`, `audit-caddy`, `audit-mcp-gateway`, `audit-model-gateway`, `audit-server`, `alerter-admin`, `gateway-admin`, `gateway-server`, `mcp-server`, `mcp-admin`, `egress-admin`, `egress-model-gateway`, `egress-alerter`, `egress-fetch`, `egress-mcp-tools` and `egress-outbound`). Each network takes a subnet from Docker's address pools, and with Docker's default settings a host has about 30 to share between all its Compose projects. When they run out, `docker compose up` fails with:
 
 ```text
 could not find an available, non-overlapping IPv4 address pool among the defaults to assign to the network
@@ -271,15 +267,26 @@ The **content** of messages (prompts, replies, provider errors) is *sealed*: the
 
 The trace lives in the auditor's `audit.db` (`auditor-data` volume). The server and the gateway record their parts of it, and the admin reads it from the auditor with its own read token and applies its prices, so a corrected price changes every figure. If the admin cannot reach the auditor, the Audit page says so and shows nothing until it can.
 
-### CLIProxyAPI
+### CLIProxyAPI and other subscription proxies
 
-Lets a Claude or ChatGPT subscription act as an OpenAI-compatible provider. It starts with the stack and idles until you connect an account. Everything is done in the admin site, **Services** tab:
+Tetera no longer bundles CLIProxyAPI ([ADR 0059](adr/0059-external-cpa-searxng.md)). To use a Claude or ChatGPT subscription, run CLIProxyAPI (or any OpenAI-compatible proxy) yourself and add it on the **Providers** page as an OpenAI-compatible provider, with its address and API key, like any other provider. If its address is on your own network, add an approval for source `model-gateway` on the **Egress** page.
 
-1. **Connect Claude** (or **Connect ChatGPT**). The admin asks CLIProxyAPI for a login address.
-2. Open the address and approve. The browser then lands on an address starting `http://localhost` that will not load if the admin is on another machine. Copy that whole address from the address bar and paste it into the box. **Finish**.
-3. A provider named **CPA** appears on the Providers page, already holding the key the admin made for CLIProxyAPI. Choose its model from the dropdown. Its name, address and key are fixed.
+**Upgrading an install that had the bundled one.** `docker compose up -d --remove-orphans` removes the `cpa` and `searxng` containers. Their data stays until you remove it:
 
-The admin makes CLIProxyAPI's config and API key itself (nobody copies a key anywhere). CLIProxyAPI joins `cpa-gateway` (`model-gateway` reaches it there), `cpa-admin` (the admin runs logins there) and `egress-cpa` (its way out, through the egress proxy, which allows only the Anthropic and OpenAI hosts it needs; it is not on `edge`); its API is never published.
+- The account logins and config stay in the `cpa-auth` and `cpa-config` volumes, which nothing mounts any more. Once you are sure you need none of those logins, remove them. The names carry your Compose project name; list them, then remove them:
+
+  ```sh
+  docker volume ls --filter name=cpa-
+  docker volume rm tetera_cpa-config tetera_cpa-auth
+  ```
+
+- The admin still holds the old CLIProxyAPI API key and control secret in `admin-secrets`. Remove them:
+
+  ```sh
+  docker compose exec admin rm -f /admin-secrets/cpa-api.key /admin-secrets/cpa-control.secret
+  ```
+
+- The provider named **CPA** stays on the Providers page but no longer answers. Move any model that uses it to another provider; a later release removes it.
 
 ### Configuration reference
 
@@ -292,7 +299,7 @@ The admin makes CLIProxyAPI's config and API key itself (nobody copies a key any
 
 **Set in the admin site** instead of in files: admin password, hostname, certificate challenge, Cloudflare token, allowlist, the Let's Encrypt staging switch, the system prompt, display defaults and per-user defaults.
 
-**Compose profiles:** the services (server, `model-gateway`, auditor, alerter, admin, Caddy, CLIProxyAPI) are always on; `bootstrap` runs once at each start. `dev` adds a mock LLM (`tests/e2e/mock_llm.py`).
+**Compose profiles:** the services (server, `model-gateway`, auditor, alerter, the MCP gateway, the egress proxy, admin, Caddy) are always on; `bootstrap` runs once at each start. `dev` adds a mock LLM (`tests/e2e/mock_llm.py`).
 
 ### Tokens between services
 
@@ -357,13 +364,13 @@ Alerts have their own container, `tetera-alerter` ([ADR 0055](adr/0055-alerter.m
 
 ### Starting and stopping services
 
-The admin site's **Services** page shows whether the server, `model-gateway`, the alerter, the admin, Caddy and CLIProxyAPI answer, and can restart each (it asks first, in the row, and says what that will interrupt). The egress proxy's recent denied requests are in the **Blocked outbound requests** section of the same page. No service has the Docker socket ([ADR 0005](adr/0005-no-controller-and-self-restart.md)): the server and the admin restart themselves through their own endpoints and Docker's restart policy starts them again (the server is back within a minute; you sign in to the admin again), Caddy has its configuration pushed again, and CLIProxyAPI is restarted by a small supervisor in its image (`tetera-cpa`, [ADR 0037](adr/0037-tetera-cpa-image-and-supervisor.md)), which also restarts it when its config changes or it crashes. A service refuses a restart in its first 30 seconds, and the server and admin also restart themselves if their own health check fails three times in a row. Starting or stopping a service is done from the host (`docker compose stop server`). Only a signed-in person can restart, not an admin API key; each attempt is recorded, and six a minute is the limit. See [SECURITY.md](../SECURITY.md) for what this trusts.
+The admin site's **Services** page shows whether the server, `model-gateway`, the alerter, the admin and Caddy answer, and can restart each (it asks first, in the row, and says what that will interrupt). The egress proxy's recent denied requests are in the **Blocked outbound requests** section of the same page. No service has the Docker socket ([ADR 0005](adr/0005-no-controller-and-self-restart.md)): the server and the admin restart themselves through their own endpoints and Docker's restart policy starts them again (the server is back within a minute; you sign in to the admin again), and Caddy has its configuration pushed again. A service refuses a restart in its first 30 seconds, and the server and admin also restart themselves if their own health check fails three times in a row. Starting or stopping a service is done from the host (`docker compose stop server`). Only a signed-in person can restart, not an admin API key; each attempt is recorded, and six a minute is the limit. See [SECURITY.md](../SECURITY.md) for what this trusts.
 
 **Server environment** (already set in `compose.yaml`; useful without Docker): `TETERA_CLIENT_API_ADDR`, `TETERA_SERVER_API_ADDR` (`ip:port`, or `host:port` resolved once at start-up to exactly one address; never `0.0.0.0`), `TETERA_SERVER_TOKEN_HASH_FILE`, `TETERA_DATA_DIR`, `TETERA_SERVER_TOKEN_DIR` (its tokens for the gateway and the auditor), `TETERA_GATEWAY_URL` and `TETERA_AUDIT_API_URL`. **Model-gateway:** `TETERA_GATEWAY_SERVER_ADDR`, `TETERA_GATEWAY_ADMIN_ADDR`, `TETERA_GATEWAY_TOKEN_DIR`, `TETERA_AUDIT_API_URL`. **Admin:** `TETERA_ADMIN_SOCKET`, `TETERA_ADMIN_DATA_DIR`, `TETERA_ADMIN_SECRETS_DIR`, `TETERA_ADMIN_TOKEN_DIR`, `TETERA_SERVER_API_URL`, `TETERA_GATEWAY_URL`, `TETERA_AUDIT_API_URL`, `TETERA_CADDY_SOCKET`, `TETERA_CADDY_SECRETS_DIR`, `TETERA_PUBLIC_URL`. **Auditor:** `TETERA_AUDIT_API_ADDRS` (one `host:port` for each network, such as `auditor-admin-host:8083`), `TETERA_AUDIT_INGEST_ADDR` (`auditor-ingest-host:8086`, Caddy's access lines), `TETERA_AUDIT_DIR`, `TETERA_AUDITOR_TOKEN_DIR`.
 
 ### Release channels
 
-Everything comes from one trunk, `main`. Pre-built images are published to the GitHub Container Registry as `ghcr.io/thewuuryar/tetera-<service>` for the eight built services (`bootstrap`, `server`, `admin`, `auditor`, `model-gateway`, `alerter`, `caddy`, `cpa`) by `.github/workflows/images.yml`.
+Everything comes from one trunk, `main`. Pre-built images are published to the GitHub Container Registry as `ghcr.io/thewuuryar/tetera-<service>` for the nine built services (`bootstrap`, `server`, `admin`, `auditor`, `model-gateway`, `alerter`, `egress-proxy`, `caddy`, `mcp-gateway`) by `.github/workflows/images.yml`.
 
 | Channel | Comes from | Image tags | GitHub environment |
 | --- | --- | --- | --- |
@@ -475,8 +482,8 @@ Four things to back up, **separately**:
 
 - **`data/`** (the server's `control.db`: users, paired clients and spaces; and `spaces/`, one file per space with its conversations) and the **`admin-data`** volume (the admin's database).
 - **The `admin-secrets` volume** (`admin.key`). Keep it somewhere other than your database backups: anyone holding both it and `admin-data` can read the stored provider keys. For example: `docker run --rm -v tetera_admin-secrets:/s -v "$PWD":/b alpine cp /s/admin.key /b/admin.key`, then store the copy in a password manager. (`tetera-secrets`, which held the server's old master key, is no longer used.)
-- Admin site > **Backup** downloads one **encrypted** `.tar` bundle ([ADR 0013](adr/0013-backups.md)). It needs the backup key you made at setup (the Security page shows its fingerprint and rotates it); without one, nothing is backed up. Each part is encrypted with age to the backup public key, so the admin that sends it cannot read it, and it is complete, secrets included: the server's data (`control.db` and a file per space) and the admin's own (its database, `admin.key`, the CLIProxyAPI keys and the install's own certificate and key). Each part is consistent (`VACUUM INTO`).
-- **What is in the bundle.** `manifest.json` (in the clear: the format, the release that made it, the key's fingerprint, and each part's name, SHA-256 and size), `backup-key.age` (the private key, protected by your backup passphrase), then the parts, the admin's first: `admin.age`, `server.age`, `alerter.age` (the alerter's repeat counts and release check) `cpa.age` (the account logins of CLIProxyAPI) and `audit.age` last (the auditor's store: the trace of replies, sealed). Nothing in it is readable without the passphrase.
+- Admin site > **Backup** downloads one **encrypted** `.tar` bundle ([ADR 0013](adr/0013-backups.md)). It needs the backup key you made at setup (the Security page shows its fingerprint and rotates it); without one, nothing is backed up. Each part is encrypted with age to the backup public key, so the admin that sends it cannot read it, and it is complete, secrets included: the server's data (`control.db` and a file per space) and the admin's own (its database, `admin.key` and the install's own certificate and key). Each part is consistent (`VACUUM INTO`).
+- **What is in the bundle.** `manifest.json` (in the clear: the format, the release that made it, the key's fingerprint, and each part's name, SHA-256 and size), `backup-key.age` (the private key, protected by your backup passphrase), then the parts, the admin's first: `admin.age`, `server.age`, `alerter.age` (the alerter's repeat counts and release check) and `audit.age` last (a bundle from before [ADR 0059](adr/0059-external-cpa-searxng.md) may also hold `cpa.age`, the logins of the bundled CLIProxyAPI) (the auditor's store: the trace of replies, sealed). Nothing in it is readable without the passphrase.
 - **Reading a backup by hand**, with the ordinary [`age`](https://github.com/FiloSottile/age) tool and nothing from Tetera. Unpack the bundle (`tar xf tetera-backup-<time>.tar`), then:
 
   ```sh
@@ -484,14 +491,13 @@ Four things to back up, **separately**:
   age -d -i backup-key.txt -o admin.tar admin.age
   age -d -i backup-key.txt -o server.tar server.age
   age -d -i backup-key.txt -o alerter.tar alerter.age
-  age -d -i backup-key.txt -o cpa.tar cpa.age
   age -d -i backup-key.txt -o audit.tar audit.age
-  tar tf admin.tar server.tar alerter.tar cpa.tar audit.tar   # admin.db, admin-secrets/..., caddy-secrets/..., control.db, spaces/<id>.db, ledger.json, <login>.json, audit.db
+  tar tf admin.tar server.tar alerter.tar audit.tar   # admin.db, admin-secrets/..., caddy-secrets/..., control.db, spaces/<id>.db, ledger.json, audit.db
   ```
 
   `backup-key.txt` is the private key: keep it only while you need it, and delete it afterwards. **If you lose the passphrase, every backup made with that key is unreadable for good;** the admin keeps only the public key and the protected private key, never the passphrase. After a key rotation, an older bundle opens with the passphrase it was made under (its own `backup-key.age`).
 
-- **Restoring a backup.** A restore is for a **new, empty install**: on the first-run screens (after the password), choose *Restore it instead* under the audit passphrase, or open **Backup** in the nav and go to its **Restore a backup** section. Choose the `.tar`; the admin checks it and shows which release made it and the key fingerprint. A backup from a newer release is refused, naming the release to install (install it, restore, then update). Enter the backup passphrase (it is never stored): the server, the alerter, CLIProxyAPI and the auditor get their parts, then the admin's own is put in place and the admin restarts. Sign in again with the password the backup's install had. It needs a sign-in within the last 10 minutes, and five wrong passphrases lock it for 15 minutes. An install where anything has been set up refuses (`not_empty`): a restore never merges. The audit store (`audit.age`) is restored too, into the new install's auditor, which must have no audited model call yet; the records the new install made about itself while you set it up (a password change, the restore's own request) are replaced by the backup's.
+- **Restoring a backup.** A restore is for a **new, empty install**: on the first-run screens (after the password), choose *Restore it instead* under the audit passphrase, or open **Backup** in the nav and go to its **Restore a backup** section. Choose the `.tar`; the admin checks it and shows which release made it and the key fingerprint. A backup from a newer release is refused, naming the release to install (install it, restore, then update). Enter the backup passphrase (it is never stored): the server, the alerter and the auditor get their parts, then the admin's own is put in place and the admin restarts. Sign in again with the password the backup's install had. It needs a sign-in within the last 10 minutes, and five wrong passphrases lock it for 15 minutes. An install where anything has been set up refuses (`not_empty`): a restore never merges. The audit store (`audit.age`) is restored too, into the new install's auditor, which must have no audited model call yet; the records the new install made about itself while you set it up (a password change, the restore's own request) are replaced by the backup's.
 - **If a restore fails.** Every part is read to the end before anything is changed, so a wrong passphrase, a damaged or cut-short file and a backup from a newer release leave the install as it was: try again. If it fails after some parts were restored, the message names them (`restored`); the install is then partly restored, and the safe way out is to remove its volumes (`docker compose down -v`) and start the restore again on a fresh install. After a restore the admin keeps your install's old database and secrets beside the new ones as `*.before-restore` (in `admin-data` and `admin-secrets`); delete them once you are sure. A restore that restarted the admin but did not finish can be recognised by a `.restore-pending` directory in `admin-data`, which the next start removes if it is not whole.
 - **Scheduled backups.** Every day at 03:30 UTC the admin makes the same encrypted bundle and keeps it on the **`backup` volume** (`/backup` in the admin; a new volume, which only the admin mounts). It is written to a temporary file and renamed, so a backup is whole or absent. It keeps the newest 5, none older than 30 days, and always the newest (change both on the Backup page; lowering them needs a sign-in within 10 minutes). The Backup page shows whether the volume is writable, **warns if it is on the same disk as Tetera** (a backup there does not survive that disk), lists the files, and has **Back up now**. The admin sends `backup_failed` when a backup fails and `backup_missed` when none has succeeded for 26 hours (set up alerts first); nothing is backed up, or missed, without a backup passphrase. The Backup page reminds you every 90 days to **do a restore drill**: restore a backup into a throwaway install (see *Restoring a backup*) and press *Drill done*; do one before each release that has a migration.
 - **Keeping backups on a NAS.** Mount the share on the **Docker host**, over the volume's directory; Tetera never holds the share's credentials and has no route to your LAN. For example, with the share's credentials in a root-only file on the host (`/etc/tetera-nas.cred`, mode 600, with `username=` and `password=` lines): `sudo mount -t cifs //nas/tetera-backups "$(docker volume inspect tetera_backup -f '{{.Mountpoint}}')" -o credentials=/etc/tetera-nas.cred,uid=10001,gid=10001,file_mode=0640,dir_mode=0750` (an `/etc/fstab` line does the same at boot, after Docker has created the volume). The admin runs as user 10001, so the files must be writable by it. If the share goes away the admin keeps running: the backup fails with a message, `backup_failed` is sent, and the next backup works when the share is back. Test it by pulling the share and pressing *Back up now*. The share is another disk and keeps your backups through a failure of this machine; a fire or theft that takes both is not covered. The volume is new: `docker compose up -d` makes it; do not rename or remove it.
@@ -511,15 +517,15 @@ services/alerter/      alert delivery as its own container: /api/alerter/v1, tem
 services/server/       the server: client API, server API, database, spaces, chat streaming through the gateway
 services/model-gateway/ the provider keys in memory, every provider call, budgets and the model catalog
 services/admin/        the admin service: admin site (src/ui/), admin.db, snapshot push, Caddy configuration (unix only)
-services/cpa-supervisor/ runs CLIProxyAPI in the tetera-cpa image and restarts it on a config change, a request or a crash
+services/cpa-supervisor/ the old CLIProxyAPI supervisor; no image builds it any more, and it goes with the backup part it serves
 clients/desktop/       the desktop client, its own Cargo workspace and package.json:
   src-tauri/           Cargo package tetera-client, program tetera: window, hotkey, tray, pairing
   ui/                  the popup: index.html, style.css, main.js, markdown.js (no build step)
   tests/               markdown, UI and content-security-policy tests for the popup, icon generator
 deploy/caddy/          Caddy's bootstrap config
-compose.yaml           bootstrap, server, model-gateway, auditor, alerter, admin, caddy, cpa (CLIProxyAPI), plus the dev profile
+compose.yaml           bootstrap, server, model-gateway, auditor, alerter, mcp-gateway, egress-proxy, admin, caddy, plus the dev profile
 compose.staging.yaml   the staging override (a release's compose.release.yaml is generated by scripts/release-compose.sh, not kept here)
-Dockerfile             one target per service: `bootstrap`, `server`, `model-gateway`, `auditor`, `alerter`, `admin`, `caddy` (Caddy with the Cloudflare DNS module) and `cpa` (the pinned CLIProxyAPI with our supervisor)
+Dockerfile             one target per service: `bootstrap`, `server`, `model-gateway`, `auditor`, `alerter`, `admin`, `mcp-gateway`, `egress-proxy` and `caddy` (Caddy with the Cloudflare DNS module)
 scripts/               smoke.sh (end-to-end), check-isolation.sh (container isolation checks) and check-docs.sh
 docs/                  architecture.md, guide.md, wire-contract.md, adr/, style/, releases/, openapi/ (client, server, admin, audit, model-gateway, alerter)
 tests/e2e/             the admin-site browser test, the mock LLM server and the stand-ins for ntfy, mail and GitHub
@@ -553,10 +559,10 @@ What the automated checks cover is named by the CI job that runs it (`.github/wo
 - **`test-desktop`**: `npm run test:desktop` (the desktop app's Rust tests, its Markdown renderer, and the popup in a real browser against a mocked backend).
 - **`isolation`**: `scripts/check-isolation.sh` against a stack built in CI: what each container can reach and read, the allowlist in Caddy's loaded configuration, secret file modes, and the failure drills (every service stopped and started, the auditor down, a full auditor disk, the admin down, the alerter down).
 - **`dependencies`**: `cargo deny` for both workspaces, the npm license and advisory checks, and a known-vulnerable fixture that must fail.
-- **`images`**: every image builds and is scanned for known vulnerabilities. **`cpa-image`**: `scripts/check-cpa-image.sh` runs the pinned CLIProxyAPI image on its own and checks the parts of its management API the admin uses.
+- **`images`**: every image builds and is scanned for known vulnerabilities.
 - **`secrets`**: gitleaks over the whole history.
 
-The weekly scheduled run repeats the `dependencies`, `images` and `cpa-image` checks, so a new advisory fails a run you are told about ([ADR 0017](adr/0017-dependencies-and-patches.md)).
+The weekly scheduled run repeats the `dependencies` and `images` checks, so a new advisory fails a run you are told about ([ADR 0017](adr/0017-dependencies-and-patches.md)).
 
 **Not verified until the 1.0 checklist** ([ADR 0002](adr/0002-v1-scope-limits-and-ship-criteria.md)), because only a person can do them: a fresh deployment and a paired client working end to end; a real certificate issued through this layout (Let's Encrypt with the Cloudflare DNS challenge); a restore drill that meets the 30-minute target; the client on macOS, Windows and Linux, including on macOS and Linux that replies render under the Trusted Types policy, that a link asks first and shows its whole address, and that the webview's console shows no content security policy error; the owner's sign-off on the accepted risks; and that no ship-blocking finding is open. Also not tested: Wayland, and the live Anthropic and OpenAI APIs (both protocols are tested against a mock that follows their streaming formats). On macOS the dock icon is hidden by default; if Cmd+C or Cmd+V misbehave, set `ui.macos_hide_dock_icon: false`.
 

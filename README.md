@@ -10,7 +10,7 @@ Version 1.0 is the scope of [ADR 0002](docs/adr/0002-v1-scope-limits-and-ship-cr
 
 - **Conversation only.** Text in, text out: no tools, no shell, no file access.
 - **A desktop popup** for macOS, Windows and Linux, opened with a global hotkey.
-- **Any model provider:** Anthropic, anything OpenAI-compatible (OpenAI, OpenRouter, Ollama, LM Studio, vLLM, ...), or a Claude or ChatGPT subscription through CLIProxyAPI.
+- **Any model provider:** Anthropic, anything OpenAI-compatible (OpenAI, OpenRouter, Ollama, LM Studio, vLLM, ...), or a Claude or ChatGPT subscription through a CLIProxyAPI you run yourself.
 - **Replies run on the server.** Close the window or lose the network and the reply carries on; reopen and it is there. Stop keeps the text so far.
 - **History and search**, in a personal space for each user.
 - **Users and pairing keys:** the admin makes users, and a pairing key pairs an app over HTTPS, trusting exactly this server's certificate.
