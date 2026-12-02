@@ -11,7 +11,6 @@ How Tetera v1 limits what a compromise can reach. The risks it defends and the o
 | **Admin** (`tetera-admin`) | its own data, including provider keys, the Cloudflare token and the password hash; audit metadata | space files, other services' volumes, backup contents; sealed audit content without the passphrase |
 | **Auditor** (`tetera-auditor`) | audit metadata, sealed content as ciphertext, the hash chain | sealed content, the audit passphrase or private key |
 | **Caddy** | TLS certificates, and the Cloudflare token file (only with the DNS challenge) | everything else |
-| **`cpa`** | its config and account logins | everything else |
 | **`alerter`** | alert events and its delivery settings | conversations, sealed content |
 | **A client** (the app) | its user's personal space | other users' data, provider keys |
 | **An admin API key** | what the admin site can do, except managing keys, the password and the session | sealed audit content |
@@ -31,7 +30,7 @@ It can use the admin API like the site: read audit metadata, change providers an
 
 ## Backups
 
-Backups contain secrets, encrypted with age. Each service encrypts its own export (the server, auditor, alerter, `cpa` through its supervisor, and the admin itself; `model-gateway` has none), and the admin bundles them without being able to read the others'. Your backup passphrase protects the private key stored in each backup, so anyone with a stolen file can try to guess it offline: use a long, random passphrase and keep it safe, because it cannot be recovered. A backup needs the passphrase that was current when it was made, and a restore never needs the audit passphrase ([ADR 0013](docs/adr/0013-backups.md)).
+Backups contain secrets, encrypted with age. Each service encrypts its own export (the server, auditor, alerter and the admin itself; `model-gateway` has none), and the admin bundles them without being able to read the others'. Your backup passphrase protects the private key stored in each backup, so anyone with a stolen file can try to guess it offline: use a long, random passphrase and keep it safe, because it cannot be recovered. A backup needs the passphrase that was current when it was made, and a restore never needs the audit passphrase ([ADR 0013](docs/adr/0013-backups.md)).
 
 ## Who is responsible
 
@@ -53,7 +52,7 @@ Against a running stack, it checks that:
 - Secret files are mode 600, and the server image has no admin code. The two Caddy reads (the install's own certificate key and the Cloudflare token) are mode 640 in the admin's group, which only Caddy shares.
 - Backups hold secrets only in encrypted form, and no unsealed prompt, reply or provider error appears in the audit store, logs or error text.
 - The server cannot open a model-call span.
-- No service mounts the Docker socket, `cpa` publishes no port, and every service has the required container hardening.
+- No service mounts the Docker socket, and every service has the required container hardening.
 - Caddy routes only `/admin`, `/api/admin` and `/api/client`, and refuses public sources for the admin.
 
 It does **not** prove that the images are free of vulnerable dependencies, that a compromised container cannot attack the Docker host, that your host name, certificates or DNS are set up well, or that the allowlist you chose is right.

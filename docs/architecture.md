@@ -16,10 +16,10 @@ Every API, module, environment variable, UI label and document uses these names 
 | **auditor** | the container that keeps the audit store: services, the alerter and the admin append to it, the admin reads it, and the admin restores an empty store through a link of its own | `/api/audit/v1` | `tetera-auditor`, internal only | services, `tetera-alerter` and `tetera-admin` (append), `tetera-admin` (read and restore) |
 | **model-gateway** | the container that holds provider keys in memory, enforces budgets, the kill switch and the approved model list, opens each model call's audit span, and calls providers | `/api/model-gateway/v1` | `tetera-model-gateway`, internal only | `tetera-server`, `tetera-admin` |
 | **alerter** | the small container that delivers alerts and checks for new releases | `/api/alerter/v1` | `tetera-alerter`, internal only | `tetera-auditor`, `tetera-admin` |
-| **egress-proxy** | the way out for `model-gateway`, `cpa` and the alerter: one allowlist per source, pushed by the admin and denied until it arrives. Caddy is the only other service with a route out | `/api/egress-proxy/v1` | `tetera-egress-proxy`, internal listeners and its route out | `tetera-admin` |
+| **egress-proxy** | the way out for `model-gateway`, the alerter and the MCP front's tools: one allowlist per source, pushed by the admin and denied until it arrives. Caddy is the only other service with a route out | `/api/egress-proxy/v1` | `tetera-egress-proxy`, internal listeners and its route out | `tetera-admin` |
 | **bootstrap** | the container that creates per-link tokens on first start and rotates them when run from the host | none | none | none |
 
-Third-party components keep their product name (`caddy`, `cpa`). These names are reserved for work after 1.0, and nothing in the code uses them yet: **MCP gateway**, **judge**, **executor**, **`executor-link`** and `searxng` ([ADR 0019](adr/0019-post-v1-order-and-tools.md), [ADR 0020](adr/0020-remote-executor-and-ca-triggers.md)).
+Third-party components keep their product name (`caddy`). These names are reserved for work after 1.0, and nothing in the code uses them yet: **MCP gateway**, **judge**, **executor** and **`executor-link`** ([ADR 0019](adr/0019-post-v1-order-and-tools.md), [ADR 0020](adr/0020-remote-executor-and-ca-triggers.md)).
 
 ### Other terms
 
@@ -28,8 +28,8 @@ Third-party components keep their product name (`caddy`, `cpa`). These names are
 | **user** | a person the admin creates, who owns clients and a personal space |
 | **space** | one SQLite file of conversations, history, memory and search: personal or shared |
 | **pairing key** | a one-time key that registers one client for a user |
-| **provider** | an upstream source of model output (`cpa`, a paid API, a self-hosted model) |
-| **account** | a login held inside a provider, such as a login in `cpa`; never called a provider |
+| **provider** | an upstream source of model output (a paid API, a self-hosted model, or a CLIProxyAPI you run yourself) |
+| **account** | a login held inside a provider, such as a login held by a service you run yourself; never called a provider |
 | **token** / **key** | token: a bearer secret Tetera issues. Key: a cryptographic key, or a third party's API key |
 | **settings** / **snapshot** | settings: what the owner edits in the admin. Snapshot: the object pushed to a service |
 | **audit** / **trace** / **span** | audit: the feature. Trace: the record of one reply. Span: one step in it |
@@ -52,7 +52,6 @@ flowchart TB
         auditor["<b>auditor</b><br/>Append-only log, hash chain<br/>No outbound route"]
         admin["<b>admin</b><br/>Secrets, settings, pairing<br/>Backups and restart requests"]
         modelGateway["<b>model-gateway</b><br/>Provider keys, budgets,<br/>kill switch, no route out"]
-        cpa["<b>cpa</b><br/>Optional subscription login<br/>No route out"]
         alerter["<b>alerter</b><br/>Sends alerts, checks releases<br/>No route out"]
         egressProxy["<b>egress-proxy</b><br/>Allowlist per source, default deny<br/>Route out besides Caddy"]
         bootstrap["<b>bootstrap</b><br/>No network. Writes per-link tokens,<br/>then exits. Re-run from the host to rotate"]
@@ -75,9 +74,7 @@ flowchart TB
     server -->|"model calls"| modelGateway
     admin -->|"config, restarts"| server
     admin -->|"config, restarts, keys, budgets"| modelGateway
-    modelGateway --> cpa
     modelGateway -->|"provider calls"| egressProxy
-    cpa -->|"provider calls"| egressProxy
     admin -->|"allowlists"| egressProxy
     egressProxy --> providers
     auditor -->|"alert events"| alerter
@@ -90,7 +87,7 @@ flowchart TB
     class modelGateway key
 ```
 
-`server`, `model-gateway`, the admin (its action records) and `alerter` (delivery records) append to the auditor with their own tokens, and Caddy appends only its access logs, with no token, to a listener that answers nothing. `cpa` and `bootstrap` don't append. Caddy is the only service with published ports. The server stores no provider keys or admin data, only its own link tokens, and has no outbound route.
+`server`, `model-gateway`, the admin (its action records) and `alerter` (delivery records) append to the auditor with their own tokens, and Caddy appends only its access logs, with no token, to a listener that answers nothing. `bootstrap` doesn't append. Caddy is the only service with published ports. The server stores no provider keys or admin data, only its own link tokens, and has no outbound route.
 
 ## Components at a glance
 
@@ -100,13 +97,11 @@ What each container holds, what it can reach, and what taking it over would give
 | --- | --- | --- | --- |
 | **bootstrap** | writes the credential volumes `server-token`, `admin-token`, `auditor-token`, `model-gateway-token`, `alerter-token`, `egress-proxy-token`, `mcp-gateway-token`; runs once, as root with `CHOWN` only | nothing: no network | every link token could be minted, but it has no route to use them and has exited. Compromise needs a bad image |
 | **server** | `DATA_DIR` (the spaces and `control.db`); `server-token` read-only | `model-gateway` (`gateway-server`), the auditor (`audit-server`); Caddy and the admin reach it on `client-api` and `server-api` | every user's conversations, and appends and model calls under its own tokens. No provider key, no audit passphrase, no route out |
-| **admin** | `admin-data`, `admin-secrets` (provider keys, certificate key), `backup`, `cpa-config`; `admin-token` read-only; the sockets `admin-run` and `caddy-run`, and `caddy-secrets` (the certificate key, written here, read-only in Caddy) | the server (`server-api`), `model-gateway` (`gateway-admin`), the auditor (`audit-admin`), the alerter (`alerter-admin`), `cpa` (`cpa-admin`), Caddy by its admin socket. No route out | the provider keys, the settings and the user list, and it can push any configuration. Audit content stays sealed, backups stay encrypted to a key it cannot open, and it has no route out |
+| **admin** | `admin-data`, `admin-secrets` (provider keys, certificate key), `backup`; `admin-token` read-only; the sockets `admin-run` and `caddy-run`, and `caddy-secrets` (the certificate key, written here, read-only in Caddy) | the server (`server-api`), `model-gateway` (`gateway-admin`), the auditor (`audit-admin`), the alerter (`alerter-admin`), Caddy by its admin socket. No route out | the provider keys, the settings and the user list, and it can push any configuration. Audit content stays sealed, backups stay encrypted to a key it cannot open, and it has no route out |
 | **auditor** | `auditor-data` (`audit.db`); `auditor-token` read-only | the alerter (`audit-alerter`). No route out | the sealed store: ciphertext, which it cannot open. It could delete or alter records, which the hash chain shows |
-| **model-gateway** | provider keys in memory only; `model-gateway-token` read-only | the auditor (`audit-model-gateway`), `cpa` (`cpa-gateway`), the egress proxy (`egress-model-gateway`), which reaches the providers | the provider keys, and every prompt and reply in flight. It stores no history |
+| **model-gateway** | provider keys in memory only; `model-gateway-token` read-only | the auditor (`audit-model-gateway`), the egress proxy (`egress-model-gateway`), which reaches the providers | the provider keys, and every prompt and reply in flight. It stores no history |
 | **alerter** | `alerter-data` (the repeat ledger); delivery settings in memory; `alerter-token` read-only | the auditor (`audit-alerter`), the egress proxy (`egress-alerter`), which reaches ntfy, the mail relay and GitHub | the alert credentials and the power to send or silence alerts. It never sees content |
 | **caddy** | `caddy-data`, `caddy-config`, `caddy-run`, `admin-run`, `caddy-secrets` (the certificate key, read-only) | the server (`client-api`), the admin socket, the auditor's ingest listener (`audit-caddy`), certificate authorities (`edge`) | the certificate key and all traffic in the clear: client tokens and admin sessions. Only Caddy publishes ports |
-| **cpa** | `cpa-config`, `cpa-auth` (the subscription logins) | the providers, through the egress proxy (`egress-cpa`). It starts no other link: `model-gateway` and the admin call it on `cpa-gateway` and `cpa-admin` | the subscription logins and the prompts routed through it |
-| **searxng** | nothing: no volume, a random `secret_key` in tmpfs; settings baked into the image | the egress proxy (`egress-searxng`), which reaches the engine hosts the admin allows; the front reaches it on `mcp-searxng` | its own queries (the front's search terms) and the results it returns; no secret, no route out but the proxy |
 
 ## When a service is down
 
@@ -120,7 +115,6 @@ Docker restarts a service that exits (`restart: unless-stopped`). This is what i
 | **auditor, disk full** | Below 256 MiB free a new span is refused (`503 audit_backlog`); spans already open still finish; the hello and status still answer (*drilled* on a 2 MB disk) | `audit_disk_low` below 1 GiB, `audit_disk_critical` below 256 MiB | free space on the host; nothing is lost |
 | **model-gateway** | A new reply fails with `gateway_unavailable`. After it restarts it answers `gateway_not_configured` until the admin pushes the keys | `component_silent` for its link after five minutes (*checked* in section 3d7, which is slow: `TETERA_SLOW_CHECKS=1`) | Docker restarts it; the admin pushes the keys |
 | **alerter** | No alert is delivered. The admin shows an "unreachable" banner on every page (*drilled*) | none outside the host: the dead-man monitor is out of v1 ([ADR 0055](adr/0055-alerter.md), [ADR 0016](adr/0016-risk-register.md)) | Docker restarts it; the banner clears (*drilled*) |
-| **cpa** | Replies through the CPA provider fail; other providers are untouched | none | Docker restarts it; accounts stay in `cpa-auth` |
 | **caddy** | Nothing can be reached from outside: no client, no admin site. The services keep running | none that reaches you: `caddy_silent` fires when replies run and Caddy logs no access lines, which needs Caddy up | Docker restarts it; it starts once the server, admin and auditor are healthy |
 
 ## Network map
@@ -138,22 +132,18 @@ Every link and the network it uses. Every network except `edge` and `egress-outb
 | admin to the server (settings, restarts) | `server-api` |
 | admin to model-gateway (keys, budgets, restarts) | `gateway-admin` |
 | admin to the alerter (settings, status, the release check's answer) | `alerter-admin` |
-| admin to `cpa` (accounts, logins) | `cpa-admin` |
 | admin to the auditor (action records, reads, restore) | `audit-admin` |
 | model-gateway to the auditor (model-call spans) | `audit-model-gateway` |
 | alerter to the auditor (delivery records) and the auditor to the alerter (alert events) | `audit-alerter` |
 | the MCP gateway's front and the auditor (`tool` spans) | `audit-mcp-gateway` |
 | the server to the MCP gateway's front (tools, approved calls) | `mcp-server` |
 | the admin to the MCP gateway's front (status, configuration) | `mcp-admin` |
-| the front to `searxng` (search queries) | `mcp-searxng` |
 | Caddy to the auditor (access lines, no token) | `audit-caddy` |
 | Caddy to certificate authorities | `edge` |
-| model-gateway to `cpa` | `cpa-gateway` |
 | model-gateway to the egress proxy (provider calls) | `egress-model-gateway` |
-| `cpa` to the egress proxy (provider calls) | `egress-cpa` |
 | the alerter to the egress proxy (ntfy, the mail relay, the daily release poll) | `egress-alerter` |
 | the front to the egress proxy (the `fetch` source) | `egress-fetch` |
-| `searxng` to the egress proxy (engine queries; the `searxng` source) | `egress-searxng` |
+| the front to the egress proxy (the `mcp-tools` source: tools with a fixed host or configured URLs) | `egress-mcp-tools` |
 | the egress proxy to the providers, ntfy, the mail relay and GitHub | `egress-outbound` |
 | the admin to the egress proxy (allowlists, status, approvals) | `egress-admin` |
 
@@ -189,9 +179,8 @@ Every link has its own authenticated path and uses separate networks, so a missi
 | Caddy | `server` | Client API | Client token at the server |
 | Caddy | `admin` | Admin site and API, over a unix socket | Admin credential at the admin |
 | `admin` | Caddy | Configuration, over Caddy's admin socket | Socket permissions |
-| `admin` | `server`, `model-gateway`, `cpa` | Status, configuration, restarts, logins | Per-link token to the server and `model-gateway`; for `cpa`, the API key and control secret the admin makes |
+| `admin` | `server`, `model-gateway` | Status, configuration, restarts | Per-link token |
 | `admin` | `server`, `alerter`, `auditor` | Encrypted backup exports and imports (`POST /exports` and `/imports`; the auditor's `GET /export`); `model-gateway` has none | Per-link token |
-| `admin` | `cpa` | Export and import, through request files on `cpa-config` that the supervisor handles | Volume permissions |
 | `admin` | `auditor` | Backup public key (`PUT /backup-key`), export, and restore into an empty store (`admin-auditor-restore`) | Admin read and restore tokens |
 | `admin` | `server` | Imports, delete user, policy | Per-link token |
 | `admin` | `auditor` | Read logs and set retention | Admin read token |
@@ -207,9 +196,8 @@ Every link has its own authenticated path and uses separate networks, so a missi
 | `model-gateway` | `auditor` | Read token counts, to hold the budget | Read token (`GET /status` and `GET /token-counts` only) |
 | `auditor` | `alerter` | Alert events (`auditor-alerter`) | Per-link token |
 | `server` | `model-gateway` | Model calls and the approved model list | Per-link token |
-| `model-gateway` | `cpa` | Subscription providers | `cpa` API key |
 
-**Outbound access:** Caddy and the egress proxy ([ADR 0056](adr/0056-egress-proxy.md)) are the only services with a route out. `model-gateway`, `cpa` and `alerter` reach the internet only through the proxy, which allows each source the hosts its allowlist names. The server and auditor have none.
+**Outbound access:** Caddy and the egress proxy ([ADR 0056](adr/0056-egress-proxy.md)) are the only services with a route out. `model-gateway`, `alerter` and the MCP front reach the internet only through the proxy, which allows each source the hosts its allowlist names. The server and auditor have none.
 
 ## Volumes
 
@@ -223,8 +211,6 @@ Each service has its own data and credential volumes and user ID, with no shared
 | Per-link token files and hashes: one volume per service, `server-token`, `admin-token` and so on | `bootstrap` read-write, its own service read-only |
 | Certificates and Caddy state | `caddy` |
 | The install's own certificate key (`caddy-secrets`) | `admin` writes, `caddy` reads |
-| `cpa` config | `cpa`, written by `admin` |
-| `cpa` logins | `cpa` |
 | `alerter` state: the repeat ledger and release results (delivery secrets are held by `admin` and pushed, [ADR 0055](adr/0055-alerter.md)) | `alerter` |
 | Admin and Caddy unix sockets | `admin` and `caddy` |
 | `backup`, one volume at `/backup`; the host mounts a NAS over it | `admin` |
