@@ -1344,7 +1344,7 @@
     port: 'Port not allowed', private_address: 'Private address', plain_http: 'Plain HTTP not allowed',
   };
   const EGRESS_ORIGINS = {
-    provider: 'A provider URL', alerts: 'The alert settings', cpa_hosts: 'CPA_EGRESS_HOSTS', searxng_hosts: 'SEARXNG_EGRESS_HOSTS',
+    provider: 'A provider URL', alerts: 'The alert settings', searxng_hosts: 'SEARXNG_EGRESS_HOSTS',
     fetch_rule: 'The fetch rule', approval: 'An approval',
   };
   const egressEntry = (e) => (e.any_public ? 'any public host, port ' + e.port : e.host + ':' + e.port) + (e.plain_http ? ' (plain HTTP)' : '')

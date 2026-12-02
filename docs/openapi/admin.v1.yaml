@@ -1531,7 +1531,7 @@ paths:
                             properties:
                               origin:
                                 type: string
-                                enum: [provider, alerts, cpa_hosts, searxng_hosts, fetch_rule, approval]
+                                enum: [provider, alerts, searxng_hosts, fetch_rule, approval]
                                 description: Where the entry comes from, as the admin derives it (an approval that only lifts the private ban on a derived entry keeps that entry's origin).
                               host:
                                 type: string
@@ -1740,7 +1740,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [model-gateway, alerter, cpa]
+            enum: [model-gateway, alerter]
         - name: host
           in: query
           required: true
@@ -2616,7 +2616,7 @@ components:
       properties:
         source:
           type: string
-          enum: [model-gateway, alerter, cpa]
+          enum: [model-gateway, alerter]
         host:
           type: string
           description: A whole host name (ASCII; an IDN as `xn--`), a dotted IPv4 or a bracketed IPv6. No port, no wildcard.

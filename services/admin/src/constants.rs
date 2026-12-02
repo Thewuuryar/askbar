@@ -75,8 +75,6 @@ pub const NAME_MAX_CHARS: usize = 60;
 pub const PAIR_CODE_TTL_SECS: i64 = 10 * 60;
 /// The services the Services page shows and may restart.
 pub const SERVICES: [&str; 7] = ["server", "model-gateway", "alerter", "egress-proxy", "admin", "caddy", "cpa"];
-/// What `cpa` may reach through the egress proxy (ADR 0056): the hosts behind the two subscription logins, nothing else.
-pub const CPA_EGRESS_HOSTS: [&str; 5] = ["api.anthropic.com", "platform.claude.com", "auth.openai.com", "chatgpt.com", "api.openai.com"];
 /// What `searxng` may reach through the egress proxy's `searxng` source: measured by the owner's run of
 /// `scripts/searxng-engine-trial.sh` on 2026-11-25 (query "tetera", one denied host per engine), approved by the owner (G14)
 /// on 2026-11-25. Limit: an engine that stops at its first denied host hides later ones, so a later engine change needs a

@@ -16,11 +16,11 @@ Whether the proxy has its allowlists (until the admin first pushes them it refus
 
 ## Allowlist
 
-Read only. Each source (`model-gateway`, `alerter`, `cpa`, `searxng` and `fetch`) with its entries, and where each entry comes from: a provider URL, the alert settings, `CPA_EGRESS_HOSTS`, `SEARXNG_EGRESS_HOSTS`, the fetch rule or an approval. The admin works the entries out from its settings and these environment variables; none is typed here. The `fetch` rule lets a page be read from any public name on ports 80 and 443, never from an address literal or a private address. The origin label is for this page only; the proxy does not receive it.
+Read only. Each source (`model-gateway`, `alerter`, `searxng` and `fetch`) with its entries, and where each entry comes from: a provider URL, the alert settings, `SEARXNG_EGRESS_HOSTS`, the fetch rule or an approval. The admin works the entries out from its settings and these environment variables; none is typed here. The `fetch` rule lets a page be read from any public name on ports 80 and 443, never from an address literal or a private address. The origin label is for this page only; the proxy does not receive it.
 
 ## Approvals
 
-A private destination (a server on your own network) is allowed only by an approval for one source, which is one of `model-gateway`, `alerter` or `cpa`. An approval has a host, a port, whether plain HTTP is allowed and a note of up to 200 characters. Add one with its fields, or remove one from the list. Each add or remove is an audited admin action, and a validation error is shown as text on the page. The admin then pushes the new allowlist to the proxy.
+A private destination (a server on your own network) is allowed only by an approval for one source, which is `model-gateway` or `alerter`. An approval has a host, a port, whether plain HTTP is allowed and a note of up to 200 characters. Add one with its fields, or remove one from the list. Each add or remove is an audited admin action, and a validation error is shown as text on the page. The admin then pushes the new allowlist to the proxy.
 
 ## Blocked outbound requests
 
