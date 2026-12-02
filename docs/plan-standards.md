@@ -105,7 +105,7 @@ Branch `refactor/extension-foundations`. PR title `refactor(proto): extension fo
   Do: one `ProviderKind` enum in `tetera-proto`, used everywhere `Kind` is a `String` today (about 87 uses; find what remains and finish it).
   Accept: no `String` kind remains outside the enum; `cargo test` passes.
 
-- [ ] **E1.2** `refactor(admin): drop the provider type CHECK with a table rebuild` · worker · deep · after E1.1
+- [x] **E1.2** `refactor(admin): drop the provider type CHECK with a table rebuild` · worker · deep · after E1.1
   Files: `services/admin/src/db.rs`.
   Do: a new migration drops the `CHECK (type IN ('openai','anthropic'))`, which needs a table rebuild. Append; never edit an earlier migration.
   Accept: the rebuild migration runs; `cargo test` passes; the CHECK is gone.

@@ -7,7 +7,7 @@ A step is `[x]` only when its box is ticked on `main`. A step whose branch or pu
 | Plan | Completed | In progress | Not started | Total |
 | --- | --- | --- | --- | --- |
 | [Refactor](plan-refactor.md) | 37 | 0 | 0 | 37 |
-| [Standards](plan-standards.md) | 0 | 12 | 49 | 61 |
+| [Standards](plan-standards.md) | 0 | 13 | 48 | 61 |
 | [Order of work and web search](plan-priorities.md) | 11 | 0 | 0 | 11 |
 | [Audit viewer](plan-audit-viewer.md) | 4 | 0 | 5 | 9 |
 | [Tiered routing Phase 0: records and docs](plan-tiered-routing/phase-0-docs.md) | 3 | 0 | 14 | 17 |
@@ -217,7 +217,7 @@ A step is `[x]` only when its box is ticked on `main`. A step whose branch or pu
 - [x] **[C3.2](plan-canaries.md)** alert on truncated context
 - [x] **[C3.3](plan-canaries.md)** context canary checkbox
 
-## In progress (12)
+## In progress (13)
 
 The S1 standards-checks steps are on branch `ci/standards-checks`.
 
@@ -234,13 +234,13 @@ The S1 standards-checks steps are on branch `ci/standards-checks`.
 - [ ] **[U1.3](plan-standards.md)** add ESLint with noInlineConfig and suppressions
 - [ ] **[U1.4](plan-standards.md)** trim check-ui-tokens.sh and add the AGENTS.md UI lines
 - [ ] **[E1.1](plan-standards.md)** finish ProviderKind where a String remains
+- [ ] **[E1.2](plan-standards.md)** drop the provider type CHECK with a table rebuild
 - [ ] **[E6.1](plan-standards.md)** six roles with serde aliases and a purpose span
 
-## Not started (207)
+## Not started (206)
 
 ### Standards
 - [ ] **[U0.4](plan-standards.md)** commit the first visual baselines
-- [ ] **[E1.2](plan-standards.md)** drop the provider type CHECK with a table rebuild
 - [ ] **[E6.2](plan-standards.md)** turn role pins into weighted lists
 - [ ] **[E6.3](plan-standards.md)** the roles UI and docs for six roles
 - [ ] **[E3.1](plan-standards.md)** a Feature enum and per-feature settings booleans
