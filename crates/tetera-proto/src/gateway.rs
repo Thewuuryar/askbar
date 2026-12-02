@@ -668,10 +668,7 @@ mod tests {
 
     #[test]
     fn features_round_trip_and_name_their_settings_keys() {
-        let cases = [
-            (Feature::QuickSearch, "quick_search_enabled"),
-            (Feature::Research, "research_enabled"),
-        ];
+        let cases = [(Feature::QuickSearch, "quick_search_enabled"), (Feature::Research, "research_enabled")];
         for (feature, key) in cases {
             assert_eq!(feature.settings_key(), key);
             let wire = serde_json::to_value(feature).unwrap();

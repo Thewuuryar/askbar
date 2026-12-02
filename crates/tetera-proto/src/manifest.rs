@@ -31,6 +31,13 @@ impl Manifest {
     pub fn parse(s: &str) -> Result<Self, ErrorCode> {
         toml::from_str(s).map_err(|_| ErrorCode::BadRequest)
     }
+
+    /// The manifest as TOML. It goes through `toml::Value`, which writes plain values before tables; the TOML writer
+    /// refuses a value that follows a table (`hash` follows `inputs`).
+    pub fn to_toml(&self) -> Result<String, ErrorCode> {
+        let value = toml::Value::try_from(self).map_err(|_| ErrorCode::Internal)?;
+        toml::to_string(&value).map_err(|_| ErrorCode::Internal)
+    }
 }
 
 /// What kind of tool this manifest describes.
@@ -136,11 +143,13 @@ pub struct Test {
 mod tests {
     use super::*;
 
+    // fixed: a test fixture, not a tunable
     const SAMPLE: &str = r#"
 name = "search"
 kind = "search"
 effect = "read"
 permission = "search"
+hash = "abc123"
 
 [inputs]
 type = "object"
@@ -163,8 +172,6 @@ name = "basic"
 [[tests]]
 name = "empty"
 args = { query = "test" }
-
-hash = "abc123"
 "#;
 
     #[test]
@@ -200,7 +207,7 @@ hash = "abc123"
 
         assert_eq!(manifest.hash, "abc123");
 
-        let serialized = toml::to_string(&manifest).expect("serializes");
+        let serialized = manifest.to_toml().expect("serializes");
         let reparsed = Manifest::parse(&serialized).expect("round-trips");
         assert_eq!(reparsed, manifest);
     }

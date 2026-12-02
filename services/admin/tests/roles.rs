@@ -23,13 +23,7 @@ async fn pins_round_trip_need_an_approved_model_are_audited_and_only_approved_on
     let none = |r: &str| json!({ "role": r, "pin": null, "approved": false });
     let at = |role: &str, pin: &serde_json::Value, approved: bool| json!({ "role": role, "pin": pin, "approved": approved });
     let (st, list) = t.call(M::GET, roles, json!(null)).await;
-    assert_eq!(
-        (st, &list),
-        (
-            200,
-            &json!([none("chat"), none("writer"), none("worker"), none("planner"), none("judge"), none("decider")])
-        )
-    );
+    assert_eq!((st, &list), (200, &json!([none("chat"), none("writer"), none("worker"), none("planner"), none("judge"), none("decider")])));
     assert!(config(&t).await.role_pins.is_empty());
     assert_eq!(config(&t).await.quick_search, tetera_proto::quick_search::QuickSearchLimits::DEFAULT, "the pushed defaults");
 
