@@ -28,6 +28,8 @@ COPY crates/tetera-service/Cargo.toml crates/tetera-service/
 COPY crates/tetera-audit/Cargo.toml crates/tetera-audit/
 COPY services/server/Cargo.toml services/server/
 COPY services/admin/Cargo.toml services/admin/
+# Still a workspace member until R2.1 removes the backup part it serves; no image builds or holds it.
+COPY services/cpa-supervisor/Cargo.toml services/cpa-supervisor/
 COPY services/bootstrap/Cargo.toml services/bootstrap/
 COPY services/auditor/Cargo.toml services/auditor/
 COPY services/model-gateway/Cargo.toml services/model-gateway/
