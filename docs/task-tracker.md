@@ -7,7 +7,7 @@ A step is `[x]` only when its box is ticked on `main`. A step whose branch or pu
 | Plan | Completed | In progress | Not started | Total |
 | --- | --- | --- | --- | --- |
 | [Refactor](plan-refactor.md) | 37 | 0 | 0 | 37 |
-| [Standards](plan-standards.md) | 1 | 15 | 45 | 61 |
+| [Standards](plan-standards.md) | 1 | 16 | 44 | 61 |
 | [Order of work and web search](plan-priorities.md) | 11 | 0 | 0 | 11 |
 | [Audit viewer](plan-audit-viewer.md) | 4 | 0 | 5 | 9 |
 | [Tiered routing Phase 0: records and docs](plan-tiered-routing/phase-0-docs.md) | 3 | 0 | 14 | 17 |
@@ -217,7 +217,7 @@ A step is `[x]` only when its box is ticked on `main`. A step whose branch or pu
 - [x] **[C3.2](plan-canaries.md)** alert on truncated context
 - [x] **[C3.3](plan-canaries.md)** context canary checkbox
 
-## In progress (15)
+## In progress (16)
 
 The S1 standards-checks steps are on branch `ci/standards-checks`.
 
@@ -240,12 +240,12 @@ The S1 standards-checks steps are on branch `ci/standards-checks`.
 - [x] **[E6.3](plan-standards.md)** the roles UI and docs for six roles
 - [ ] **[E3.1](plan-standards.md)** a Feature enum and per-feature settings booleans
 - [ ] **[E3.2](plan-standards.md)** feature rows in the constants file
+- [ ] **[E4.1](plan-standards.md)** the manifest TOML format and parser
 
-## Not started (203)
+## Not started (202)
 
 ### Standards
 - [ ] **[U0.4](plan-standards.md)** commit the first visual baselines
-- [ ] **[E4.1](plan-standards.md)** the manifest TOML format and parser
 - [ ] **[E4.2](plan-standards.md)** search and fetch manifests with egress from manifests
 - [ ] **[E4.3](plan-standards.md)** take the approval path from the manifest effect
 - [ ] **[E2.1](plan-standards.md)** the setup gaps endpoint with the first arms

@@ -135,7 +135,7 @@ Branch `refactor/extension-foundations`. PR title `refactor(proto): extension fo
   Do: one row per feature naming its limits group, tools and handlers, roles, and whether it is private. Features are global; per-user access is a tool permission.
   Accept: `cargo test` passes; the constants baseline is unchanged.
 
-- [ ] **E4.1** `feat(proto): the manifest TOML format and parser` · worker
+- [x] **E4.1** `feat(proto): the manifest TOML format and parser` · worker
   Files: `crates/tetera-proto/`.
   Do: one TOML format — name, kind, effect, permission, inputs (JSON schema), `[[egress]]`, `[[credential]]` (scope `global|user|project`), tests, hash — and its parser.
   Accept: the parser round-trips a manifest; `cargo test` passes.
