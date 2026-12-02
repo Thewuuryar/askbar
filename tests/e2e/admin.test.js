@@ -1477,11 +1477,16 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     await page.waitForFunction(() => /No search yet/.test(document.querySelector('#search-searxng-state').textContent));
     assert.ok(await page.locator('#search-engines tr').count() > 0, 'the engines are listed');
     await page.waitForFunction(() => /^The last \d+ days/.test(document.querySelector('#search-usage-note').textContent) && document.querySelector('#search-usage-days tr'));
-    assert.equal(await page.isChecked('#search-on'), true);
-    // A fresh install has every tool off, and quick search cannot be turned back on while one it needs is off (plan E3.3).
+    // A fresh install has every tool off, so a feature with no row of its own reads off too (plan E3.3).
     const s0 = (await adminJson('GET', '/api/admin/v1/settings')).body;
     assert.deepEqual(s0.tools, { fetch: false, search: false });
-    assert.equal((await adminJson('PUT', '/api/admin/v1/settings', { ...s0, tools: { search: true, fetch: true } })).status, 204);
+    assert.equal(s0.quick_search_enabled, false);
+    assert.equal(await page.isChecked('#search-on'), false);
+    // Turning the tools on (the feature switches left out) turns the features on with them.
+    assert.equal((await adminJson('PUT', '/api/admin/v1/settings', { system_prompt: s0.system_prompt, display: s0.display, tools: { search: true, fetch: true } })).status, 204);
+    await openPage('search');
+    await page.waitForSelector('#search-limits-quick tr[data-limit]');
+    assert.equal(await page.isChecked('#search-on'), true);
     for (const on of [false, true]) {
       const put = page.waitForResponse((r) => r.url().endsWith('/api/admin/v1/settings') && r.request().method() === 'PUT');
       await page.setChecked('#search-on', on);

@@ -3192,14 +3192,16 @@ components:
         quick_search_enabled:
           type: boolean
           description: >-
-            Whether quick search is on for everyone, apart from the kill switch. On by default. While off, the gateway refuses
+            Whether quick search is on for everyone, apart from the kill switch. On by default once the tools it needs (`search`,
+            `fetch`) are on, so a fresh install reads off until they are; a saved value wins. While off, the gateway refuses
             quick search approvals (`503 quick_search_disabled`), the server answers a web search message without searching and says
             so, and `GET /client/v1/settings` reports `web_search` false. Each user's own permission to search is separate. A save
             that leaves it out keeps it; the change is audited.
         research_enabled:
           type: boolean
           description: >-
-            Whether research reports are on for everyone, apart from the kill switch and quick search. On by default. While off, the
+            Whether research reports are on for everyone, apart from the kill switch and quick search. On by default once the tools it
+            needs (`search`, `fetch`) are on, so a fresh install reads off until they are; a saved value wins. While off, the
             gateway refuses research approvals and decisions (`503 research_disabled`) and the server answers without research.
             A save that leaves it out keeps it; the change is audited.
         canary_enabled:

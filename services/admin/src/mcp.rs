@@ -9,6 +9,7 @@ use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use tetera_proto::gateway::Feature;
 use tetera_proto::mcp::{MAX_PERMISSION_USERS, TOOLS};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,6 +41,18 @@ pub fn tools_config(conn: &Connection) -> BTreeMap<String, bool> {
             .is_ok_and(|v| v.trim() == "1")
     };
     TOOLS.iter().map(|t| (t.to_string(), on(t))).collect()
+}
+
+/// Whether a feature is on: its own `settings` row when it has one ("0" is off), else on only when every tool it needs is on, so a
+/// fresh install (no rows, tools off) reads the features off. The one place the admin reads a feature switch.
+pub(crate) fn feature_on(conn: &Connection, feature: Feature) -> bool {
+    match conn.query_row("SELECT value FROM settings WHERE key = ?1", [feature.settings_key()], |r| r.get::<_, String>(0)) {
+        Ok(v) => v.trim() != "0",
+        Err(_) => {
+            let tools = tools_config(conn);
+            crate::constants::FEATURES.iter().filter(|r| r.feature == feature).flat_map(|r| r.tools).all(|t| tools[*t])
+        }
+    }
 }
 
 type St = State<Arc<AdminState>>;

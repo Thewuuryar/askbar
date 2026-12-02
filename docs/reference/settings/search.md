@@ -12,7 +12,7 @@ Quick search answers a message from the web. This page holds its switch, its lim
 
 ## Quick search
 
-The switch turns web search off for everyone at once. It is on by default, and it is separate from the kill switch, which stops every reply. While it is off, a reply that would have searched says the search is turned off by the administrator, and nothing is sent to the search engines. Turning it on again applies at the next configuration push, with no restart.
+The switch turns web search off for everyone at once. It is on by default once the Search and Fetch tools are on (a fresh install has them off, so it starts off), and it is separate from the kill switch, which stops every reply. While it is off, a reply that would have searched says the search is turned off by the administrator, and nothing is sent to the search engines. Turning it on again applies at the next configuration push, with no restart.
 
 The four quick-search limits are below. Each one shows its value. Save keeps a new value, and Reset goes back to the default. A value outside its range is refused, and the reason is shown as text. Each change is an audited admin action.
 
@@ -27,7 +27,7 @@ The line above the table names the two roles search uses: the worker writes the 
 
 ## Research
 
-The Research switch beside the quick search switch turns research reports off for everyone at once. It is on by default and separate from the kill switch and from quick search. While it is off, the gateway refuses research calls and the server answers without research. Each change is an audited admin action.
+The Research switch beside the quick search switch turns research reports off for everyone at once. It is on by default once the Search and Fetch tools are on (a fresh install has them off, so it starts off), and separate from the kill switch and from quick search. While it is off, the gateway refuses research calls and the server answers without research. Each change is an audited admin action.
 
 The line above the table names the three roles research uses: the worker does the research, the writer writes the report and the judge reviews it. Pick them under Model for each job on [Providers](providers.md#model-for-each-job). The judge should be on a provider other than the worker's; this is a hint and nothing is enforced.
 

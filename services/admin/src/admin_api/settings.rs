@@ -50,11 +50,12 @@ pub struct AdminSettings {
     ai_warning_enabled: Option<bool>,
     #[serde(default)]
     ai_warning_text: Option<String>,
-    /// Quick search for everyone: on unless switched off, apart from the kill switch. Always present when read; a save that leaves
-    /// it out keeps it. Each user's own permission to search is separate.
+    /// Quick search for everyone: on unless switched off (with no saved value, on once its tools are on), apart from the kill
+    /// switch. Always present when read; a save that leaves it out keeps it. Each user's own permission to search is separate.
     #[serde(default)]
     quick_search_enabled: Option<bool>,
-    /// Research reports for everyone: on unless switched off, apart from the kill switch and quick search. Same rules.
+    /// Research reports for everyone: on unless switched off (with no saved value, on once its tools are on), apart from the kill
+    /// switch and quick search. Same rules.
     #[serde(default)]
     research_enabled: Option<bool>,
     /// The context canary the gateway plants in long conversations (C3.1): on unless switched off. Always present when read; a save
@@ -70,7 +71,8 @@ pub struct AdminSettings {
 }
 
 /// The tools a save changes, or the refusal (plan E3.3). Only a change is checked, so a save that sends back what it read is
-/// accepted even where a feature reads on while its tool is off (a fresh install: the features default on, the tools off).
+/// accepted. A feature with no row reads on only while its tools are on, so turning such a tool off is refused unless the same save
+/// turns the feature off.
 fn tools_to_change(
     c: &Connection,
     s: &AdminSettings,
@@ -80,10 +82,9 @@ fn tools_to_change(
     for (name, on) in s.tools.iter().flatten() {
         *new.get_mut(name).ok_or_else(|| bad("There is no such tool."))? = *on;
     }
-    let was_on = |key: &str| setting(c, key).is_none_or(|v| v.trim() != "0");
     for row in crate::constants::FEATURES {
         let key = row.feature.settings_key();
-        let was = was_on(key);
+        let was = crate::mcp::feature_on(c, row.feature);
         let now = match row.feature {
             Feature::QuickSearch => s.quick_search_enabled,
             Feature::Research => s.research_enabled,
@@ -177,8 +178,8 @@ pub async fn get_settings(State(state): St) -> Json<AdminSettings> {
         privacy_notice_text: Some(wording_or_default(setting(c, "privacy_notice_text"), tetera_proto::DEFAULT_PRIVACY_NOTICE)),
         ai_warning_enabled: Some(setting(c, "ai_warning_enabled").is_none_or(|v| v.trim() != "0")),
         ai_warning_text: Some(wording_or_default(setting(c, "ai_warning_text"), tetera_proto::DEFAULT_AI_WARNING)),
-        quick_search_enabled: Some(setting(c, "quick_search_enabled").is_none_or(|v| v.trim() != "0")),
-        research_enabled: Some(setting(c, "research_enabled").is_none_or(|v| v.trim() != "0")),
+        quick_search_enabled: Some(crate::mcp::feature_on(c, Feature::QuickSearch)),
+        research_enabled: Some(crate::mcp::feature_on(c, Feature::Research)),
         canary_enabled: Some(setting(c, "canary_enabled").is_none_or(|v| v.trim() != "0")),
         tools: Some(crate::mcp::tools_config(c)),
     })

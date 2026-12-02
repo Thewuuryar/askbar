@@ -186,9 +186,9 @@ pub fn build_snapshot(conn: &rusqlite::Connection) -> rusqlite::Result<Snapshot>
     Ok(Snapshot {
         policy: Some(policy),
         quick_search: crate::limits::quick_search(conn),
-        quick_search_enabled: flag("quick_search_enabled")?,
+        quick_search_enabled: crate::mcp::feature_on(conn, tetera_proto::gateway::Feature::QuickSearch),
         task_limits: crate::limits::task_limits(conn),
-        research_enabled: flag("research_enabled")?,
+        research_enabled: crate::mcp::feature_on(conn, tetera_proto::gateway::Feature::Research),
         tools: crate::mcp::tools_config(conn),
         backup_public_key: crate::db::active_backup_key(conn)?.map(|k| k.recipient),
         version: 0,

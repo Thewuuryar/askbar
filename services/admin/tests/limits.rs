@@ -121,7 +121,29 @@ async fn the_task_limits_and_the_research_switch_ride_the_snapshot_and_the_gatew
     let cfg = tetera_admin::gateway_link::build_config(db.conn(), &t.admin.secrets, None).unwrap();
     assert_eq!((snap.task_limits, cfg.task_limits), (tetera_admin::constants::TASK_LIMITS, tetera_admin::constants::TASK_LIMITS));
     assert_eq!(tetera_admin::constants::TASK_LIMITS, tetera_proto::research::TaskLimits::DEFAULT);
+    // A fresh database has the tools off, so a feature with no row reads off; with the tools on it reads on.
+    assert!(!snap.research_enabled && !cfg.research_enabled);
+    drop(db);
+    tools_on(&t).await;
+    let db = t.admin.db.lock().await;
+    let snap = tetera_admin::server_link::build_snapshot(db.conn()).unwrap();
+    let cfg = tetera_admin::gateway_link::build_config(db.conn(), &t.admin.secrets, None).unwrap();
     assert!(snap.research_enabled && cfg.research_enabled);
+}
+
+#[tokio::test]
+async fn a_feature_with_no_row_reads_on_only_when_its_tools_are_on_and_an_explicit_row_wins() {
+    let t = common::start(true).await;
+    let read = || async { t.call(M::GET, "/api/admin/v1/settings", json!(null)).await.1 };
+    let b = read().await;
+    assert_eq!((b["quick_search_enabled"].clone(), b["research_enabled"].clone()), (json!(false), json!(false)), "fresh: tools off");
+    tools_on(&t).await;
+    let b = read().await;
+    assert_eq!((b["quick_search_enabled"].clone(), b["research_enabled"].clone()), (json!(true), json!(true)), "tools on");
+    let body = json!({ "system_prompt": "p", "display": tetera_proto::DisplaySettings::default(), "research_enabled": false });
+    assert_eq!(t.call(M::PUT, "/api/admin/v1/settings", body).await.0, 204);
+    let b = read().await;
+    assert_eq!((b["quick_search_enabled"].clone(), b["research_enabled"].clone()), (json!(true), json!(false)), "an explicit row wins");
 }
 
 #[tokio::test]

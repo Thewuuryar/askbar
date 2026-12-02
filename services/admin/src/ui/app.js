@@ -1180,8 +1180,12 @@
   async function setMcpToolOn(tool, on) {
     mcpBusy = true;
     pageError('');
-    // PUT /settings takes the whole object (the prompt and display are required): read it, change the one tool.
-    try { await api('PUT', '/api/admin/v1/settings', { ...(await api('GET', '/api/admin/v1/settings')), tools: { [tool]: on } }); } catch (ex) { pageError(ex.message); }
+    // PUT /settings needs the prompt and display: read them, change the one tool. The feature switches are left out, so a feature with
+    // no row of its own keeps following its tools.
+    try {
+      const now = await api('GET', '/api/admin/v1/settings');
+      await api('PUT', '/api/admin/v1/settings', { system_prompt: now.system_prompt, display: now.display, tools: { [tool]: on } });
+    } catch (ex) { pageError(ex.message); }
     mcpBusy = false;
     liveMcp.refresh({ force: true });
   }
