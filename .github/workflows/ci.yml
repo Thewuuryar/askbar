@@ -289,7 +289,7 @@ jobs:
           files: compose.yaml
           load: true
           # One cache scope per exporter: targets writing to a shared scope overwrite each other's
-          # index. server exports the Rust build stage, which admin and cpa reuse; Caddy has its own.
+          # index. server exports the Rust build stage, which admin reuses; Caddy has its own.
           set: |
             *.cache-from=type=gha,scope=tetera-build
             server.cache-to=type=gha,mode=max,scope=tetera-build
@@ -385,7 +385,7 @@ jobs:
       - name: Scan the images
         run: |
           failed=0
-          for image in bootstrap server admin auditor model-gateway alerter egress-proxy caddy cpa mcp-gateway searxng; do
+          for image in bootstrap server admin auditor model-gateway alerter egress-proxy caddy mcp-gateway; do
             echo "== tetera-$image"
             trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore.yaml \
               --exit-code 1 --no-progress "tetera-$image:latest" || failed=1
