@@ -125,7 +125,7 @@ Branch `refactor/extension-foundations`. PR title `refactor(proto): extension fo
   Do: the roles UI edits six roles with weighted lists and shows the merge gap; update the admin docs.
   Accept: the admin browser tests pass; `scripts/check-docs.sh` passes.
 
-- [ ] **E3.1** `feat(proto): a Feature enum and per-feature settings booleans` · worker
+- [x] **E3.1** `feat(proto): a Feature enum and per-feature settings booleans` · worker
   Files: `crates/tetera-proto/`, `/settings`.
   Do: one `Feature` enum in `tetera-proto`, one boolean per feature on `/settings`. `quick_search_enabled` and `research_enabled` become its first rows and keep their JSON names.
   Accept: the two toggles keep their JSON names and behaviour; `cargo test` passes.

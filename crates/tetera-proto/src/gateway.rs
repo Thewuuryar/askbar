@@ -117,6 +117,28 @@ impl Purpose {
     }
 }
 
+/// A feature the admin can toggle with a per-feature settings boolean (plan E3). The wire word is the settings key
+/// that controls it, so a map keyed by `Feature` serializes to the existing per-feature booleans.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Feature {
+    /// Whether quick search is on for everyone (plan P8.6e).
+    #[serde(rename = "quick_search_enabled")]
+    QuickSearch,
+    /// Whether research is on for everyone (plan P5B.1).
+    #[serde(rename = "research_enabled")]
+    Research,
+}
+
+impl Feature {
+    /// The settings key that controls this feature, e.g. `quick_search_enabled`.
+    pub fn settings_key(self) -> &'static str {
+        match self {
+            Feature::QuickSearch => "quick_search_enabled",
+            Feature::Research => "research_enabled",
+        }
+    }
+}
+
 /// One weighted entry in a role's pin list (plan E6.2). A single entry per role after the migration; the schema is ready
 /// for weighted choice later.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -642,5 +664,19 @@ mod tests {
             serde_json::from_str(r#"{"version":1,"providers":[],"audit_public_key":null,"role_pins":{"chat.manual":"p/m"}}"#).unwrap();
         assert_eq!(single.role_pins.len(), 1);
         assert_eq!(single.role_pins[&Role::Chat].model_id(), "p/m");
+    }
+
+    #[test]
+    fn features_round_trip_and_name_their_settings_keys() {
+        let cases = [
+            (Feature::QuickSearch, "quick_search_enabled"),
+            (Feature::Research, "research_enabled"),
+        ];
+        for (feature, key) in cases {
+            assert_eq!(feature.settings_key(), key);
+            let wire = serde_json::to_value(feature).unwrap();
+            assert_eq!(wire, key, "a feature serializes to its settings key");
+            assert_eq!(serde_json::from_value::<Feature>(wire).unwrap(), feature);
+        }
     }
 }
