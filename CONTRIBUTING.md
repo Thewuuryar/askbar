@@ -19,7 +19,6 @@ The [glossary](docs/architecture.md#glossary) is the list. Everything, from path
 | `services/model-gateway/` | Provider keys (in memory) and every provider call; budgets, the kill switch, the model catalog. |
 | `services/alerter/` | Alert delivery and the daily release check. |
 | `services/bootstrap/` | Creates the per-link tokens on first start, then exits. |
-| `services/cpa-supervisor/` | The supervisor in the `tetera-cpa` image: runs CLIProxyAPI, restarts it, and handles backup export and import ([ADR 0037](docs/adr/0037-tetera-cpa-image-and-supervisor.md)). |
 | `clients/desktop/` | The desktop app, its own Cargo workspace: `src-tauri/` (package `tetera-client`, program `tetera`), the popup in `ui/` (no build step) and its `tests/`. |
 | `compose.yaml`, `compose.staging.yaml`, `Dockerfile`, `deploy/` | The stack, the staging override, the images, and Caddy's bootstrap config. |
 | `docs/` | `architecture.md`, `guide.md`, `adr/` (decisions), `style/`, `wire-contract.md`, `openapi/` (one file per API), `releases/`. |
@@ -127,16 +126,16 @@ The whole API is [docs/openapi/admin.v1.yaml](docs/openapi/admin.v1.yaml).
   accepts an ADR or approves a change to a decision. A change to a security rule
   includes its docs and isolation tests in the same PR ([ADR 0001](docs/adr/0001-decision-records-and-change-rules.md)).
 - **What CI runs for a pull request.** `lint` (which includes the docs and UI-token checks), `dependencies` and `secrets` always run. A pull
-  request that changes only documentation skips `isolation`, `images`, `cpa-image` and `test-desktop`, and `test-services` too unless it
-  touches `docs/openapi/`, `docs/wire-contract.md` or a file that is not Markdown. One that changes only `clients/desktop/` skips `isolation`,
-  `images` and `cpa-image`. A skipped job counts as passing for the required checks. A push to `main`, a manual run and the weekly run run
+  request that changes only documentation skips `isolation`, `images` and `test-desktop`, and `test-services` too unless it
+  touches `docs/openapi/`, `docs/wire-contract.md` or a file that is not Markdown. One that changes only `clients/desktop/` skips `isolation`
+  and `images`. A skipped job counts as passing for the required checks. A push to `main`, a manual run and the weekly run run
   everything, including the five-minute alert check in `scripts/check-isolation.sh` (`TETERA_SLOW_CHECKS=1`). To change what is skipped, edit
   the `changes` job in `ci.yml`, never the required checks.
 - **Review.** The owner reviews every pull request. Changes to the paths that decide who can reach what get extra care.
 
 ## Pre-built images
 
-The images are published to the GitHub Container Registry. The packages are listed at <https://github.com/Thewuuryar?tab=packages>: `tetera-bootstrap`, `tetera-server`, `tetera-admin`, `tetera-auditor`, `tetera-model-gateway`, `tetera-alerter`, `tetera-caddy` and `tetera-cpa`.
+The images are published to the GitHub Container Registry. The packages are listed at <https://github.com/Thewuuryar?tab=packages>: `tetera-bootstrap`, `tetera-server`, `tetera-admin`, `tetera-auditor`, `tetera-model-gateway`, `tetera-alerter` and `tetera-caddy`.
 
 They are private for now, so sign in first with a GitHub token that has `read:packages` (paste the token when asked):
 
@@ -162,7 +161,7 @@ Only the owner pushes a release tag: the tag ruleset lets nobody else, and `imag
 
 You can also create the tag from the web page: **Releases > Draft a new release**, type the tag in *Choose a tag* (*Create new tag on publish*), tick **Set as a pre-release** for an rc, and publish. The tag run then replaces that release's text with `docs/releases/<tag>.md` and adds the files to it. The release is already public while the run works, so the files appear a few minutes later, and the repository's "immutable releases" setting must be off or the upload is refused.
 
-1. **A release candidate.** On the `main` commit to release, with its `ci` run and its edge `images` run green, and `scripts/check-searxng-image.sh --release` passing (the release check of the AGPL reading of the `searxng` image, [ADR 0057](docs/adr/0057-mcp-gateway.md); `images.yml` runs it on a tag too): `git tag v1.0.0-rc.1 <commit> && git push origin v1.0.0-rc.1`. The `staging` environment has no reviewer. The run builds and signs the images, builds the installers, and drafts a **prerelease** holding `compose.release.yaml`, the installers, a tar of the SBOMs, and `SHA256SUMS` with its signature. Check the draft, and the signatures as the guide says ([Verifying images and files](docs/guide.md#verifying-images-and-files)).
+1. **A release candidate.** On the `main` commit to release, with its `ci` run and its edge `images` run green: `git tag v1.0.0-rc.1 <commit> && git push origin v1.0.0-rc.1`. The `staging` environment has no reviewer. The run builds and signs the images, builds the installers, and drafts a **prerelease** holding `compose.release.yaml`, the installers, a tar of the SBOMs, and `SHA256SUMS` with its signature. Check the draft, and the signatures as the guide says ([Verifying images and files](docs/guide.md#verifying-images-and-files)).
 2. **Staging.** Run the candidate as the guide says ([Staging a release](docs/guide.md#staging-a-release)) and complete the owner's checklist. A fix gets its own pull request, then a new candidate (`-rc.2`); never move a tag.
 3. **The release.** Push `v1.0.0` on the commit that passed staging. The `production` environment waits: **Actions** → the run → *Review deployments* → tick `production` → *Approve and deploy*. The run drafts the release (with `docs/releases/v1.0.0.md` as its notes: write it, and its changelog in `docs/releases/changelog/`, before the tag; the run fails without it); read it, then publish the draft by hand.
 

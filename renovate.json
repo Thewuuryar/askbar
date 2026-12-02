@@ -17,13 +17,6 @@
       "matchPackageNames": ["rust-lang/rust"],
       "groupName": "rust toolchain",
       "automerge": false
-    },
-    {
-      "description": "CLIProxyAPI is a third party's image and the admin depends on its management API: a new release is checked by hand, with scripts/check-cpa-image.sh, before the pin moves",
-      "matchPackageNames": ["eceasy/cli-proxy-api"],
-      "automerge": false,
-      "addLabels": ["cpa-image"],
-      "prBodyNotes": ["Run `scripts/check-cpa-image.sh` (it needs Docker): the admin depends on this image's management API (ADR 0014, ADR 0042). CI runs it too, in the `cpa-image` job."]
     }
   ],
   "customManagers": [

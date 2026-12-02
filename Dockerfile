@@ -11,8 +11,6 @@
 #   docker build --target mcp-gateway -t tetera-mcp-gateway .
 #   docker build --target admin      -t tetera-admin  .
 #   docker build --target caddy      -t tetera-caddy  .
-#   docker build --target cpa        -t tetera-cpa    .
-#   docker build --target searxng    -t tetera-searxng .
 # A plain `docker build .` builds the last stage, the server.
 # The build check SecretsUsedInArgOrEnv is skipped: it flags variable names with TOKEN or SECRET in them,
 # and here every one holds a path (AGENTS.md: an environment variable holds a path or an address,
@@ -30,7 +28,6 @@ COPY crates/tetera-service/Cargo.toml crates/tetera-service/
 COPY crates/tetera-audit/Cargo.toml crates/tetera-audit/
 COPY services/server/Cargo.toml services/server/
 COPY services/admin/Cargo.toml services/admin/
-COPY services/cpa-supervisor/Cargo.toml services/cpa-supervisor/
 COPY services/bootstrap/Cargo.toml services/bootstrap/
 COPY services/auditor/Cargo.toml services/auditor/
 COPY services/model-gateway/Cargo.toml services/model-gateway/
@@ -39,7 +36,7 @@ COPY services/mcp-gateway/Cargo.toml services/mcp-gateway/
 COPY services/egress-proxy/Cargo.toml services/egress-proxy/
 RUN for d in crates/* services/*; do mkdir -p "$d/src" && touch "$d/src/lib.rs" && echo 'fn main() {}' > "$d/src/main.rs"; done \
  && mkdir crates/tetera-service/examples && echo 'fn main() {}' > crates/tetera-service/examples/sign_approval.rs \
- && cargo build --release --locked -p tetera-server -p tetera-admin -p tetera-cpa-supervisor -p tetera-bootstrap -p tetera-auditor -p tetera-model-gateway -p tetera-alerter -p tetera-egress-proxy -p tetera-mcp-gateway \
+ && cargo build --release --locked -p tetera-server -p tetera-admin -p tetera-bootstrap -p tetera-auditor -p tetera-model-gateway -p tetera-alerter -p tetera-egress-proxy -p tetera-mcp-gateway \
  && rm -rf crates/*/src crates/tetera-service/examples services/*/src target/release/.fingerprint/tetera-*
 # The real sources. Removing the members' fingerprints above makes cargo rebuild them, whatever the
 # copied files' timestamps.
@@ -47,7 +44,7 @@ COPY crates crates
 COPY services services
 COPY docs/reference docs/reference
 # The desktop client is its own workspace (clients/desktop) and is not part of any image.
-RUN cargo build --release --locked -p tetera-server -p tetera-admin -p tetera-cpa-supervisor -p tetera-bootstrap -p tetera-auditor -p tetera-model-gateway -p tetera-alerter -p tetera-egress-proxy -p tetera-mcp-gateway
+RUN cargo build --release --locked -p tetera-server -p tetera-admin -p tetera-bootstrap -p tetera-auditor -p tetera-model-gateway -p tetera-alerter -p tetera-egress-proxy -p tetera-mcp-gateway
 
 # --------------------------------------------------------------- bootstrap
 # Creates the per-link tokens and exits (ADR 0049). Runs as root with CHOWN as its only capability, no
@@ -63,8 +60,8 @@ ENTRYPOINT ["tetera-bootstrap"]
 # socket that only Caddy is given. Runs as uid 10001.
 FROM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc AS admin
 RUN groupadd --system --gid 10001 tetera-admin && useradd --system --uid 10001 --gid 10001 --home-dir /admin-data --shell /usr/sbin/nologin tetera-admin \
- && mkdir /admin-data /admin-secrets /admin-token /cpa-config /caddy-secrets /run/admin /caddy-run /backup \
- && chown tetera-admin:tetera-admin /admin-data /admin-secrets /admin-token /cpa-config /caddy-secrets /run/admin /caddy-run /backup \
+ && mkdir /admin-data /admin-secrets /admin-token /caddy-secrets /run/admin /caddy-run /backup \
+ && chown tetera-admin:tetera-admin /admin-data /admin-secrets /admin-token /caddy-secrets /run/admin /caddy-run /backup \
  && chmod 700 /admin-secrets \
  && chmod 770 /caddy-run
 COPY --from=build /src/target/release/tetera-admin /usr/local/bin/tetera-admin
@@ -73,7 +70,6 @@ ENV TETERA_ADMIN_DATA_DIR=/admin-data \
     TETERA_ADMIN_SECRETS_DIR=/admin-secrets \
     TETERA_ADMIN_SOCKET=/run/admin/admin.sock \
     TETERA_ADMIN_TOKEN_DIR=/admin-token \
-    TETERA_CPA_CONFIG_DIR=/cpa-config \
     TETERA_CADDY_SOCKET=/caddy-run/admin.sock \
     TETERA_CADDY_SECRETS_DIR=/caddy-secrets \
     TETERA_BACKUP_DIR=/backup
@@ -100,17 +96,6 @@ COPY deploy/caddy/bootstrap.Caddyfile /etc/caddy/bootstrap.Caddyfile
 # The admin service pushes the real configuration through the admin socket; `--resume` brings back
 # the last one after a restart. The bootstrap file only moves Caddy's admin API onto a unix socket.
 CMD ["caddy", "run", "--config", "/etc/caddy/bootstrap.Caddyfile", "--adapter", "caddyfile", "--resume"]
-
-# -------------------------------------------------------------------- cpa
-# CLIProxyAPI, pinned by digest, with our supervisor as the entry point (ADR 0037). The supervisor runs it as a
-# child and restarts it when /cpa-config/config.yaml changes, when the admin writes a new value to
-# /cpa-config/restart-request, or after a crash; it opens no port. CLIProxyAPI itself is unchanged.
-FROM eceasy/cli-proxy-api:v8.0.77@sha256:2acf44fbadf9933a04e971048b4c2ddd184ce6e3ea08fc2dc25354f3a365f5ab AS cpa
-COPY --from=build /src/target/release/tetera-cpa-supervisor /usr/local/bin/tetera-cpa-supervisor
-WORKDIR /CLIProxyAPI
-ENV TETERA_CPA_CONFIG_DIR=/cpa-config
-ENTRYPOINT ["tetera-cpa-supervisor"]
-CMD ["./CLIProxyAPI", "-config", "/cpa-config/config.yaml"]
 
 # ----------------------------------------------------------------- auditor
 # The audit store as its own container (ADR 0051): /api/audit/v1 on 8083, on `audit-*` networks only, with no route
@@ -205,15 +190,3 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD ["tetera-server", "healthcheck"]
 ENTRYPOINT ["tetera-server"]
-
-# --------------------------------------------------------------- searxng
-# The upstream SearXNG image (AGPL-3.0, unmodified), pinned by digest, with only our settings file and a start script
-# (docker/searxng, ADR 0057). Upstream's image has no USER and starts as root; its `searxng` user is uid 977, which we run as.
-# The start script binds the web server (GRANIAN_HOST) to the container's address on mcp-searxng only, makes the random
-# secret_key in tmpfs, then runs upstream's own entrypoint. To update: take the tag's current index digest, run
-# scripts/check-searxng-image.sh and update scripts/third-party-notices.images.md.
-FROM docker.io/searxng/searxng:2026.11.21-c6ee3e9fd@sha256:fc1d81d7e9d04d3c8b3e23c7162feddf5c3d6aecd32e67a56eaabcb8d8747f79 AS searxng
-COPY docker/searxng/settings.yml /usr/local/searxng/tetera-settings.yml
-COPY --chmod=0755 docker/searxng/start.sh /usr/local/searxng/tetera-start.sh
-USER 977:977
-ENTRYPOINT ["/usr/local/searxng/tetera-start.sh"]

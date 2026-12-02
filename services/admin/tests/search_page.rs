@@ -10,28 +10,13 @@ use reqwest::Method as M;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 use tetera_admin::auditor_link::AuditorLink;
-use tetera_admin::constants::{engine_drift, SEARXNG_EGRESS_HOSTS, SEARXNG_ENGINES};
+use tetera_admin::constants::engine_drift;
 use tetera_admin::mcp_link::McpLink;
 use tetera_admin::{server_link::ServerLink, web, AdminDb, AdminState};
 
 const SECRET: &str = "very private question";
 
 // ------------------------------------------------------------------ engines and egress hosts
-
-fn enabled_engines() -> Vec<String> {
-    let path = format!("{}/../../docker/searxng/settings.yml", env!("CARGO_MANIFEST_DIR"));
-    let v: Value = serde_saphyr::from_str(&std::fs::read_to_string(path).unwrap()).expect("settings.yml is YAML");
-    let keep = v["use_default_settings"]["engines"]["keep_only"].as_array().expect("the engines are a keep_only list").clone();
-    keep.iter().map(|e| e.as_str().unwrap().to_string()).collect()
-}
-
-#[test]
-fn the_engines_in_the_searxng_settings_and_the_egress_hosts_agree() {
-    let engines = enabled_engines();
-    let engines: Vec<&str> = engines.iter().map(String::as_str).collect();
-    assert_eq!(engine_drift(&engines, &SEARXNG_EGRESS_HOSTS, &SEARXNG_ENGINES), Ok(()));
-    assert_eq!(engines.len(), SEARXNG_ENGINES.len(), "the page lists exactly the enabled engines");
-}
 
 #[test]
 fn the_drift_check_fails_on_a_missing_host_or_engine() {

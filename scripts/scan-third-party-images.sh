@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Scans every image the Dockerfile pins from outside (each `FROM <image>@sha256:...`: the Rust, Debian, Caddy, cpa and searxng bases)
+# Scans every image the Dockerfile pins from outside (each `FROM <image>@sha256:...`: the Rust, Debian and Caddy bases)
 # with Trivy, using the flags of the `images` job in .github/workflows/ci.yml and .trivyignore.yaml. Exits 1 on a HIGH or CRITICAL
 # finding that has a fix. Needs trivy (v0.70.0 in CI) and network; Trivy pulls each digest itself. `npm test` does not run it.
 #   scripts/scan-third-party-images.sh          scan them all
