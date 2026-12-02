@@ -635,7 +635,7 @@ mod tests {
             r#"{"version":1,"providers":[],"audit_public_key":null,"role_pins":{"search.query":"p/m","research.researcher":"q/n"}}"#,
         )
         .unwrap();
-        assert!(different.role_pins.get(&Role::Worker).is_none());
+        assert!(!different.role_pins.contains_key(&Role::Worker));
 
         // A single old pin is kept.
         let single: GatewayConfig =
