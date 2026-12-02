@@ -1,4 +1,7 @@
 use super::*;
+use tetera_proto::gateway::Feature;
+use tetera_proto::http::ApiError;
+use tetera_proto::ErrorCode;
 
 // ----------------------------------------------------------------- settings
 
@@ -47,17 +50,71 @@ pub struct AdminSettings {
     ai_warning_enabled: Option<bool>,
     #[serde(default)]
     ai_warning_text: Option<String>,
-    /// Quick search for everyone: on unless switched off, apart from the kill switch. Always present when read; a save that leaves
-    /// it out keeps it. Each user's own permission to search is separate.
+    /// Quick search for everyone: on unless switched off (with no saved value, on once its tools are on), apart from the kill
+    /// switch. Always present when read; a save that leaves it out keeps it. Each user's own permission to search is separate. A
+    /// value equal to what it reads is not stored, so it keeps following its tools.
     #[serde(default)]
     quick_search_enabled: Option<bool>,
-    /// Research reports for everyone: on unless switched off, apart from the kill switch and quick search. Same rules.
+    /// Research reports for everyone: on unless switched off (with no saved value, on once its tools are on), apart from the kill
+    /// switch and quick search. Same rules, including that a value equal to what it reads is not stored.
     #[serde(default)]
     research_enabled: Option<bool>,
     /// The context canary the gateway plants in long conversations (C3.1): on unless switched off. Always present when read; a save
     /// that leaves it out keeps it.
     #[serde(default)]
     canary_enabled: Option<bool>,
+    /// Whether each built-in tool is on, by its manifest name (plan E3.3). Every tool is off until turned on. Always present when
+    /// read, with every tool; a save names the tools to change (any other keeps its state) and an unknown name is refused.
+    /// A feature cannot be turned on while a tool it needs is off (`feature_needs_tool`), and a tool cannot be turned off while a
+    /// feature that needs it is on (`tool_needed_by_feature`).
+    #[serde(default)]
+    tools: Option<std::collections::BTreeMap<String, bool>>,
+}
+
+/// The tools a save changes, or the refusal (plan E3.3). Only a change is checked, so a save that sends back what it read is
+/// accepted. A feature with no row reads on only while its tools are on, so turning such a tool off is refused unless the same save
+/// turns the feature off.
+fn tools_to_change(c: &Connection, s: &AdminSettings) -> Result<std::collections::BTreeMap<String, bool>, Failure> {
+    let old = crate::mcp::tools_config(c);
+    let mut new = old.clone();
+    for (name, on) in s.tools.iter().flatten() {
+        *new.get_mut(name).ok_or_else(|| bad("There is no such tool."))? = *on;
+    }
+    for row in crate::constants::FEATURES {
+        let key = row.feature.settings_key();
+        let was = crate::mcp::feature_on(c, row.feature);
+        let now = match row.feature {
+            Feature::QuickSearch => s.quick_search_enabled,
+            Feature::Research => s.research_enabled,
+        }
+        .unwrap_or(was);
+        for tool in row.tools {
+            let (before, after) = (old[*tool], new[*tool]);
+            if now && !was && !after {
+                return Err(ApiError::new(
+                    ErrorCode::FeatureNeedsTool,
+                    format!("{key} needs the {tool} tool, which is off. Turn the tool on first."),
+                )
+                .no_challenge());
+            }
+            if now && before && !after {
+                return Err(ApiError::new(
+                    ErrorCode::ToolNeededByFeature,
+                    format!("{key} is on and needs the {tool} tool. Turn it off first."),
+                )
+                .no_challenge());
+            }
+        }
+    }
+    new.retain(|name, on| old[name] != *on);
+    Ok(new)
+}
+
+/// The value of a feature switch to save, or nothing: a value equal to what the feature reads now is not stored. A client that
+/// sends back the whole of what it read (a fresh install reads both features off until their tools are on) would otherwise pin
+/// them off for good; unsaved, the feature keeps following its tools.
+fn feature_to_save(c: &Connection, feature: Feature, sent: Option<bool>) -> Option<bool> {
+    sent.filter(|on| *on != crate::mcp::feature_on(c, feature))
 }
 
 /// The most characters the wording of the notice and of the warning may have.
@@ -126,9 +183,10 @@ pub async fn get_settings(State(state): St) -> Json<AdminSettings> {
         privacy_notice_text: Some(wording_or_default(setting(c, "privacy_notice_text"), tetera_proto::DEFAULT_PRIVACY_NOTICE)),
         ai_warning_enabled: Some(setting(c, "ai_warning_enabled").is_none_or(|v| v.trim() != "0")),
         ai_warning_text: Some(wording_or_default(setting(c, "ai_warning_text"), tetera_proto::DEFAULT_AI_WARNING)),
-        quick_search_enabled: Some(setting(c, "quick_search_enabled").is_none_or(|v| v.trim() != "0")),
-        research_enabled: Some(setting(c, "research_enabled").is_none_or(|v| v.trim() != "0")),
+        quick_search_enabled: Some(crate::mcp::feature_on(c, Feature::QuickSearch)),
+        research_enabled: Some(crate::mcp::feature_on(c, Feature::Research)),
         canary_enabled: Some(setting(c, "canary_enabled").is_none_or(|v| v.trim() != "0")),
+        tools: Some(crate::mcp::tools_config(c)),
     })
 }
 
@@ -138,6 +196,14 @@ pub async fn put_settings(
     notes: Option<axum::Extension<crate::actions::ActionNotes>>,
     ApiJson(s): ApiJson<AdminSettings>,
 ) -> Result<StatusCode, Failure> {
+    // The feature switches that really change (see `feature_to_save`), read before anything is saved.
+    let (search_change, research_change) = {
+        let db = state.db.lock().await;
+        (
+            feature_to_save(db.conn(), Feature::QuickSearch, s.quick_search_enabled),
+            feature_to_save(db.conn(), Feature::Research, s.research_enabled),
+        )
+    };
     // What is worth keeping in the record of this change: the two settings that change what the stack does at once.
     // The prompt and the display are not copied into it.
     if let Some(axum::Extension(n)) = &notes {
@@ -160,10 +226,10 @@ pub async fn put_settings(
         if let Some(on) = s.ai_warning_enabled {
             n.add("ai_warning_enabled", serde_json::json!(on));
         }
-        if let Some(on) = s.quick_search_enabled {
+        if let Some(on) = search_change {
             n.add("quick_search_enabled", serde_json::json!(on));
         }
-        if let Some(on) = s.research_enabled {
+        if let Some(on) = research_change {
             n.add("research_enabled", serde_json::json!(on));
         }
         if let Some(on) = s.canary_enabled {
@@ -180,9 +246,14 @@ pub async fn put_settings(
     let warning_text = s.ai_warning_text.as_deref().map(|t| wording_to_keep(t, tetera_proto::DEFAULT_AI_WARNING));
     let on_off = |b: bool| if b { "1" } else { "0" };
     let (notice_on, warning_on) = (s.privacy_notice_enabled.map(on_off), s.ai_warning_enabled.map(on_off));
-    let search_on = s.quick_search_enabled.map(on_off);
-    let research_on = s.research_enabled.map(on_off);
+    let (search_on, research_on) = (search_change.map(on_off), research_change.map(on_off));
     let canary_on = s.canary_enabled.map(on_off);
+    let tools = tools_to_change(state.db.lock().await.conn(), &s)?;
+    if let Some(axum::Extension(n)) = &notes {
+        if !tools.is_empty() {
+            n.add("tools", serde_json::json!(tools));
+        }
+    }
     if s.system_prompt.chars().count() > MAX_PROMPT_CHARS {
         return Err(bad("The system prompt is too long."));
     }
@@ -256,6 +327,13 @@ pub async fn put_settings(
                 pairs.push((key, v));
             }
         }
+        for (name, on) in &tools {
+            c.execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![format!("tool:{name}"), on_off(*on)],
+            )
+            .map_err(internal)?;
+        }
         pairs.push(("unseal_idle_minutes", idle_text.as_str()));
         pairs.push(("unseal_total_minutes", total_text.as_str()));
         if let Some(k) = kill {
@@ -275,6 +353,8 @@ pub async fn put_settings(
     if let Some(a) = state.auditor.get() {
         a.mark_dirty();
     }
+    // The front gets the tool toggles now, not at its next check.
+    crate::mcp::mark_dirty(&state);
     // A change of how long content stays unsealed is an alert, and applies to a session that is open (ADR 0011 rule 12).
     if (idle_m, total_m) != (old_idle_m, old_total_m) {
         state

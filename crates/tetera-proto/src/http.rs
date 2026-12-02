@@ -107,6 +107,8 @@ pub fn default_detail(code: ErrorCode) -> &'static str {
         ErrorCode::ToolResultTooLarge => "The tool result is over the size limit and was not returned.",
         ErrorCode::ToolUpstreamFailed => "The tool's backing service failed.",
         ErrorCode::FetchRefused => "The fetch was refused.",
+        ErrorCode::FeatureNeedsTool => "A tool this feature needs is off. Turn the tool on first.",
+        ErrorCode::ToolNeededByFeature => "A feature that is on needs this tool. Turn the feature off first.",
         ErrorCode::Internal => "Something went wrong on the server.",
     }
 }

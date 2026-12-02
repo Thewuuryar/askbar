@@ -23,19 +23,19 @@ pub mod seal;
 pub mod task;
 pub mod usage;
 
-use axum::extract::State;
+use axum::extract::{rejection::JsonRejection, State};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
-use llm::{ChatMessage, Provider, ProviderKind, StreamOutcome};
+use llm::{ChatMessage, Provider, StreamOutcome};
 use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
 use std::path::{Path as FsPath, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 use tetera_proto::audit::{SpanFinish, SpanKind, SpanStart};
-use tetera_proto::gateway::{pinned_model, ChatEvent, ChatRequest, FailureClass, GatewayConfig, Role};
-use tetera_proto::http::ApiError;
+use tetera_proto::gateway::{pinned_model, ChatEvent, ChatRequest, FailureClass, GatewayConfig, Purpose, Role, WeightedPin};
+use tetera_proto::http::{ApiError, ApiJson};
 use tetera_proto::links::{ADMIN_MODEL_GATEWAY, SERVER_MODEL_GATEWAY};
 use tetera_proto::paths::MODEL_GATEWAY_V1;
 use tetera_proto::ErrorCode;
@@ -82,8 +82,8 @@ struct Applied {
     /// The approval signing key, in memory only (plan step P5.3); none until the admin has pushed one.
     approval_key: Option<tetera_proto::gateway::ApprovalSigningKey>,
     approval_ttl_secs: u32,
-    /// The model each role uses (plan W4.1); a request naming a role with no pin is refused.
-    role_pins: BTreeMap<Role, String>,
+    /// The model each role uses (plan E6.2); a request naming a role with no pin is refused.
+    role_pins: BTreeMap<Role, WeightedPin>,
     /// The quick search limits (plan W5.2) that `POST /approvals/quick-search` holds a reply to.
     quick_search: tetera_proto::quick_search::QuickSearchLimits,
     /// Whether quick search is on for everyone (plan P8.6e).
@@ -336,8 +336,16 @@ async fn catalog(State(gw): State<Arc<Gateway>>) -> Result<Json<tetera_proto::Mo
 }
 
 /// `POST /models`: the models a provider offers. Always `200`; `ok: false` and a sentence when it could not say.
-async fn list_models(State(gw): State<Arc<Gateway>>, Json(req): Json<models::ModelsRequest>) -> Json<models::ModelsResult> {
-    Json(models::run(&gw, req).await)
+async fn list_models(
+    State(gw): State<Arc<Gateway>>,
+    req: Result<Json<models::ModelsRequest>, JsonRejection>,
+) -> Result<Json<models::ModelsResult>, JsonRejection> {
+    match req {
+        Ok(Json(req)) => Ok(Json(models::run(&gw, req).await)),
+        // A type that is neither openai nor anthropic is an answer, not a refusal.
+        Err(JsonRejection::JsonDataError(_)) => Ok(Json(models::ModelsResult::fail("Type must be openai or anthropic."))),
+        Err(e) => Err(e),
+    }
 }
 
 /// `POST /providers/{id}/test`: one short message through the provider, and how it went.
@@ -365,14 +373,9 @@ fn check_config(c: &GatewayConfig) -> Result<Applied, String> {
         if p.api_key.chars().count() > MAX_KEY_CHARS {
             return Err(format!("A provider's key must be at most {MAX_KEY_CHARS} characters."));
         }
-        let kind = match p.kind.as_str() {
-            "openai" => ProviderKind::OpenAi,
-            "anthropic" => ProviderKind::Anthropic,
-            _ => return Err("A provider's type is openai or anthropic.".into()),
-        };
         let provider = Provider {
             name: p.name.clone(),
-            kind,
+            kind: p.kind,
             base_url: p.base_url.clone(),
             api_key: p.api_key.clone(),
             model: p.model.clone(),
@@ -514,7 +517,7 @@ impl Gateway {
 async fn put_config(
     State(gw): State<Arc<Gateway>>,
     Extension(Caller(_)): Extension<Caller>,
-    Json(c): Json<GatewayConfig>,
+    ApiJson(c): ApiJson<GatewayConfig>,
 ) -> Result<Json<serde_json::Value>, Failure> {
     gw.apply_config(&c).map_err(bad)?;
     Ok(Json(serde_json::json!({ "version": c.version })))
@@ -589,7 +592,8 @@ impl Gateway {
         }
         // A request for a role needs a model pinned to it (plan W4.1); `chat` has already swapped that model in.
         if let Err(code) = pinned_model(&cfg.role_pins, req.role) {
-            refuse_at_gate(self, req, "role_pin", code.as_str(), serde_json::json!({ "role": req.role }));
+            let attrs = serde_json::json!({ "role": req.role.map(Purpose::role), "purpose": req.role });
+            refuse_at_gate(self, req, "role_pin", code.as_str(), attrs);
             return Err(ApiError::new(code, "No model is pinned for that role. Pin one, or send without a role."));
         }
         // Only an approved model is called, whatever the server asked (ADR 0014). The model's name is not recorded in the
@@ -601,7 +605,7 @@ impl Gateway {
         // A task's calls stop at its token cap, whatever the budget. Not atomic with the count after the call: calls
         // in flight together may overshoot once.
         let cap = cfg.task_limits.token_cap;
-        if req.role.is_some_and(Role::is_task) && self.tasks.lock().unwrap_or_else(|e| e.into_inner()).at_cap(&req.generation_id, cap) {
+        if req.role.is_some_and(Purpose::is_task) && self.tasks.lock().unwrap_or_else(|e| e.into_inner()).at_cap(&req.generation_id, cap) {
             refuse_at_gate(self, req, "task_token_cap", "task_token_cap", serde_json::json!({ "token_cap": cap }));
             return Err(ApiError::new(ErrorCode::TaskTokenCap, "This task has used all the tokens it may."));
         }
@@ -707,10 +711,12 @@ async fn start_turn(gw: &Arc<Gateway>, mut req: ChatRequest, name: &str) -> Resu
     if !valid_id(&req.generation_id) || !valid_id(&req.user_id) {
         return Err(bad("generation_id and user_id are 1 to 64 letters, digits, - or _."));
     }
-    // A request for a role uses the model pinned to it, whatever provider and model it named (plan W4.2). A role with no
-    // pin is refused by `gates`; a pin the catalog does not approve is refused there too.
-    if let Ok(Some((provider_id, model))) = pinned_model(&cfg.role_pins, req.role).map(|p| p.and_then(|p| p.split_once('/'))) {
-        (req.provider_id, req.model) = (provider_id.to_string(), model.to_string());
+    // A request for a role uses the model pinned to it, whatever provider and model it named (plan W4.2, E6.2). A role with
+    // no pin is refused by `gates`; a pin the catalog does not approve is refused there too.
+    if let Ok(Some(model_id)) = pinned_model(&cfg.role_pins, req.role) {
+        if let Some((provider_id, model)) = model_id.split_once('/') {
+            (req.provider_id, req.model) = (provider_id.to_string(), model.to_string());
+        }
     }
     let Some(mut provider) = cfg.providers.get(&req.provider_id).cloned() else {
         return Err(ApiError::new(ErrorCode::NotFound, "No such provider."));
@@ -736,8 +742,9 @@ async fn start_turn(gw: &Arc<Gateway>, mut req: ChatRequest, name: &str) -> Resu
     turn.user_id = Some(req.user_id.clone());
     turn.client_id = req.client_id.clone();
     let mut turn_attrs = serde_json::json!({ "space_id": req.space_id, "conversation_id": req.conversation_id });
-    if let Some(role) = req.role {
-        turn_attrs["role"] = serde_json::json!(role);
+    if let Some(purpose) = req.role {
+        turn_attrs["role"] = serde_json::json!(purpose.role());
+        turn_attrs["purpose"] = serde_json::json!(purpose);
     }
     turn.attrs = Some(turn_attrs);
     if let Err(why) = gw.audit.open(&turn).await {
@@ -811,8 +818,9 @@ async fn run_attempts(
         // The body the provider is sent, as this gateway holds it. Sealed once the auditor has acknowledged the span.
         let provider_request = llm::build_body(&provider, system, messages).to_string();
         let mut attrs = serde_json::json!({ "retry_index": retry_index });
-        if let Some(role) = req.role {
-            attrs["role"] = serde_json::json!(role);
+        if let Some(purpose) = req.role {
+            attrs["role"] = serde_json::json!(purpose.role());
+            attrs["purpose"] = serde_json::json!(purpose);
         }
         if provider_request.len() > MAX_PAYLOAD_BYTES {
             attrs["truncated"] = true.into();
@@ -954,7 +962,7 @@ async fn run_attempts(
                     return;
                 }
                 gw.audit.finish(&attempt_id, end);
-                if let (true, Some(u)) = (req.role.is_some_and(Role::is_task), r.usage) {
+                if let (true, Some(u)) = (req.role.is_some_and(Purpose::is_task), r.usage) {
                     let used = u.input.unwrap_or(0) + u.output.unwrap_or(0);
                     gw.tasks.lock().unwrap_or_else(|e| e.into_inner()).add_tokens(&req.generation_id, used, cfg.task_limits.token_cap);
                 }

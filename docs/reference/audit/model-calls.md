@@ -22,7 +22,7 @@ A reply that searched the web has the trace of any reply, plus these records. No
 
 | Record | Written by | Holds |
 | --- | --- | --- |
-| `turn` `chat`, one per model call | `model-gateway` | `role`: `search.query` (proposes the queries) or `search.writer` (writes the answer), with the provider and model. |
+| `turn` `chat`, one per model call | `model-gateway` | `purpose`: `search.query` (proposes the queries) or `search.writer` (writes the answer), and the `role` that does it (`worker`, `writer`), with the provider and model. |
 | `gate` `quick_search_approval`, one per search or page request | `model-gateway` | `tool`, `action_hash`, `one_time_id` and `expires_at`. A refused request is a blocked span with counts and limits. |
 | `tool` `search`, one per search | `mcp-gateway` | `action_hash` and `one_time_id`. |
 | `tool` `fetch`, one per redirect hop | `mcp-gateway` | `url` (the full address of that hop) and `hop` (0 for the first). |
@@ -36,7 +36,7 @@ A research report has the trace of any reply, plus these records. The question, 
 
 | Record | Written by | Holds |
 | --- | --- | --- |
-| `turn` `chat`, one per model call | `model-gateway` | `role`: `research.researcher` (summarises one sub-question's pages), `research.writer` (splits the question, then writes the draft) or `judge.review` (the verdict, and the reason when refused), with the provider and model. |
+| `turn` `chat`, one per model call | `model-gateway` | `purpose`: `research.researcher` (summarises one sub-question's pages), `research.writer` (splits the question, then writes the draft) or `judge.review` (the verdict, and the reason when refused), and the `role` that does it (`worker`, `writer`, `judge`), with the provider and model. |
 | `gate` `research_approval`, one per tool call | `model-gateway` | The same as a quick-search approval: a refused call is a blocked span with its reason and counts. |
 | `tool` `search` and `tool` `fetch` | `mcp-gateway` | As for quick search. |
 | `gate` `research_refused`, when no research starts | `server` | `reason`: `disabled`, `unavailable`, `not_permitted`, `busy` (a report is already running) or `unpinned`. |

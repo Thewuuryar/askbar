@@ -527,7 +527,7 @@ async fn the_budget_gate_leaves_a_span_with_its_numbers() {
 async fn cached_tokens_an_anthropic_provider_reports_reach_the_attempt_span_and_the_trace() {
     let s = stack("m", "m", serde_json::json!({})).await;
     tetera_server::testing::update_snapshot(&s.state.db.lock().unwrap(), |snap| {
-        snap.providers.iter_mut().find(|p| p.id == "p1").unwrap().kind = "anthropic".into();
+        snap.providers.iter_mut().find(|p| p.id == "p1").unwrap().kind = tetera_proto::ProviderKind::Anthropic;
     });
     let sub = s.submit("a cached prompt").expect("accepted");
     let trace = sub.generation_id.clone();

@@ -23,6 +23,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tetera_proto::http::{ApiError, ApiJson};
 use tetera_proto::problem::ErrorCode;
+use tetera_proto::ProviderKind;
 
 type St = State<Arc<AdminState>>;
 type Failure = ApiError;
@@ -256,8 +257,7 @@ pub async fn import_logins(config_dir: &FsPath, tar: &[u8], wait: Duration) -> R
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Account {
     pub name: String,
-    /// `anthropic` or `openai`.
-    pub provider: String,
+    pub provider: ProviderKind,
     pub label: String,
 }
 
@@ -269,11 +269,10 @@ pub struct CpaLink {
 }
 
 /// The admin's name for a provider, as CPA's endpoints spell it.
-fn cpa_name(provider: &str) -> Option<(&'static str, &'static str)> {
+fn cpa_name(provider: ProviderKind) -> (&'static str, &'static str) {
     match provider {
-        "anthropic" => Some(("anthropic", "anthropic-auth-url")),
-        "openai" => Some(("codex", "codex-auth-url")),
-        _ => None,
+        ProviderKind::Anthropic => ("anthropic", "anthropic-auth-url"),
+        ProviderKind::OpenAi => ("codex", "codex-auth-url"),
     }
 }
 
@@ -327,8 +326,8 @@ impl CpaLink {
     }
 
     /// Start a login: the address to open, and the state that ties the answer to it.
-    pub async fn auth_url(&self, provider: &str) -> Result<(String, String), String> {
-        let (_, endpoint) = cpa_name(provider).ok_or("Unknown provider.")?;
+    pub async fn auth_url(&self, provider: ProviderKind) -> Result<(String, String), String> {
+        let (_, endpoint) = cpa_name(provider);
         let v = self.call(reqwest::Method::GET, &format!("/{endpoint}?is_webui=true"), None).await?;
         match (v["url"].as_str(), v["state"].as_str()) {
             (Some(u), Some(s)) if !u.is_empty() && !s.is_empty() => Ok((u.to_string(), s.to_string())),
@@ -336,8 +335,8 @@ impl CpaLink {
         }
     }
 
-    pub async fn callback(&self, provider: &str, redirect_url: &str, code: &str, state: &str) -> Result<(), String> {
-        let (name, _) = cpa_name(provider).ok_or("Unknown provider.")?;
+    pub async fn callback(&self, provider: ProviderKind, redirect_url: &str, code: &str, state: &str) -> Result<(), String> {
+        let (name, _) = cpa_name(provider);
         self.call(
             reqwest::Method::POST,
             "/oauth-callback",
@@ -363,12 +362,12 @@ impl CpaLink {
                         let name = f["name"].as_str()?.to_string();
                         let kind = f["provider"].as_str().or(f["type"].as_str()).unwrap_or("");
                         let provider = match kind {
-                            "anthropic" | "claude" => "anthropic",
-                            "codex" | "openai" => "openai",
+                            "anthropic" | "claude" => ProviderKind::Anthropic,
+                            "codex" | "openai" => ProviderKind::OpenAi,
                             _ => return None,
                         };
                         let label = f["email"].as_str().or(f["label"].as_str()).unwrap_or(&name).to_string();
-                        Some(Account { name, provider: provider.to_string(), label })
+                        Some(Account { name, provider, label })
                     })
                     .collect()
             })
@@ -410,7 +409,7 @@ pub async fn ensure_managed_provider(state: &AdminState, link: &CpaLink) -> Resu
     if let Some(id) = managed_id(state.db.lock().await.conn()) {
         return Ok(Some(id));
     }
-    let body = json!({ "type": "openai", "base_url": link.provider_url(), "api_key": link.api_key() });
+    let body = json!({ "type": ProviderKind::OpenAi, "base_url": link.provider_url(), "api_key": link.api_key() });
     let (status, bytes) = gateway
         .call(state, reqwest::Method::POST, "/models", Some(&body), false)
         .await
@@ -468,15 +467,12 @@ pub async fn status(State(state): St) -> Json<Value> {
 
 #[derive(Deserialize)]
 pub struct LoginInput {
-    provider: String,
+    provider: ProviderKind,
 }
 
 /// `POST /api/admin/v1/cpa/logins`: start a login. Open `url` in a browser, approve, then paste the address the
 /// browser ends up on into `POST .../logins/{state}/callback`.
 pub async fn start_login(State(state): St, ApiJson(i): ApiJson<LoginInput>) -> Result<Json<Value>, Failure> {
-    if cpa_name(&i.provider).is_none() {
-        return Err(ApiError::new(ErrorCode::BadRequest, "Provider must be anthropic or openai."));
-    }
     let l = link(&state)?;
     let now = crate::auth::now();
     {
@@ -486,7 +482,7 @@ pub async fn start_login(State(state): St, ApiJson(i): ApiJson<LoginInput>) -> R
             return Err(ApiError::new(ErrorCode::TooManyAttempts, "Too many logins are waiting. Finish or wait for them to expire."));
         }
     }
-    let (url, st) = l.auth_url(&i.provider).await.map_err(down)?;
+    let (url, st) = l.auth_url(i.provider).await.map_err(down)?;
     let redirect = redirect_of(&url);
     state
         .cpa_logins
@@ -558,12 +554,12 @@ pub async fn finish_login(State(state): St, Path(st): Path<String>, ApiJson(i): 
         Ok(c) => c,
         Err(why) => {
             // A typo should not cost the login: put it back.
-            let provider = login.provider.clone();
+            let provider = login.provider;
             state.cpa_logins.lock().unwrap_or_else(|e| e.into_inner()).insert(st, crate::CpaLogin { provider, ..login });
             return Err(ApiError::new(ErrorCode::BadRequest, why));
         }
     };
-    l.callback(&login.provider, i.redirect_url.trim(), &code, &st).await.map_err(down)?;
+    l.callback(login.provider, i.redirect_url.trim(), &code, &st).await.map_err(down)?;
     Ok(Json(json!({ "ok": true })))
 }
 

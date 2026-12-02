@@ -3,6 +3,19 @@
 {%- import "components.html" as c %}
 {% block content %}
     <div id="mcp-banner"></div>
+    <section id="mcp-tools-section" aria-labelledby="mcp-tools-title">
+      <div class="sect-head">
+        {% call c::section_title("mcp-tools-title", "Tools", "settings/mcp#tools") %}{% endcall %}
+      </div>
+      <p class="hint">Off until you turn it on. A tool that quick search or research needs cannot be turned off while that feature is on.</p>
+      <div class="table-wrap">
+        <table class="table" id="mcp-tools-table">
+          <caption class="visually-hidden">Tools</caption>
+          {% call c::table_head(["Tool", "State"]) %}{% endcall %}
+          <tbody id="mcp-tools"></tbody>
+        </table>
+      </div>
+    </section>
     <section id="mcp-perms-section" aria-labelledby="mcp-perms-title">
       <div class="sect-head">
         {% call c::section_title("mcp-perms-title", "Tool permissions", "settings/mcp#tool-permissions") %}{% endcall %}

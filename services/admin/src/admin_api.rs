@@ -18,7 +18,7 @@ use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tetera_proto::http::ApiJson;
-use tetera_proto::DisplaySettings;
+use tetera_proto::{DisplaySettings, ProviderKind};
 
 pub(crate) type St = State<Arc<AdminState>>;
 
@@ -162,7 +162,7 @@ pub struct ProviderRow {
     id: String,
     name: String,
     #[serde(rename = "type")]
-    kind: String,
+    kind: ProviderKind,
     base_url: String,
     model: String,
     max_tokens: Option<u32>,
@@ -187,7 +187,7 @@ pub struct ProviderRow {
 pub struct ProviderInput {
     name: String,
     #[serde(rename = "type")]
-    kind: String,
+    kind: ProviderKind,
     #[serde(default)]
     base_url: String,
     model: String,
@@ -214,9 +214,6 @@ pub struct ProviderInput {
 fn validate(i: &ProviderInput) -> Result<(), Failure> {
     if i.name.trim().is_empty() {
         return Err(bad("Name is required."));
-    }
-    if !matches!(i.kind.as_str(), "openai" | "anthropic") {
-        return Err(bad("Type must be openai or anthropic."));
     }
     if i.model.trim().is_empty() {
         return Err(bad("Model is required."));
@@ -263,7 +260,7 @@ pub async fn list_providers(State(state): St) -> Result<Json<Vec<ProviderRow>>, 
             Ok(ProviderRow {
                 id: r.get(0)?,
                 name: r.get(1)?,
-                kind: r.get(2)?,
+                kind: crate::db::provider_kind(r, 2)?,
                 base_url: r.get(3)?,
                 model: r.get(4)?,
                 max_tokens: r.get(5)?,
@@ -303,7 +300,7 @@ pub async fn create_provider(
             "INSERT INTO providers (id, name, type, base_url, model, max_tokens, temperature, created_at, billing, price_in, price_out, price_cached_in, context_tokens)
              VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
             params![
-                new_id, i.name.trim(), i.kind, i.base_url.trim(), i.model.trim(), i.max_tokens, i.temperature, crate::auth::now(),
+                new_id, i.name.trim(), i.kind.as_str(), i.base_url.trim(), i.model.trim(), i.max_tokens, i.temperature, crate::auth::now(),
                 i.billing.as_deref().unwrap_or("metered"), i.price_in, i.price_out, i.price_cached_in, i.context_tokens
             ],
         )
@@ -321,16 +318,16 @@ pub async fn update_provider(
 ) -> Result<StatusCode, Failure> {
     validate(&i)?;
     // A managed provider keeps the name, type, address and key the admin gave it.
-    let managed_row: Option<(String, String, String)> = {
+    let managed_row: Option<(String, ProviderKind, String)> = {
         let db = state.db.lock().await;
         db.conn()
             .query_row("SELECT name, type, base_url FROM providers WHERE id = ?1 AND managed = 1", [&id], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                Ok((r.get(0)?, crate::db::provider_kind(r, 1)?, r.get(2)?))
             })
             .ok()
     };
     if let Some((name, kind, base_url)) = &managed_row {
-        (i.name, i.kind, i.base_url, i.api_key) = (name.clone(), kind.clone(), base_url.clone(), None);
+        (i.name, i.kind, i.base_url, i.api_key) = (name.clone(), *kind, base_url.clone(), None);
     }
     let keys: Vec<(String, String)> =
         i.api_key.as_deref().map(str::trim).filter(|k| !k.is_empty()).map(|k| vec![(id.clone(), k.to_string())]).unwrap_or_default();
@@ -342,7 +339,7 @@ pub async fn update_provider(
                 params![
                     id,
                     i.name.trim(),
-                    i.kind,
+                    i.kind.as_str(),
                     i.base_url.trim(),
                     i.model.trim(),
                     i.max_tokens,
@@ -406,7 +403,7 @@ pub async fn test_provider(State(state): St, Path(id): Path<String>) -> Result<R
 #[derive(Deserialize, serde::Serialize)]
 pub struct ModelsInput {
     #[serde(rename = "type")]
-    kind: String,
+    kind: ProviderKind,
     #[serde(default)]
     base_url: String,
     /// Write-only, used once by the gateway for this request.
@@ -419,9 +416,6 @@ pub struct ModelsInput {
 
 /// Ask the gateway which models a provider offers (it has the keys and the route out). Nothing is saved.
 pub async fn list_models(State(state): St, ApiJson(i): ApiJson<ModelsInput>) -> Result<Response, Failure> {
-    if !matches!(i.kind.as_str(), "openai" | "anthropic") {
-        return Err(bad("Type must be openai or anthropic."));
-    }
     let body = serde_json::to_value(&i).map_err(internal)?;
     let needs_config = i.provider_id.is_some();
     let (status, bytes) = gateway(&state)?.call(&state, reqwest::Method::POST, "/models", Some(&body), needs_config).await?;

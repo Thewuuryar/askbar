@@ -5,7 +5,7 @@
 //! An unknown price gives an unknown cost (`None`, shown as null), never 0: a wrong zero would
 //! look like a bargain.
 
-use tetera_proto::{Billing, SnapshotProvider};
+use tetera_proto::{Billing, ProviderKind, SnapshotProvider};
 
 /// Token counts as providers report them for one reply.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -37,7 +37,7 @@ impl Prices {
             input: p.price_in,
             output: p.price_out,
             cached_input: p.price_cached_in,
-            includes_cached: p.kind != "anthropic",
+            includes_cached: p.kind != ProviderKind::Anthropic,
         }
     }
 }
@@ -137,7 +137,7 @@ mod tests {
         p.price_in = Some(1.0);
         let prices = Prices::of(&p);
         assert_eq!((prices.input, prices.output, prices.includes_cached), (Some(1.0), None, true));
-        p.kind = "anthropic".into();
+        p.kind = ProviderKind::Anthropic;
         assert!(!Prices::of(&p).includes_cached);
     }
 

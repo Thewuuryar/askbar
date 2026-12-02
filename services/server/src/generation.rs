@@ -520,7 +520,7 @@ struct Finisher {
     client_id: Option<String>,
     provider_id: String,
     /// What the reply is for; its tokens are recorded under it.
-    role: Option<tetera_proto::gateway::Role>,
+    role: Option<tetera_proto::gateway::Purpose>,
     /// The provider and model serving the reply, once an attempt starts; the reply is labelled with them.
     by: Option<crate::ReplyBy>,
     conversation_id: String,
@@ -614,8 +614,9 @@ impl Finisher {
         if truncated || self.request_truncated || self.trimmed_turns.is_some() {
             // Replaces the start attributes, so they are repeated.
             let mut attrs = turn_attrs(&self.space.id, &self.conversation_id, truncated);
-            if let Some(role) = &self.role {
-                attrs["role"] = serde_json::json!(role);
+            if let Some(purpose) = self.role {
+                attrs["role"] = serde_json::json!(purpose.role());
+                attrs["purpose"] = serde_json::json!(purpose);
             }
             if let Some(n) = self.trimmed_turns {
                 attrs["trimmed_turns"] = n.into();
@@ -670,7 +671,7 @@ pub(crate) fn record_usage(
     client_id: Option<&str>,
     provider_id: &str,
     space_id: &str,
-    role: Option<tetera_proto::gateway::Role>,
+    role: Option<tetera_proto::gateway::Purpose>,
     u: Usage,
 ) {
     let db = state.db.lock().unwrap_or_else(|e| e.into_inner());
@@ -1056,7 +1057,7 @@ fn spawn_run(
                         if let Some(last) = history.last_mut() {
                             last.content = p.prompt;
                         }
-                        fin.role = Some(tetera_proto::gateway::Role::SearchWriter);
+                        fin.role = Some(tetera_proto::gateway::Purpose::SearchWriter);
                         fin.live.set_search(p.queries, p.sources);
                     }
                 }

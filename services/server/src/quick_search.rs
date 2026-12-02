@@ -21,7 +21,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tetera_proto::approval::QuickSearchApprovalRequest;
-use tetera_proto::gateway::{ChatEvent as GatewayEvent, ChatMessage as GatewayMessage, ChatRequest as GatewayRequest, Role};
+use tetera_proto::gateway::{ChatEvent as GatewayEvent, ChatMessage as GatewayMessage, ChatRequest as GatewayRequest, Purpose};
 use tetera_proto::mcp::DATAMARK;
 use tetera_proto::quick_search::QuickSearchLimits;
 use tetera_proto::{ErrorCode, Problem, SearchSource};
@@ -271,13 +271,13 @@ async fn propose(cx: &Ctx<'_>, message: &str, l: &QuickSearchLimits) -> Result<V
          most {} characters, and nothing else. Reply [] if the message needs no web search.",
         l.max_queries, l.max_query_chars
     );
-    Ok(parse_queries(&call_model(cx, Role::SearchQuery, &system, message).await?.0, l))
+    Ok(parse_queries(&call_model(cx, Purpose::SearchQuery, &system, message).await?.0, l))
 }
 
 /// One model call through the gateway with `role`, answering `message` under `system`: the reply text and the tokens it
 /// used. An ordinary turn of this reply, so it shares the generation id; its request and reply are sealed on its span
 /// like any turn's, and nothing of them is logged.
-pub(crate) async fn call_model(cx: &Ctx<'_>, role: Role, system: &str, message: &str) -> Result<(String, u64), Failed> {
+pub(crate) async fn call_model(cx: &Ctx<'_>, role: Purpose, system: &str, message: &str) -> Result<(String, u64), Failed> {
     let request = GatewayRequest {
         provider_id: cx.provider_id.into(),
         model: cx.model.into(),

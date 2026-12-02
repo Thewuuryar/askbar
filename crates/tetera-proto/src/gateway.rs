@@ -4,7 +4,7 @@
 //! (`POST /chat`, a Server-Sent Events stream). A provider's error text is not here: the server gets a
 //! code and a class, and the text goes to the auditor sealed.
 
-use crate::{AuditKey, Billing, Budget, CatalogEntry, ErrorCode};
+use crate::{AuditKey, Billing, Budget, CatalogEntry, ErrorCode, ProviderKind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -15,7 +15,7 @@ pub struct GatewayProvider {
     pub id: String,
     pub name: String,
     #[serde(rename = "type")]
-    pub kind: String,
+    pub kind: ProviderKind,
     #[serde(default)]
     pub base_url: String,
     pub model: String,
@@ -62,10 +62,30 @@ impl fmt::Debug for ApprovalSigningKey {
     }
 }
 
-/// What a request is for, so the model pinned to it can be used (plan W4.1). The wire strings are the dotted names; the
-/// tiered-routing roles are added to this enum in plan W7.
+/// The six roles of a model call (plan E6), the label a span carries in `role`. The old names parse as aliases of the
+/// role that replaced them; the wire word of a role is its lowercase name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Role {
+    #[serde(alias = "chat.manual", alias = "chat.auto")]
+    Chat,
+    #[serde(alias = "search.writer", alias = "research.writer")]
+    Writer,
+    #[serde(alias = "search.query", alias = "research.researcher", alias = "agent.worker", alias = "library.fill")]
+    Worker,
+    #[serde(alias = "agent.planner", alias = "agent.fixer", alias = "library.author")]
+    Planner,
+    #[serde(alias = "judge.review", alias = "code.review")]
+    Judge,
+    #[serde(alias = "watch.match", alias = "library.match", alias = "step_check")]
+    Decider,
+}
+
+/// What a call is for: the old role name, which a request and the task cap still go by (plan W4.1) and the
+/// `purpose` of a span. A fixed set of labels, never text. The pins were re-keyed to `Role` in E6.2; a request's
+/// `role` field is still keyed by purpose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Purpose {
     #[serde(rename = "chat.manual")]
     ChatManual,
     #[serde(rename = "search.query")]
@@ -80,20 +100,155 @@ pub enum Role {
     JudgeReview,
 }
 
-impl Role {
-    /// The roles of a research task: their calls count against the task's token cap, keyed by the generation id.
+impl Purpose {
+    /// The role that replaced this name.
+    pub fn role(self) -> Role {
+        match self {
+            Purpose::ChatManual => Role::Chat,
+            Purpose::SearchQuery | Purpose::ResearchResearcher => Role::Worker,
+            Purpose::SearchWriter | Purpose::ResearchWriter => Role::Writer,
+            Purpose::JudgeReview => Role::Judge,
+        }
+    }
+
+    /// The purposes of a research task: their calls count against the task's token cap, keyed by the generation id.
     pub fn is_task(self) -> bool {
-        matches!(self, Role::ResearchResearcher | Role::ResearchWriter | Role::JudgeReview)
+        matches!(self, Purpose::ResearchResearcher | Purpose::ResearchWriter | Purpose::JudgeReview)
     }
 }
 
-/// The model a request's role is pinned to, as `provider/model`. `Ok(None)` when the request names no role. A role
+/// A feature the admin can toggle with a per-feature settings boolean (plan E3). The wire word is the settings key
+/// that controls it, so a map keyed by `Feature` serializes to the existing per-feature booleans.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Feature {
+    /// Whether quick search is on for everyone (plan P8.6e).
+    #[serde(rename = "quick_search_enabled")]
+    QuickSearch,
+    /// Whether research is on for everyone (plan P5B.1).
+    #[serde(rename = "research_enabled")]
+    Research,
+}
+
+impl Feature {
+    /// The settings key that controls this feature, e.g. `quick_search_enabled`.
+    pub fn settings_key(self) -> &'static str {
+        match self {
+            Feature::QuickSearch => "quick_search_enabled",
+            Feature::Research => "research_enabled",
+        }
+    }
+}
+
+/// One weighted entry in a role's pin list (plan E6.2). A single entry per role after the migration; the schema is ready
+/// for weighted choice later.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct WeightedPin {
+    pub provider_id: String,
+    pub model: String,
+    #[serde(default = "one")]
+    pub weight: u32,
+}
+
+fn one() -> u32 {
+    1
+}
+
+impl WeightedPin {
+    /// The pin as `provider/model`, the form the gateway turns into a call.
+    pub fn model_id(&self) -> String {
+        crate::model_id(&self.provider_id, &self.model)
+    }
+}
+
+impl<'de> Deserialize<'de> for WeightedPin {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct Visitor;
+
+        impl<'de> serde::de::Visitor<'de> for Visitor {
+            type Value = WeightedPin;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+                formatter.write_str("a weighted pin object or a provider/model string")
+            }
+
+            fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
+            where
+                E: serde::de::Error,
+            {
+                let (provider_id, model) = v.split_once('/').ok_or_else(|| E::custom("expected provider/model"))?;
+                Ok(WeightedPin { provider_id: provider_id.into(), model: model.into(), weight: 1 })
+            }
+
+            fn visit_map<M>(self, map: M) -> Result<Self::Value, M::Error>
+            where
+                M: serde::de::MapAccess<'de>,
+            {
+                #[derive(Deserialize)]
+                struct Fields {
+                    provider_id: String,
+                    model: String,
+                    #[serde(default = "one")]
+                    weight: u32,
+                }
+                let fields: Fields = Deserialize::deserialize(serde::de::value::MapAccessDeserializer::new(map))?;
+                Ok(WeightedPin { provider_id: fields.provider_id, model: fields.model, weight: fields.weight })
+            }
+        }
+
+        deserializer.deserialize_any(Visitor)
+    }
+}
+
+fn deserialize_role_pins<'de, D>(deserializer: D) -> Result<BTreeMap<Role, WeightedPin>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    struct Visitor;
+
+    impl<'de> serde::de::Visitor<'de> for Visitor {
+        type Value = BTreeMap<Role, WeightedPin>;
+
+        fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+            formatter.write_str("a map of role pins")
+        }
+
+        fn visit_map<M>(self, mut map: M) -> Result<Self::Value, M::Error>
+        where
+            M: serde::de::MapAccess<'de>,
+        {
+            let mut groups: BTreeMap<Role, Vec<WeightedPin>> = BTreeMap::new();
+            while let Some((role, pin)) = map.next_entry::<Role, WeightedPin>()? {
+                groups.entry(role).or_default().push(pin);
+            }
+            let mut out = BTreeMap::new();
+            for (role, pins) in groups {
+                if pins.len() == 1 {
+                    out.insert(role, pins.into_iter().next().unwrap());
+                    continue;
+                }
+                let first = &pins[0];
+                if pins.iter().all(|p| p.provider_id == first.provider_id && p.model == first.model) {
+                    out.insert(role, first.clone());
+                }
+                // Different models: discard all (owner's merge rule for old purpose collisions).
+            }
+            Ok(out)
+        }
+    }
+
+    deserializer.deserialize_map(Visitor)
+}
+
+/// The model a request's purpose is pinned to, as `provider/model`. `Ok(None)` when the request names none. A purpose
 /// with no pin is refused: `role_not_pinned`.
-pub fn pinned_model(pins: &BTreeMap<Role, String>, role: Option<Role>) -> Result<Option<&str>, ErrorCode> {
-    match role {
+pub fn pinned_model(pins: &BTreeMap<Role, WeightedPin>, purpose: Option<Purpose>) -> Result<Option<String>, ErrorCode> {
+    match purpose {
         None => Ok(None),
-        Some(r) => match pins.get(&r) {
-            Some(model) => Ok(Some(model.as_str())),
+        Some(r) => match pins.get(&r.role()) {
+            Some(pin) => Ok(Some(pin.model_id())),
             None => Err(ErrorCode::RoleNotPinned),
         },
     }
@@ -138,10 +293,11 @@ pub struct GatewayConfig {
     /// How long a signed approval lasts (plan step P5.4).
     #[serde(default = "default_approval_ttl")]
     pub approval_ttl_secs: u32,
-    /// The model each role uses, `provider/model` (plan W4.1). Empty until the admin pins one, and left out of the JSON
-    /// while empty, so a configuration without pins keeps its version.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub role_pins: BTreeMap<Role, String>,
+    /// The model each role uses, `provider/model` (plan E6.2). Empty until the admin pins one, and left out of the JSON
+    /// while empty, so a configuration without pins keeps its version. Old purpose-keyed pins still parse: aliases map
+    /// them to their role, and a role with two old pins pointing at different models is left empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", deserialize_with = "deserialize_role_pins")]
+    pub role_pins: BTreeMap<Role, WeightedPin>,
     /// The quick-search limits (plan W5.1), each within its bounds. Absent before the admin pushes them: the defaults.
     #[serde(default)]
     pub quick_search: crate::quick_search::QuickSearchLimits,
@@ -230,9 +386,10 @@ pub struct ChatRequest {
     pub provider_id: String,
     /// The model to call, one the catalog approves for this provider.
     pub model: String,
-    /// What the request is for. Left out of the JSON when none, so a request without it is unchanged.
+    /// What the request is for: the old role name, a `Purpose` (`Purpose::role` is its `Role`), so an old server and a
+    /// new gateway understand each other. Left out of the JSON when none, so a request without it is unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub role: Option<Role>,
+    pub role: Option<Purpose>,
     pub user_id: String,
     #[serde(default)]
     pub client_id: Option<String>,
@@ -342,7 +499,7 @@ mod tests {
         let p = GatewayProvider {
             id: "p".into(),
             name: "n".into(),
-            kind: "openai".into(),
+            kind: ProviderKind::OpenAi,
             base_url: String::new(),
             model: "m".into(),
             max_tokens: None,
@@ -416,7 +573,7 @@ mod tests {
     }
 
     #[test]
-    fn a_config_and_request_from_before_roles_parse_unchanged_and_roles_are_dotted_strings() {
+    fn a_config_and_request_from_before_roles_parse_unchanged_and_purposes_are_dotted_strings() {
         let cfg: GatewayConfig = serde_json::from_str(r#"{"version":1,"providers":[],"audit_public_key":null}"#).unwrap();
         assert!(cfg.role_pins.is_empty());
         let old = r#"{"provider_id":"p","model":"m","user_id":"u","generation_id":"g","system":"","messages":[]}"#;
@@ -425,29 +582,98 @@ mod tests {
         assert!(serde_json::to_value(&req).unwrap().get("role").is_none(), "no role, no key");
         let pinned: GatewayConfig =
             serde_json::from_str(r#"{"version":1,"providers":[],"audit_public_key":null,"role_pins":{"search.query":"p/m"}}"#).unwrap();
-        assert_eq!(pinned.role_pins, BTreeMap::from([(Role::SearchQuery, "p/m".to_string())]));
-        let roles = [
-            (Role::ChatManual, "chat.manual", false),
-            (Role::SearchQuery, "search.query", false),
-            (Role::SearchWriter, "search.writer", false),
-            (Role::ResearchResearcher, "research.researcher", true),
-            (Role::ResearchWriter, "research.writer", true),
-            (Role::JudgeReview, "judge.review", true),
+        assert_eq!(
+            pinned.role_pins,
+            BTreeMap::from([(Role::Worker, WeightedPin { provider_id: "p".into(), model: "m".into(), weight: 1 })]),
+            "old purpose key parses as its role"
+        );
+        assert_eq!(
+            serde_json::to_value(&pinned).unwrap()["role_pins"],
+            serde_json::json!({"worker": {"provider_id":"p","model":"m","weight":1}}),
+            "pins serialize under their new role key"
+        );
+        let purposes = [
+            (Purpose::ChatManual, "chat.manual", Role::Chat, false),
+            (Purpose::SearchQuery, "search.query", Role::Worker, false),
+            (Purpose::SearchWriter, "search.writer", Role::Writer, false),
+            (Purpose::ResearchResearcher, "research.researcher", Role::Worker, true),
+            (Purpose::ResearchWriter, "research.writer", Role::Writer, true),
+            (Purpose::JudgeReview, "judge.review", Role::Judge, true),
         ];
-        for (role, s, task) in roles {
-            assert_eq!(serde_json::to_value(role).unwrap(), s);
-            assert_eq!(serde_json::from_value::<Role>(serde_json::json!(s)).unwrap(), role);
-            assert_eq!(role.is_task(), task);
+        for (purpose, s, role, task) in purposes {
+            assert_eq!(serde_json::to_value(purpose).unwrap(), s);
+            assert_eq!(serde_json::from_value::<Purpose>(serde_json::json!(s)).unwrap(), purpose);
+            assert_eq!((purpose.role(), purpose.is_task()), (role, task));
+            // An old request keeps its purpose, so the task cap is counted as before.
+            let req = old.replacen(r#""system""#, &format!(r#""role":"{s}","system""#), 1);
+            let req: ChatRequest = serde_json::from_str(&req).unwrap();
+            assert_eq!((req.role, req.role.is_some_and(Purpose::is_task)), (Some(purpose), task));
+            assert_eq!(serde_json::to_value(&req).unwrap()["role"], s, "and sends it on unchanged");
+        }
+        assert!(serde_json::from_value::<Purpose>(serde_json::json!("agent.worker")).is_err(), "no call has that purpose yet");
+        assert!(serde_json::from_value::<Purpose>(serde_json::json!("research.editor")).is_err(), "a purpose outside the list fails");
+    }
+
+    #[test]
+    fn six_roles_have_lowercase_words_and_every_old_name_is_an_alias() {
+        let names: [(Role, &str, &[&str]); 6] = [
+            (Role::Chat, "chat", &["chat.manual", "chat.auto"]),
+            (Role::Writer, "writer", &["search.writer", "research.writer"]),
+            (Role::Worker, "worker", &["search.query", "research.researcher", "agent.worker", "library.fill"]),
+            (Role::Planner, "planner", &["agent.planner", "agent.fixer", "library.author"]),
+            (Role::Judge, "judge", &["judge.review", "code.review"]),
+            (Role::Decider, "decider", &["watch.match", "library.match", "step_check"]),
+        ];
+        for (role, word, old) in names {
+            assert_eq!(serde_json::to_value(role).unwrap(), word);
+            for s in std::iter::once(word).chain(old.iter().copied()) {
+                assert_eq!(serde_json::from_value::<Role>(serde_json::json!(s)).unwrap(), role, "{s}");
+            }
         }
         assert!(serde_json::from_value::<Role>(serde_json::json!("research.editor")).is_err(), "a role outside the list fails");
     }
 
     #[test]
-    fn a_role_with_no_pin_is_refused_and_a_pinned_role_resolves_to_its_model() {
-        let pins = BTreeMap::from([(Role::SearchQuery, "p/m".to_string())]);
-        assert_eq!(pinned_model(&pins, None), Ok(None), "no role: nothing to resolve");
-        assert_eq!(pinned_model(&pins, Some(Role::SearchQuery)), Ok(Some("p/m")));
-        let refused = pinned_model(&pins, Some(Role::ChatManual)).unwrap_err();
+    fn a_purpose_with_no_pin_is_refused_and_a_pinned_purpose_resolves_to_its_model() {
+        let pins = BTreeMap::from([(Role::Worker, WeightedPin { provider_id: "p".into(), model: "m".into(), weight: 1 })]);
+        assert_eq!(pinned_model(&pins, None), Ok(None), "no purpose: nothing to resolve");
+        assert_eq!(pinned_model(&pins, Some(Purpose::SearchQuery)), Ok(Some("p/m".to_string())));
+        let refused = pinned_model(&pins, Some(Purpose::ChatManual)).unwrap_err();
         assert_eq!((refused, refused.as_str(), refused.status()), (ErrorCode::RoleNotPinned, "role_not_pinned", 400));
+    }
+
+    #[test]
+    fn old_purpose_pins_merge_on_their_role_and_discard_different_models() {
+        // Same model for the two purposes that became worker: one entry kept.
+        let same: GatewayConfig = serde_json::from_str(
+            r#"{"version":1,"providers":[],"audit_public_key":null,"role_pins":{"search.query":"p/m","research.researcher":"p/m"}}"#,
+        )
+        .unwrap();
+        assert_eq!(same.role_pins.len(), 1);
+        assert_eq!(same.role_pins[&Role::Worker].model_id(), "p/m");
+
+        // Different models for worker: discarded entirely.
+        let different: GatewayConfig = serde_json::from_str(
+            r#"{"version":1,"providers":[],"audit_public_key":null,"role_pins":{"search.query":"p/m","research.researcher":"q/n"}}"#,
+        )
+        .unwrap();
+        assert!(!different.role_pins.contains_key(&Role::Worker));
+
+        // A single old pin is kept.
+        let single: GatewayConfig =
+            serde_json::from_str(r#"{"version":1,"providers":[],"audit_public_key":null,"role_pins":{"chat.manual":"p/m"}}"#).unwrap();
+        assert_eq!(single.role_pins.len(), 1);
+        assert_eq!(single.role_pins[&Role::Chat].model_id(), "p/m");
+    }
+
+    #[test]
+    fn features_round_trip_and_name_their_settings_keys() {
+        let cases = [(Feature::QuickSearch, "quick_search_enabled"), (Feature::Research, "research_enabled")];
+        for (feature, key) in cases {
+            assert_eq!(feature.settings_key(), key);
+            let wire = serde_json::to_value(feature).unwrap();
+            assert_eq!(wire, key, "a feature serializes to its settings key");
+            assert_eq!(serde_json::from_value::<Feature>(wire).unwrap(), feature);
+        }
     }
 }

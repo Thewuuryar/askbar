@@ -18,7 +18,7 @@ const MAX_PAGES: usize = 5;
 #[derive(Debug, Deserialize)]
 pub struct ModelsRequest {
     #[serde(rename = "type")]
-    pub kind: String,
+    pub kind: ProviderKind,
     #[serde(default)]
     pub base_url: String,
     /// Used once for this request; never stored or logged.
@@ -45,7 +45,7 @@ pub struct ModelsResult {
 }
 
 impl ModelsResult {
-    fn fail(message: impl Into<String>) -> ModelsResult {
+    pub(crate) fn fail(message: impl Into<String>) -> ModelsResult {
         ModelsResult { ok: false, message: message.into(), models: vec![] }
     }
 }
@@ -157,11 +157,7 @@ async fn fetch(http: &reqwest::Client, p: &Provider, key: &str) -> Result<Vec<Mo
 /// List the models for `req`. A saved provider's key is used only when no key was given and the address is
 /// the one saved with it, so the key can never be sent somewhere the saved provider does not point.
 pub async fn run(gw: &Gateway, req: ModelsRequest) -> ModelsResult {
-    let kind = match req.kind.as_str() {
-        "openai" => ProviderKind::OpenAi,
-        "anthropic" => ProviderKind::Anthropic,
-        _ => return ModelsResult::fail("Type must be openai or anthropic."),
-    };
+    let kind = req.kind;
     let url = req.base_url.trim();
     if !url.is_empty() && !(url.starts_with("http://") || url.starts_with("https://")) {
         return ModelsResult::fail("Base URL must start with http:// or https://.");

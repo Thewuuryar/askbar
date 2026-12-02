@@ -121,7 +121,47 @@ async fn the_task_limits_and_the_research_switch_ride_the_snapshot_and_the_gatew
     let cfg = tetera_admin::gateway_link::build_config(db.conn(), &t.admin.secrets, None).unwrap();
     assert_eq!((snap.task_limits, cfg.task_limits), (tetera_admin::constants::TASK_LIMITS, tetera_admin::constants::TASK_LIMITS));
     assert_eq!(tetera_admin::constants::TASK_LIMITS, tetera_proto::research::TaskLimits::DEFAULT);
+    // A fresh database has the tools off, so a feature with no row reads off; with the tools on it reads on.
+    assert!(!snap.research_enabled && !cfg.research_enabled);
+    drop(db);
+    tools_on(&t).await;
+    let db = t.admin.db.lock().await;
+    let snap = tetera_admin::server_link::build_snapshot(db.conn()).unwrap();
+    let cfg = tetera_admin::gateway_link::build_config(db.conn(), &t.admin.secrets, None).unwrap();
     assert!(snap.research_enabled && cfg.research_enabled);
+}
+
+#[tokio::test]
+async fn a_feature_with_no_row_reads_on_only_when_its_tools_are_on_and_an_explicit_row_wins() {
+    let t = common::start(true).await;
+    let read = || async { t.call(M::GET, "/api/admin/v1/settings", json!(null)).await.1 };
+    let b = read().await;
+    assert_eq!((b["quick_search_enabled"].clone(), b["research_enabled"].clone()), (json!(false), json!(false)), "fresh: tools off");
+    tools_on(&t).await;
+    let b = read().await;
+    assert_eq!((b["quick_search_enabled"].clone(), b["research_enabled"].clone()), (json!(true), json!(true)), "tools on");
+    let body = json!({ "system_prompt": "p", "display": tetera_proto::DisplaySettings::default(), "research_enabled": false });
+    assert_eq!(t.call(M::PUT, "/api/admin/v1/settings", body).await.0, 204);
+    let b = read().await;
+    assert_eq!((b["quick_search_enabled"].clone(), b["research_enabled"].clone()), (json!(true), json!(false)), "an explicit row wins");
+}
+
+#[tokio::test]
+async fn sending_a_feature_switch_back_as_read_does_not_pin_it_so_it_keeps_following_its_tools() {
+    let t = common::start(true).await;
+    // What a client does: read everything (both features read off on a fresh install), turn the tools on, send it all back.
+    let mut body = t.call(M::GET, "/api/admin/v1/settings", json!(null)).await.1;
+    assert_eq!((body["quick_search_enabled"].clone(), body["research_enabled"].clone()), (json!(false), json!(false)));
+    body["tools"] = json!({ "search": true, "fetch": true });
+    assert_eq!(t.call(M::PUT, "/api/admin/v1/settings", body).await.0, 204);
+    let b = t.call(M::GET, "/api/admin/v1/settings", json!(null)).await.1;
+    assert_eq!((b["quick_search_enabled"].clone(), b["research_enabled"].clone()), (json!(true), json!(true)), "they follow the tools");
+    let db = t.admin.db.lock().await;
+    let pinned: i64 = db
+        .conn()
+        .query_row("SELECT COUNT(*) FROM settings WHERE key IN ('quick_search_enabled', 'research_enabled')", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(pinned, 0, "no row was written");
 }
 
 #[tokio::test]
@@ -132,6 +172,7 @@ async fn quick_search_on_off_round_trips_is_audited_and_changes_what_the_server_
         async { t.call(M::PUT, "/api/admin/v1/settings", body).await.0 }
     };
     let read = || async { t.call(M::GET, "/api/admin/v1/settings", json!(null)).await.1["quick_search_enabled"].clone() };
+    tools_on(&t).await;
     let pushed = || async {
         let on_server = tetera_server::snapshot::current(&t.server.db.lock().unwrap()).unwrap().unwrap().quick_search_enabled;
         let db = t.admin.db.lock().await;
@@ -214,6 +255,7 @@ async fn research_on_off_round_trips_is_audited_and_changes_the_server_snapshot_
         async { t.call(M::PUT, "/api/admin/v1/settings", body).await.0 }
     };
     let read = || async { t.call(M::GET, "/api/admin/v1/settings", json!(null)).await.1 };
+    tools_on(&t).await;
     let b = read().await;
     assert_eq!((b["research_enabled"].clone(), b["quick_search_enabled"].clone()), (json!(true), json!(true)), "on by default");
     let (_, _, v_on) = gateway_task(&t).await;
@@ -231,4 +273,60 @@ async fn research_on_off_round_trips_is_audited_and_changes_the_server_snapshot_
     assert_eq!((server_task(&t).1, gateway_task(&t).await.1, gateway_task(&t).await.2), (true, true, v_on));
     let rows = t.rig.rows("SELECT detail_json FROM admin_actions WHERE category = 'settings' AND outcome = 'done' ORDER BY at, rowid");
     assert!(rows.iter().any(|r| r[0].as_str().is_some_and(|d| d.contains("\"research_enabled\":false"))), "{rows:?}");
+}
+
+/// Turns `search` and `fetch` on: a fresh database has every tool off (plan E3.3).
+async fn tools_on(t: &common::T) {
+    let body =
+        json!({ "system_prompt": "p", "display": tetera_proto::DisplaySettings::default(), "tools": { "search": true, "fetch": true } });
+    assert_eq!(t.call(M::PUT, "/api/admin/v1/settings", body).await.0, 204);
+}
+
+#[tokio::test]
+async fn tools_start_off_turn_on_and_off_are_audited_pushed_and_held_to_the_features_that_need_them() {
+    let t = common::start(true).await;
+    let tr = &t;
+    let put = |extra: Value| {
+        let mut body = json!({ "system_prompt": "p", "display": tetera_proto::DisplaySettings::default() });
+        body.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        async move { tr.call(M::PUT, "/api/admin/v1/settings", body).await }
+    };
+    let read = || async { t.call(M::GET, "/api/admin/v1/settings", json!(null)).await.1["tools"].clone() };
+    let pushed = || async {
+        let db = t.admin.db.lock().await;
+        let front = tetera_admin::mcp_link::build_config(db.conn()).tools;
+        let server = tetera_admin::server_link::build_snapshot(db.conn()).unwrap().tools;
+        (front, server)
+    };
+    // A fresh database: every tool listed, every one off; a save that sends back what it read is accepted.
+    assert_eq!(read().await, json!({ "fetch": false, "search": false }));
+    let back = t.call(M::GET, "/api/admin/v1/settings", json!(null)).await.1;
+    assert_eq!(t.call(M::PUT, "/api/admin/v1/settings", back).await.0, 204);
+    // An unknown name is refused and nothing changes.
+    let (st, b) = put(json!({ "tools": { "shell": true } })).await;
+    assert_eq!((st, b["error"].as_str()), (400, Some("bad_request")), "{b}");
+    assert_eq!(read().await, json!({ "fetch": false, "search": false }));
+    // A feature cannot be turned on while a tool it needs is off.
+    assert_eq!(put(json!({ "research_enabled": false })).await.0, 204);
+    let (st, b) = put(json!({ "research_enabled": true })).await;
+    assert_eq!((st, b["error"].as_str()), (409, Some("feature_needs_tool")), "{b}");
+    // Turned on: saved, pushed to the front and the server, audited; a tool left out keeps its state.
+    assert_eq!(put(json!({ "tools": { "search": true } })).await.0, 204);
+    assert_eq!(put(json!({ "tools": { "fetch": true } })).await.0, 204);
+    assert_eq!(read().await, json!({ "fetch": true, "search": true }));
+    let on: std::collections::BTreeMap<String, bool> = [("fetch".into(), true), ("search".into(), true)].into();
+    assert_eq!(pushed().await, (on.clone(), on));
+    assert_eq!(put(json!({ "research_enabled": true })).await.0, 204, "both tools on, so research may be turned on");
+    // A tool cannot be turned off while a feature that needs it is on; turning the feature off in the same save is allowed.
+    let (st, b) = put(json!({ "tools": { "fetch": false } })).await;
+    assert_eq!((st, b["error"].as_str()), (409, Some("tool_needed_by_feature")), "{b}");
+    assert_eq!(read().await["fetch"], json!(true));
+    let off = json!({ "quick_search_enabled": false, "research_enabled": false, "tools": { "fetch": false } });
+    assert_eq!(put(off).await.0, 204);
+    assert_eq!(read().await, json!({ "fetch": false, "search": true }));
+    assert_eq!(pushed().await.0.get("fetch"), Some(&false));
+    let rows = t.rig.rows("SELECT detail_json FROM admin_actions WHERE category = 'settings' AND outcome = 'done' ORDER BY at, rowid");
+    for want in ["\"tools\":{\"search\":true}", "\"tools\":{\"fetch\":true}", "\"tools\":{\"fetch\":false}"] {
+        assert!(rows.iter().any(|r| r[0].as_str().is_some_and(|d| d.contains(want))), "{want} {rows:?}");
+    }
 }

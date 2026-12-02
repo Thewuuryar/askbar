@@ -39,6 +39,7 @@ pub fn empty_snapshot() -> Snapshot {
         quick_search_enabled: true,
         task_limits: Default::default(),
         research_enabled: true,
+        tools: Default::default(),
         generation_timeout_secs: 300,
         history_turns: 0,
         audit_public_key: Some(test_audit_key()),
@@ -50,7 +51,7 @@ pub fn provider(id: &str, name: &str, base_url: &str, model: &str) -> SnapshotPr
     SnapshotProvider {
         id: id.into(),
         name: name.into(),
-        kind: "openai".into(),
+        kind: tetera_proto::ProviderKind::OpenAi,
         base_url: base_url.into(),
         model: model.into(),
         max_tokens: None,

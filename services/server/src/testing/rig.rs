@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tetera_audit::{AuditDb, Recorder};
 use tetera_auditor::{disk::FreeSpace, Auditor, Limits};
-use tetera_proto::gateway::{GatewayConfig, GatewayProvider, Role};
+use tetera_proto::gateway::{GatewayConfig, GatewayProvider, Purpose, Role, WeightedPin};
 use tetera_proto::CatalogEntry;
 use tetera_service::audit_client::AuditClient;
 use tetera_service::restart::Restarter;
@@ -47,7 +47,7 @@ pub struct Rig {
     /// The gateway's approval signing key (base64url PKCS#8), so it can sign quick search approvals.
     approval_pkcs8: String,
     /// Roles the gateway gets no pin for, at the next `sync`.
-    unpinned: std::sync::Mutex<Vec<Role>>,
+    unpinned: std::sync::Mutex<Vec<Purpose>>,
 }
 
 impl Drop for Rig {
@@ -172,7 +172,7 @@ impl Rig {
     }
 
     /// Leave `role` without a pin at the next `sync`.
-    pub fn unpin(&self, role: Role) {
+    pub fn unpin(&self, role: Purpose) {
         self.unpinned.lock().unwrap_or_else(|e| e.into_inner()).push(role);
     }
 
@@ -188,7 +188,7 @@ impl Rig {
             .map(|p| GatewayProvider {
                 id: p.id.clone(),
                 name: p.name.clone(),
-                kind: p.kind.clone(),
+                kind: p.kind,
                 base_url: p.base_url.clone(),
                 model: p.model.clone(),
                 max_tokens: p.max_tokens,
@@ -223,10 +223,17 @@ impl Rig {
             approval_key: Some(tetera_proto::gateway::ApprovalSigningKey { version: 1, pkcs8: self.approval_pkcs8.clone() }),
             approval_ttl_secs: tetera_proto::DEFAULT_APPROVAL_TTL_SECS,
             // The quick search and research roles run on the default model, so a test sees the role on the turn, not another model.
-            role_pins: [Role::SearchQuery, Role::SearchWriter, Role::ResearchResearcher, Role::ResearchWriter, Role::JudgeReview]
+            role_pins: [Role::Worker, Role::Writer, Role::Judge]
                 .into_iter()
-                .filter(|r| !self.unpinned.lock().unwrap_or_else(|e| e.into_inner()).contains(r))
-                .filter_map(|r| Some((r, default_model.clone()?)))
+                .filter(|r| {
+                    let unpinned = self.unpinned.lock().unwrap_or_else(|e| e.into_inner());
+                    !unpinned.iter().any(|p: &Purpose| p.role() == *r)
+                })
+                .filter_map(|r| {
+                    let default = default_model.clone()?;
+                    let (provider_id, model) = default.split_once('/')?;
+                    Some((r, WeightedPin { provider_id: provider_id.into(), model: model.into(), weight: 1 }))
+                })
                 .collect(),
             quick_search: snap.quick_search,
             quick_search_enabled: snap.quick_search_enabled,

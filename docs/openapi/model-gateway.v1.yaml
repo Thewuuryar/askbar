@@ -642,6 +642,8 @@ components:
           - tool_result_too_large
           - tool_upstream_failed
           - fetch_refused
+          - feature_needs_tool
+          - tool_needed_by_feature
           - internal
     ModelsRequest:
       type: object
@@ -850,11 +852,16 @@ components:
           description: The catalog's default, `provider/model`. Present exactly when the catalog is not empty, and one of its models.
         role_pins:
           type: object
-          description: The model each role uses, `provider/model`, keyed by role (plan W4.1). Left out while empty.
+          description: The model each role uses (plan E6.2), keyed by the six role names. Each entry gives the provider id, the model name and a weight. Old purpose-keyed entries still parse and are mapped to their role. Left out while empty.
           additionalProperties:
-            type: string
+            type: object
+            required: [provider_id, model]
+            properties:
+              provider_id: {type: string}
+              model: {type: string}
+              weight: {type: integer, default: 1}
           propertyNames:
-            enum: [chat.manual, search.query, search.writer, research.researcher, research.writer, judge.review]
+            enum: [chat, worker, writer, planner, judge, decider]
     CatalogEntry:
       type: object
       required: [provider_id, model]
@@ -908,7 +915,7 @@ components:
         role:
           type: string
           enum: [chat.manual, search.query, search.writer, research.researcher, research.writer, judge.review]
-          description: What the request is for. A role with no model pinned is refused (`400 role_not_pinned`). Absent means none.
+          description: What the request is for, by the old role name (the call's purpose). A purpose with no model pinned is refused (`400 role_not_pinned`). Absent means none. The turn and attempt spans carry it as `purpose` and carry the six-role word (`chat`, `writer`, `worker`, `planner`, `judge`, `decider`) as `role`.
         user_id:
           type: string
         client_id:

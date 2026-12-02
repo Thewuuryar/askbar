@@ -256,7 +256,84 @@ const MIGRATIONS: &[&str] = &[
      );",
     // A provider's context limit in tokens (plan-canaries C2.1). Null means no limit.
     "ALTER TABLE providers ADD COLUMN context_tokens INTEGER;",
+    // The CHECK constraint on providers.type is too restrictive: ProviderKind now enumerates the
+    // legal values, and future kinds may be added. Rebuild the table without the CHECK.
+    "CREATE TABLE catalog_models_save AS SELECT * FROM catalog_models;
+     CREATE TABLE providers_new (
+         id          TEXT PRIMARY KEY,
+         name        TEXT NOT NULL UNIQUE,
+         type        TEXT NOT NULL,
+         base_url    TEXT NOT NULL DEFAULT '',
+         model       TEXT NOT NULL,
+         max_tokens  INTEGER,
+         temperature REAL,
+         headers     TEXT NOT NULL DEFAULT '{}',
+         created_at  INTEGER NOT NULL,
+         has_key     INTEGER NOT NULL DEFAULT 0,
+         billing     TEXT NOT NULL DEFAULT 'metered',
+         allow_as_fallback INTEGER NOT NULL DEFAULT 0,
+         price_in    REAL,
+         price_out   REAL,
+         price_cached_in REAL,
+         managed     INTEGER NOT NULL DEFAULT 0,
+         context_tokens INTEGER
+     );
+     INSERT INTO providers_new (id, name, type, base_url, model, max_tokens, temperature, headers, created_at, has_key, billing, allow_as_fallback, price_in, price_out, price_cached_in, managed, context_tokens)
+         SELECT id, name, type, base_url, model, max_tokens, temperature, headers, created_at, has_key, billing, allow_as_fallback, price_in, price_out, price_cached_in, managed, context_tokens FROM providers;
+     DROP TABLE providers;
+     ALTER TABLE providers_new RENAME TO providers;
+     INSERT INTO catalog_models SELECT * FROM catalog_models_save;
+     DROP TABLE catalog_models_save;",
+    // Re-key role pins to the six roles as weighted lists (plan E6.2). Old purpose names become role names;
+    // where two old purposes map to the same role with different models, the role is left empty so the admin chooses again.
+    "CREATE TABLE role_pins_new (
+         role        TEXT NOT NULL,
+         provider_id TEXT NOT NULL,
+         model       TEXT NOT NULL,
+         weight      INTEGER NOT NULL DEFAULT 1,
+         PRIMARY KEY (role, provider_id, model)
+     );
+     INSERT INTO role_pins_new (role, provider_id, model, weight)
+     WITH old AS (
+         SELECT
+             CASE role
+                 WHEN 'chat.manual' THEN 'chat'
+                 WHEN 'search.query' THEN 'worker'
+                 WHEN 'search.writer' THEN 'writer'
+                 WHEN 'research.researcher' THEN 'worker'
+                 WHEN 'research.writer' THEN 'writer'
+                 WHEN 'judge.review' THEN 'judge'
+             END AS role,
+             provider_id,
+             model
+         FROM role_pins
+     ),
+     grouped AS (
+         SELECT role, provider_id, model, COUNT(*) AS c
+         FROM old
+         GROUP BY role, provider_id, model
+     ),
+     conflicts AS (
+         SELECT role FROM grouped GROUP BY role HAVING COUNT(*) > 1
+     )
+     SELECT g.role, g.provider_id, g.model, 1
+     FROM grouped g
+     LEFT JOIN conflicts c ON g.role = c.role
+     WHERE c.role IS NULL;
+     DROP TABLE role_pins;
+     ALTER TABLE role_pins_new RENAME TO role_pins;",
+    // Tool toggles (plan E3.3): a tool with no `tool:<name>` row is off. An install that already has an admin password is an
+    // existing one and keeps `search` and `fetch` on; a fresh database has no credentials row yet, so it gets no rows.
+    "INSERT INTO settings (key, value) SELECT 'tool:search', '1' WHERE EXISTS (SELECT 1 FROM admin_credentials);
+     INSERT INTO settings (key, value) SELECT 'tool:fetch', '1' WHERE EXISTS (SELECT 1 FROM admin_credentials);",
 ];
+
+/// Column `i` of a `providers` row as a kind. The column's CHECK allows only the two words, so a miss is a damaged file.
+pub(crate) fn provider_kind(r: &rusqlite::Row<'_>, i: usize) -> rusqlite::Result<tetera_proto::ProviderKind> {
+    let word: String = r.get(i)?;
+    let bad = || rusqlite::Error::InvalidColumnType(i, "type".into(), rusqlite::types::Type::Text);
+    tetera_proto::ProviderKind::parse(&word).ok_or_else(bad)
+}
 
 /// The schema steps, in order (for the upgrade tests).
 #[doc(hidden)]
@@ -591,6 +668,154 @@ mod tests {
     }
 
     #[test]
+    fn a_database_from_before_the_provider_rebuild_keeps_its_providers_and_catalog_models_and_allows_new_kinds() {
+        let conn = Connection::open_in_memory().unwrap();
+        let before = MIGRATIONS.iter().position(|m| m.contains("CREATE TABLE providers_new")).expect("the provider rebuild step");
+        for (i, sql) in MIGRATIONS.iter().take(before).enumerate() {
+            conn.execute_batch(sql).unwrap();
+            if i == 0 {
+                conn.execute_batch(&format!("PRAGMA application_id = {APPLICATION_ID}")).unwrap();
+            }
+        }
+        conn.execute_batch(&format!("PRAGMA user_version = {before}")).unwrap();
+        conn.execute_batch(
+            "INSERT INTO providers (id, name, type, base_url, model, max_tokens, temperature, headers, created_at, has_key, billing, allow_as_fallback, price_in, price_out, price_cached_in, managed, context_tokens)
+             VALUES ('p1','OpenAI','openai','https://api.openai.com','gpt-4',1000,0.5,'{}',1,1,'metered',0,0.001,0.002,0.0005,0,2048);
+             INSERT INTO catalog_models (provider_id, model, position) VALUES ('p1','gpt-4',0);",
+        )
+        .unwrap();
+
+        let db = AdminDb::init(conn).unwrap();
+        let v: i64 = db.conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(v as usize, MIGRATIONS.len());
+
+        #[derive(Debug, PartialEq)]
+        struct ProviderRow {
+            id: String,
+            name: String,
+            provider_type: String,
+            base_url: String,
+            model: String,
+            max_tokens: Option<i64>,
+            temperature: Option<f64>,
+            headers: String,
+            created_at: i64,
+            has_key: i64,
+            billing: String,
+            allow_as_fallback: i64,
+            price_in: Option<f64>,
+            price_out: Option<f64>,
+            price_cached_in: Option<f64>,
+            managed: i64,
+            context_tokens: Option<i64>,
+        }
+        let row: ProviderRow = db
+            .conn
+            .query_row(
+                "SELECT id, name, type, base_url, model, max_tokens, temperature, headers, created_at, has_key, billing, allow_as_fallback, price_in, price_out, price_cached_in, managed, context_tokens FROM providers WHERE id = 'p1'",
+                [],
+                |r| {
+                    Ok(ProviderRow {
+                        id: r.get(0)?,
+                        name: r.get(1)?,
+                        provider_type: r.get(2)?,
+                        base_url: r.get(3)?,
+                        model: r.get(4)?,
+                        max_tokens: r.get(5)?,
+                        temperature: r.get(6)?,
+                        headers: r.get(7)?,
+                        created_at: r.get(8)?,
+                        has_key: r.get(9)?,
+                        billing: r.get(10)?,
+                        allow_as_fallback: r.get(11)?,
+                        price_in: r.get(12)?,
+                        price_out: r.get(13)?,
+                        price_cached_in: r.get(14)?,
+                        managed: r.get(15)?,
+                        context_tokens: r.get(16)?,
+                    })
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            row,
+            ProviderRow {
+                id: "p1".into(),
+                name: "OpenAI".into(),
+                provider_type: "openai".into(),
+                base_url: "https://api.openai.com".into(),
+                model: "gpt-4".into(),
+                max_tokens: Some(1000),
+                temperature: Some(0.5),
+                headers: "{}".into(),
+                created_at: 1,
+                has_key: 1,
+                billing: "metered".into(),
+                allow_as_fallback: 0,
+                price_in: Some(0.001),
+                price_out: Some(0.002),
+                price_cached_in: Some(0.0005),
+                managed: 0,
+                context_tokens: Some(2048),
+            }
+        );
+
+        let models: i64 = db.conn.query_row("SELECT COUNT(*) FROM catalog_models", [], |r| r.get(0)).unwrap();
+        assert_eq!(models, 1);
+
+        let sql: String =
+            db.conn.query_row("SELECT sql FROM sqlite_master WHERE name = 'providers' AND type = 'table'", [], |r| r.get(0)).unwrap();
+        assert!(!sql.contains("CHECK"), "the rebuilt providers table must not have a CHECK: {sql}");
+
+        db.conn.execute("INSERT INTO providers (id, name, type, model, created_at) VALUES ('p2','Local','local','llama',2)", []).unwrap();
+        let kind: String = db.conn.query_row("SELECT type FROM providers WHERE id = 'p2'", [], |r| r.get(0)).unwrap();
+        assert_eq!(kind, "local");
+    }
+
+    #[test]
+    fn role_pins_are_rekeyed_to_roles_and_collisions_with_different_models_are_discarded() {
+        let conn = Connection::open_in_memory().unwrap();
+        let before = MIGRATIONS.iter().position(|m| m.contains("role_pins_new")).expect("the role_pins rebuild step");
+        for (i, sql) in MIGRATIONS.iter().take(before).enumerate() {
+            conn.execute_batch(sql).unwrap();
+            if i == 0 {
+                conn.execute_batch(&format!("PRAGMA application_id = {APPLICATION_ID}")).unwrap();
+            }
+        }
+        conn.execute_batch(&format!("PRAGMA user_version = {before}")).unwrap();
+        // worker: different models -> discarded (no row).
+        conn.execute(
+            "INSERT INTO role_pins (role, provider_id, model) VALUES ('search.query', 'p1', 'm1'), ('research.researcher', 'p2', 'm2')",
+            [],
+        )
+        .unwrap();
+        // writer: same model -> one row kept.
+        conn.execute(
+            "INSERT INTO role_pins (role, provider_id, model) VALUES ('search.writer', 'p1', 'm1'), ('research.writer', 'p1', 'm1')",
+            [],
+        )
+        .unwrap();
+        // chat: single pin -> one row kept.
+        conn.execute("INSERT INTO role_pins (role, provider_id, model) VALUES ('chat.manual', 'p1', 'm3')", []).unwrap();
+        let db = AdminDb::init(conn).unwrap();
+        let v: i64 = db.conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(v as usize, MIGRATIONS.len());
+
+        let rows: Vec<(String, String, String, i64)> = db
+            .conn
+            .prepare("SELECT role, provider_id, model, weight FROM role_pins ORDER BY role")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(rows.len(), 2, "chat, writer kept; worker discarded");
+        assert!(rows.iter().any(|r| r.0 == "chat" && r.1 == "p1" && r.2 == "m3" && r.3 == 1));
+        assert!(rows.iter().any(|r| r.0 == "writer" && r.1 == "p1" && r.2 == "m1" && r.3 == 1));
+        assert!(!rows.iter().any(|r| r.0 == "worker"));
+    }
+
+    #[test]
     fn a_database_from_before_the_backup_key_gains_an_empty_keyring_that_allows_one_active_key() {
         let conn = Connection::open_in_memory().unwrap();
         let before = MIGRATIONS.iter().position(|m| m.contains("CREATE TABLE backup_keys")).expect("the backup key step");
@@ -638,6 +863,40 @@ mod tests {
         // A key's Debug output shows its fingerprint and nothing else.
         let shown = format!("{:?}", row("secret", 1));
         assert!(shown.contains("aaaa-bbbb") && !shown.contains("age1secret"), "{shown}");
+    }
+
+    /// The database as it was just before the tool-toggle step, with or without an admin password.
+    fn before_tool_toggles(with_password: bool) -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        let before = MIGRATIONS.iter().position(|m| m.contains("'tool:search'")).expect("the tool toggle step");
+        for (i, sql) in MIGRATIONS.iter().take(before).enumerate() {
+            conn.execute_batch(sql).unwrap();
+            if i == 0 {
+                conn.execute_batch(&format!("PRAGMA application_id = {APPLICATION_ID}")).unwrap();
+            }
+        }
+        conn.execute_batch(&format!("PRAGMA user_version = {before}")).unwrap();
+        if with_password {
+            conn.execute_batch("INSERT INTO admin_credentials (id, password_hash, updated_at) VALUES (1, 'h', 1)").unwrap();
+        }
+        conn
+    }
+
+    #[test]
+    fn an_upgraded_install_with_an_admin_password_keeps_search_and_fetch_on_and_a_fresh_one_starts_with_both_off() {
+        let rows = |db: &AdminDb| -> Vec<(String, String)> {
+            let mut st = db.conn.prepare("SELECT key, value FROM settings WHERE key LIKE 'tool:%' ORDER BY key").unwrap();
+            let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().collect::<Result<_, _>>().unwrap();
+            rows
+        };
+        let upgraded = AdminDb::init(before_tool_toggles(true)).unwrap();
+        assert_eq!(rows(&upgraded), [("tool:fetch".into(), "1".into()), ("tool:search".into(), "1".into())]);
+        let no_password = AdminDb::init(before_tool_toggles(false)).unwrap();
+        assert!(rows(&no_password).is_empty(), "no admin password, so not an existing install");
+        let fresh = AdminDb::open_in_memory().unwrap();
+        assert!(rows(&fresh).is_empty(), "a fresh database has no rows, so every tool is off");
+        assert!(crate::mcp::tools_config(&fresh.conn).values().all(|on| !on));
+        assert!(crate::mcp::tools_config(&upgraded.conn).values().all(|on| *on));
     }
 
     fn key(id: &str, retired: Option<i64>) -> AuditKeyRow {

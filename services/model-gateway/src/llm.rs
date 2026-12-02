@@ -12,13 +12,7 @@ use tetera_proto::gateway::normalize;
 use tetera_proto::{SseEvent, SseParser};
 use tokio::sync::oneshot;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProviderKind {
-    /// Any OpenAI-compatible `/chat/completions` endpoint.
-    OpenAi,
-    /// The Anthropic Messages API.
-    Anthropic,
-}
+pub use tetera_proto::ProviderKind;
 
 /// A provider as the gateway calls it. The key is in memory only and `Debug` never shows it.
 #[derive(Clone)]

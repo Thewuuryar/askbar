@@ -92,7 +92,7 @@ async fn gateway(up: &str) -> G {
     let mk = |id: &str, name: &str, key: &str, base: String| GatewayProvider {
         id: id.into(),
         name: name.into(),
-        kind: "openai".into(),
+        kind: tetera_proto::ProviderKind::OpenAi,
         base_url: base,
         model: "m".into(),
         max_tokens: None,

@@ -15,7 +15,9 @@ use tetera_audit::{AuditDb, Recorder};
 use tetera_auditor::{disk::FreeSpace, Auditor, Limits};
 use tetera_model_gateway::{admin_links, admin_router, server_links, server_router, Gateway};
 use tetera_proto::audit::{SpanKind, SpanStart};
-use tetera_proto::gateway::{ChatEvent, ChatMessage, ChatRequest, FailureClass, GatewayConfig, GatewayProvider, Role};
+use tetera_proto::gateway::{
+    ChatEvent, ChatMessage, ChatRequest, FailureClass, GatewayConfig, GatewayProvider, Purpose, Role, WeightedPin,
+};
 use tetera_proto::{model_id, AuditKey, CatalogEntry, ModelList, SseParser};
 use tetera_service::audit_client::AuditClient;
 use tetera_service::restart::Restarter;
@@ -200,7 +202,7 @@ fn provider(rig: &Rig, id: &str, model: &str) -> GatewayProvider {
     GatewayProvider {
         id: id.into(),
         name: format!("mock-{id}"),
-        kind: "openai".into(),
+        kind: tetera_proto::ProviderKind::OpenAi,
         base_url: format!("http://127.0.0.1:{}/v1", rig.mock.port),
         model: model.into(),
         max_tokens: None,
@@ -405,11 +407,12 @@ async fn a_bad_configuration_is_refused_and_changes_nothing() {
     let mut bad = config(&rig, 2, &[("p", "m")]);
     bad.audit_public_key.as_mut().unwrap().key_id = "0000000000000000".into();
     assert_eq!(rig.push(&bad).await.status(), 400);
-    let mut bad = config(&rig, 2, &[("p", "m"), ("p", "m2")]);
+    let bad = config(&rig, 2, &[("p", "m"), ("p", "m2")]);
     assert_eq!(rig.push(&bad).await.status(), 400, "two providers with one id");
-    bad = config(&rig, 2, &[("p", "m")]);
-    bad.providers[0].kind = "carrier-pigeon".into();
-    assert_eq!(rig.push(&bad).await.status(), 400);
+    let mut pigeon = serde_json::to_value(config(&rig, 2, &[("p", "m")])).unwrap();
+    pigeon["providers"][0]["type"] = "carrier-pigeon".into();
+    let r = rig.http.put(format!("{}/api/model-gateway/v1/config", rig.admin)).bearer_auth(ADM).json(&pigeon).send().await.unwrap();
+    assert_eq!(r.status(), 400);
     assert_eq!(rig.gw.config_version(), Some(1), "a refused push leaves the last good configuration in place");
 }
 
@@ -1358,19 +1361,20 @@ async fn a_request_with_a_role_uses_the_pinned_model_and_its_spans_carry_the_rol
     let rig = rig().await;
     let mut cfg = config(&rig, 1, &[("p", "m")]);
     cfg.catalog.push(CatalogEntry { provider_id: "p".into(), model: "m-pinned".into() });
-    cfg.role_pins.insert(Role::SearchQuery, "p/m-pinned".into());
+    cfg.role_pins.insert(Role::Worker, WeightedPin { provider_id: "p".into(), model: "m-pinned".into(), weight: 1 });
     assert_eq!(rig.push(&cfg).await.status(), 200);
 
     // The pin wins over the model the request names; the turn and the attempt record the role.
     let mut req = rig.request("p", "gen-role", "hello");
-    req.role = Some(Role::SearchQuery);
+    req.role = Some(Purpose::SearchQuery);
     assert!(matches!(rig.chat(&req).await.last(), Some(ChatEvent::Done { .. })));
     rig.wait_rows("SELECT 1 FROM spans WHERE trace_id = 'gen-role' AND kind = 'attempt' AND status = 'done'").await;
     let rows = rig.rows("SELECT model, attrs_json FROM spans WHERE trace_id = 'gen-role' AND kind IN ('turn', 'attempt')");
     assert_eq!(rows.len(), 2, "{rows:?}");
     for r in &rows {
         assert_eq!(r[0], json!("m-pinned"));
-        assert!(r[1].as_str().unwrap().contains(r#""role":"search.query""#), "{r:?}");
+        let attrs: Value = serde_json::from_str(r[1].as_str().unwrap()).unwrap();
+        assert_eq!((&attrs["role"], &attrs["purpose"]), (&json!("worker"), &json!("search.query")), "{r:?}");
     }
 
     // No role: unchanged, the named model is used and no span names a role.
@@ -1667,7 +1671,7 @@ async fn status_of(rig: &Rig) -> Value {
     rig.http.get(format!("{}/api/model-gateway/v1/status", rig.admin)).bearer_auth(ADM).send().await.unwrap().json().await.unwrap()
 }
 
-fn task_req(rig: &Rig, generation: &str, role: Role) -> ChatRequest {
+fn task_req(rig: &Rig, generation: &str, role: Purpose) -> ChatRequest {
     let mut req = rig.request("p", generation, "hello");
     req.role = Some(role);
     req
@@ -1677,22 +1681,22 @@ fn task_req(rig: &Rig, generation: &str, role: Role) -> ChatRequest {
 async fn a_task_at_its_cap_is_refused_with_no_call_and_other_roles_and_tasks_are_not_counted() {
     let rig = rig().await;
     let mut cfg = config(&rig, 1, &[("p", "m")]);
-    cfg.role_pins.insert(Role::ResearchResearcher, "p/m".into());
-    cfg.role_pins.insert(Role::ChatManual, "p/m".into());
+    cfg.role_pins.insert(Role::Worker, WeightedPin { provider_id: "p".into(), model: "m".into(), weight: 1 });
+    cfg.role_pins.insert(Role::Chat, WeightedPin { provider_id: "p".into(), model: "m".into(), weight: 1 });
     cfg.task_limits.token_cap = 20_000;
     assert_eq!(rig.push(&cfg).await.status(), 200);
     assert_eq!(status_of(&rig).await["task_cap_75"], 0);
 
     // The mock reports 150 tokens a call; a real call is counted, a chat.manual call is not.
-    assert!(matches!(rig.chat(&task_req(&rig, "task-a", Role::ResearchResearcher)).await.last(), Some(ChatEvent::Done { .. })));
-    assert!(matches!(rig.chat(&task_req(&rig, "task-a", Role::ChatManual)).await.last(), Some(ChatEvent::Done { .. })));
+    assert!(matches!(rig.chat(&task_req(&rig, "task-a", Purpose::ResearchResearcher)).await.last(), Some(ChatEvent::Done { .. })));
+    assert!(matches!(rig.chat(&task_req(&rig, "task-a", Purpose::ChatManual)).await.last(), Some(ChatEvent::Done { .. })));
     // Fill task-a to 14,850, then each call crosses a mark once: 75% is 15,000, 90% is 18,000.
     rig.gw.tasks.lock().unwrap().add_tokens("task-a", 14_700, 20_000);
     assert_eq!(status_of(&rig).await["task_cap_75"], 0, "150 + 14,700 is below 75%, and chat.manual did not count");
-    rig.chat(&task_req(&rig, "task-a", Role::ResearchResearcher)).await;
+    rig.chat(&task_req(&rig, "task-a", Purpose::ResearchResearcher)).await;
     let s = status_of(&rig).await;
     assert_eq!((s["task_cap_75"].as_u64(), s["task_cap_90"].as_u64()), (Some(1), Some(0)));
-    rig.chat(&task_req(&rig, "task-a", Role::ResearchResearcher)).await;
+    rig.chat(&task_req(&rig, "task-a", Purpose::ResearchResearcher)).await;
     assert_eq!(status_of(&rig).await["task_cap_75"], 1, "counted once");
     rig.gw.tasks.lock().unwrap().add_tokens("task-a", 3_000, 20_000);
     rig.gw.tasks.lock().unwrap().add_tokens("task-a", 2_000, 20_000);
@@ -1703,15 +1707,15 @@ async fn a_task_at_its_cap_is_refused_with_no_call_and_other_roles_and_tasks_are
 
     // At the cap: refused, no provider called, with its own code and a gate span. Another task is not.
     let calls = rig.provider_calls();
-    let (status, body) = problem_of(rig.chat_raw(&task_req(&rig, "task-a", Role::ResearchResearcher)).await).await;
+    let (status, body) = problem_of(rig.chat_raw(&task_req(&rig, "task-a", Purpose::ResearchResearcher)).await).await;
     assert_eq!((status, body["error"].as_str()), (402, Some("task_token_cap")));
     assert_eq!(rig.provider_calls(), calls);
     let rows =
         rig.wait_rows("SELECT kind, name, status, error_code FROM spans WHERE trace_id = 'task-a' AND name = 'task_token_cap' AND status != 'running'").await;
     assert_eq!(rows[0], vec![json!("gate"), json!("task_token_cap"), json!("blocked"), json!("task_token_cap")]);
-    assert!(matches!(rig.chat(&task_req(&rig, "task-b", Role::ResearchResearcher)).await.last(), Some(ChatEvent::Done { .. })));
+    assert!(matches!(rig.chat(&task_req(&rig, "task-b", Purpose::ResearchResearcher)).await.last(), Some(ChatEvent::Done { .. })));
     // A non-task role on the same id is still served.
-    assert!(matches!(rig.chat(&task_req(&rig, "task-a", Role::ChatManual)).await.last(), Some(ChatEvent::Done { .. })));
+    assert!(matches!(rig.chat(&task_req(&rig, "task-a", Purpose::ChatManual)).await.last(), Some(ChatEvent::Done { .. })));
 }
 
 #[tokio::test]
@@ -1861,7 +1865,7 @@ impl Rig {
 async fn judge_rig(tweak: impl FnOnce(&mut GatewayConfig)) -> Rig {
     let rig = rig().await;
     let mut cfg = config(&rig, 1, &[("p", "m"), ("bad", "m-fail")]);
-    cfg.role_pins.insert(Role::JudgeReview, "p/m".into());
+    cfg.role_pins.insert(Role::Judge, WeightedPin { provider_id: "p".into(), model: "m".into(), weight: 1 });
     tweak(&mut cfg);
     assert_eq!(rig.push(&cfg).await.status(), 200);
     rig
@@ -1880,11 +1884,12 @@ async fn the_judge_approves_or_refuses_with_each_reason_and_the_turn_span_holds_
             .wait_rows(&format!("SELECT attrs_json, status FROM spans WHERE trace_id = '{task}' AND kind = 'turn' AND status = 'done'"))
             .await;
         let attrs: Value = serde_json::from_str(rows[0][0].as_str().unwrap()).unwrap();
-        assert_eq!((&attrs["role"], &attrs["verdict"], &attrs["reason"]), (&json!("judge.review"), &json!("refuse"), &json!(reason)));
+        assert_eq!((&attrs["purpose"], &attrs["verdict"], &attrs["reason"]), (&json!("judge.review"), &json!("refuse"), &json!(reason)));
+        assert_eq!(attrs["role"], "judge");
     }
     let rows = rig.wait_rows("SELECT attrs_json FROM spans WHERE trace_id = 'task-ok' AND kind = 'turn' AND status = 'done'").await;
     let attrs: Value = serde_json::from_str(rows[0][0].as_str().unwrap()).unwrap();
-    assert_eq!((&attrs["role"], &attrs["verdict"], attrs.get("reason")), (&json!("judge.review"), &json!("approve"), None));
+    assert_eq!((&attrs["purpose"], &attrs["verdict"], attrs.get("reason")), (&json!("judge.review"), &json!("approve"), None));
 }
 
 #[tokio::test]
@@ -1924,7 +1929,7 @@ async fn an_unpinned_judge_is_role_not_pinned_and_no_provider_is_called() {
 #[tokio::test]
 async fn a_provider_error_an_over_cap_task_a_pause_and_the_kill_switch_are_problems_not_verdicts() {
     let rig = judge_rig(|c| {
-        c.role_pins.insert(Role::JudgeReview, "bad/m-fail".into());
+        c.role_pins.insert(Role::Judge, WeightedPin { provider_id: "bad".into(), model: "m-fail".into(), weight: 1 });
     })
     .await;
     let (s, b) = rig.judge("task-pe", "user1", r#"{"verdict":"approve"}"#).await;

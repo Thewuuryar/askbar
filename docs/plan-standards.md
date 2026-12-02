@@ -100,42 +100,42 @@ Branch `ci/standards-checks`. PR title `ci(ci): add the standards checks with sh
 
 Branch `refactor/extension-foundations`. PR title `refactor(proto): extension foundations: roles, features and manifests`.
 
-- [ ] **E1.1** `refactor(proto): finish ProviderKind where a String remains` · worker
+- [x] **E1.1** `refactor(proto): finish ProviderKind where a String remains` · worker
   Files: `crates/tetera-proto/`, `services/admin/src/{admin_api,cost,cpa}.rs`, `services/server/src/snapshot.rs`, `services/model-gateway/src/lib.rs`.
   Do: one `ProviderKind` enum in `tetera-proto`, used everywhere `Kind` is a `String` today (about 87 uses; find what remains and finish it).
   Accept: no `String` kind remains outside the enum; `cargo test` passes.
 
-- [ ] **E1.2** `refactor(admin): drop the provider type CHECK with a table rebuild` · worker · deep · after E1.1
+- [x] **E1.2** `refactor(admin): drop the provider type CHECK with a table rebuild` · worker · deep · after E1.1
   Files: `services/admin/src/db.rs`.
   Do: a new migration drops the `CHECK (type IN ('openai','anthropic'))`, which needs a table rebuild. Append; never edit an earlier migration.
   Accept: the rebuild migration runs; `cargo test` passes; the CHECK is gone.
 
-- [ ] **E6.1** `refactor(proto): six roles with serde aliases and a purpose span` · worker
+- [x] **E6.1** `refactor(proto): six roles with serde aliases and a purpose span` · worker
   Files: `crates/tetera-proto/src/gateway.rs`, tests.
   Do: `Role` with six variants — chat, writer, worker, planner, judge, decider. Old names parse via `#[serde(alias)]`. Each call keeps a `purpose` on its span.
   Accept: old config and request JSON parse unchanged; `cargo test` passes.
 
-- [ ] **E6.2** `refactor(admin): turn role pins into weighted lists` · worker · deep · after E6.1
+- [x] **E6.2** `refactor(admin): turn role pins into weighted lists` · worker · deep · after E6.1
   Files: `services/admin/src/{db,gateway_link}.rs`, a migration.
-  Do: the same migration turns `role_pins` into weighted lists (`role, provider_id, model, weight`). When two old pins merge and point at different models, keep the more expensive and show a gap. Only chat uses Auto.
+  Do: the same migration turns `role_pins` into weighted lists (`role, provider_id, model, weight`). When two old pins merge and point at different models, discard both and show a gap. Only chat uses Auto.
   Accept: old pins parse; a merged pin that differs shows a setup gap, not a silent skip; `cargo test` passes.
 
-- [ ] **E6.3** `refactor(admin): the roles UI and docs for six roles` · worker · after E6.2
+- [x] **E6.3** `refactor(admin): the roles UI and docs for six roles` · worker · after E6.2
   Files: `services/admin/src/ui/` roles templates and JS, the admin roles docs.
   Do: the roles UI edits six roles with weighted lists and shows the merge gap; update the admin docs.
   Accept: the admin browser tests pass; `scripts/check-docs.sh` passes.
 
-- [ ] **E3.1** `feat(proto): a Feature enum and per-feature settings booleans` · worker
+- [x] **E3.1** `feat(proto): a Feature enum and per-feature settings booleans` · worker
   Files: `crates/tetera-proto/`, `/settings`.
   Do: one `Feature` enum in `tetera-proto`, one boolean per feature on `/settings`. `quick_search_enabled` and `research_enabled` become its first rows and keep their JSON names.
   Accept: the two toggles keep their JSON names and behaviour; `cargo test` passes.
 
-- [ ] **E3.2** `feat(admin): feature rows in the constants file` · worker · after E3.1
+- [x] **E3.2** `feat(admin): feature rows in the constants file` · worker · after E3.1
   Files: `services/admin/src/constants.rs`.
   Do: one row per feature naming its limits group, tools and handlers, roles, and whether it is private. Features are global; per-user access is a tool permission.
   Accept: `cargo test` passes; the constants baseline is unchanged.
 
-- [ ] **E4.1** `feat(proto): the manifest TOML format and parser` · worker
+- [x] **E4.1** `feat(proto): the manifest TOML format and parser` · worker
   Files: `crates/tetera-proto/`.
   Do: one TOML format — name, kind, effect, permission, inputs (JSON schema), `[[egress]]`, `[[credential]]` (scope `global|user|project`), tests, hash — and its parser.
   Accept: the parser round-trips a manifest; `cargo test` passes.

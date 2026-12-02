@@ -1419,6 +1419,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '502':
           $ref: '#/components/responses/ServerUnavailable'
   /api/admin/v1/users/{id}/display-defaults:
@@ -1915,7 +1917,7 @@ paths:
     get:
       operationId: listRoles
       summary: The model pinned to each role.
-      description: "The six roles (`chat.manual`, `search.query`, `search.writer`, `research.researcher`, `research.writer`, `judge.review`), each with its pin or none. `approved` is false when the pinned model is no longer approved: the gateway is not given that pin."
+      description: "The six roles (`chat`, `writer`, `worker`, `planner`, `judge`, `decider`), each with its pin (with its weight) or none. A role with none needs a model chosen. `approved` is false when the pinned model is no longer approved: the gateway is not given that pin."
       security:
         - adminSession: []
         - adminApiKey: []
@@ -1937,11 +1939,13 @@ paths:
         required: true
         schema:
           type: string
-          enum: [chat.manual, search.query, search.writer, research.researcher, research.writer, judge.review]
+          description: "A role word. The old names (`chat.manual`, `chat.auto`, `search.query`, `search.writer`, `research.researcher`, `research.writer`, `judge.review` and the other earlier job names) are accepted as aliases of the role that replaced them."
+          enum: [chat, writer, worker, planner, judge, decider]
+          x-aliases-accepted: true
     put:
       operationId: putRolePin
       summary: Pin an approved model to a role.
-      description: "The model has to be in the approved catalog (`model_not_approved` otherwise). The change is recorded in the auditor (refused with 503 if it cannot be), and the gateway has the pin within a moment."
+      description: "The model has to be in the approved catalog (`model_not_approved` otherwise). `weight` is a whole number of one or more (default 1, `bad_request` otherwise); it is stored, but the gateway uses a role's single model for now. The change is recorded in the auditor (refused with 503 if it cannot be), and the gateway has the pin within a moment."
       security:
         - adminSession: []
         - adminApiKey: []
@@ -2369,7 +2373,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     Conflict:
-      description: The request conflicts with the current state (`conflict`, `api_key_exists`).
+      description: The request conflicts with the current state (`conflict`, `api_key_exists`, `feature_needs_tool`, `tool_needed_by_feature`).
       content:
         application/problem+json:
           schema:
@@ -2503,6 +2507,8 @@ components:
           - tool_result_too_large
           - tool_upstream_failed
           - fetch_refused
+          - feature_needs_tool
+          - tool_needed_by_feature
           - internal
     PasswordBody:
       type: object
@@ -2713,13 +2719,17 @@ components:
           type: string
         model:
           type: string
+        weight:
+          type: integer
+          minimum: 1
+          default: 1
     RolePinRow:
       type: object
       required: [role, pin, approved]
       properties:
         role:
           type: string
-          enum: [chat.manual, search.query, search.writer, research.researcher, research.writer, judge.review]
+          enum: [chat, writer, worker, planner, judge, decider]
         pin:
           oneOf:
             - $ref: '#/components/schemas/RolePin'
@@ -3182,21 +3192,36 @@ components:
         quick_search_enabled:
           type: boolean
           description: >-
-            Whether quick search is on for everyone, apart from the kill switch. On by default. While off, the gateway refuses
+            Whether quick search is on for everyone, apart from the kill switch. On by default once the tools it needs (`search`,
+            `fetch`) are on, so a fresh install reads off until they are; a saved value wins. While off, the gateway refuses
             quick search approvals (`503 quick_search_disabled`), the server answers a web search message without searching and says
             so, and `GET /client/v1/settings` reports `web_search` false. Each user's own permission to search is separate. A save
-            that leaves it out keeps it; the change is audited.
+            that leaves it out keeps it; a value equal to what it reads is not stored, so it keeps following its tools; a change
+            is audited.
         research_enabled:
           type: boolean
           description: >-
-            Whether research reports are on for everyone, apart from the kill switch and quick search. On by default. While off, the
+            Whether research reports are on for everyone, apart from the kill switch and quick search. On by default once the tools it
+            needs (`search`, `fetch`) are on, so a fresh install reads off until they are; a saved value wins. While off, the
             gateway refuses research approvals and decisions (`503 research_disabled`) and the server answers without research.
-            A save that leaves it out keeps it; the change is audited.
+            A save that leaves it out keeps it; a value equal to what it reads is not stored, so it keeps following its tools; a
+            change is audited.
         canary_enabled:
           type: boolean
           description: >-
             Whether the gateway plants the context canary in long conversations, near a provider's context limit. On by default.
             A save that leaves it out keeps it; the change is audited.
+        tools:
+          type: object
+          description: >-
+            Whether each built-in tool is on, by its manifest name (`search`, `fetch`). Every tool is off until turned on; an install
+            upgraded with an admin password keeps both on. Always present when read, with every tool. A save names the tools to
+            change and the rest keep their state; an unknown name is refused (400). While a feature (`quick_search_enabled`,
+            `research_enabled`) is being turned on, a tool it needs must be on (409 `feature_needs_tool`), and a tool cannot be
+            turned off while a feature that needs it is on (409 `tool_needed_by_feature`). Only a change is checked, so a save that
+            sends back what it read is accepted. Each change is audited and pushed to the MCP front and the server.
+          additionalProperties:
+            type: boolean
     NetworkInput:
       type: object
       required: [tls_enabled, hostname, admin_cidr, acme_staging]

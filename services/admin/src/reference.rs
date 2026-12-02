@@ -36,6 +36,7 @@ pub const SETTING_ANCHORS: &[(&str, &str)] = &[
     ("settings/providers#model-for-each-job", "roles-title"),
     ("settings/people#users", "users-title"),
     ("settings/people#paired-clients", "clients-title"),
+    ("settings/mcp#tools", "mcp-tools-title"),
     ("settings/mcp#tool-permissions", "mcp-perms-title"),
     ("settings/mcp#front-status", "mcp-front-title"),
     ("settings/mcp#approval-key", "mcp-key-title"),

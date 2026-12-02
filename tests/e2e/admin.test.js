@@ -133,7 +133,7 @@ async function runViewport(viewport) {
   });
   // A stand-in for the MCP gateway's front (admin listener): GET /status and PUT /config, as the admin's link calls them. It keeps the last
   // config it was given and answers the version the admin computes (the first 8 bytes of the SHA-256 of the config in the front's field order).
-  const FRONT_FIELDS = ['fetch_max_bytes', 'fetch_timeout_secs', 'fetch_redirects', 'tool_call_timeout_secs', 'one_time_id_window_secs', 'search_results', 'remembered_urls', 'tool_result_max_bytes', 'approval_public_key', 'approval_key_version', 'permissions'];
+  const FRONT_FIELDS = ['fetch_max_bytes', 'fetch_timeout_secs', 'fetch_redirects', 'tool_call_timeout_secs', 'one_time_id_window_secs', 'search_results', 'remembered_urls', 'tool_result_max_bytes', 'approval_public_key', 'approval_key_version', 'permissions', 'tools'];
   const frontState = { config: null, version: null };
   const frontPort = await freePort();
   front = http.createServer((req, res) => {
@@ -802,20 +802,23 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     assert.match(await defaultModel(), /\/mock-model-2$/, 'discarding goes back to what is saved');
     assert.equal(await page.isHidden('#catalog-form-save-bar'), true);
   });
-  await step('A model is pinned to a job, saved, and cleared again', async () => {
-    const row = 'tr[data-role="search.query"]';
-    assert.equal(await page.locator('#roles tr').count(), 6, 'one row per job');
-    assert.match(await page.innerText(row), /None/);
+  await step('A model is pinned to a role with a weight, saved, and cleared again; a role with no pin says it needs a model', async () => {
+    const row = 'tr[data-role="worker"]';
+    assert.equal(await page.locator('#roles tr').count(), 6, 'one row per role');
+    assert.deepEqual(await page.$$eval('#roles tr', (rs) => rs.map((r) => r.dataset.role)), ['chat', 'writer', 'worker', 'planner', 'judge', 'decider']);
+    assert.match(await page.innerText(row), /Needs a model/);
     assert.equal(await page.isDisabled(row + ' button >> text=Clear'), true, 'nothing to clear yet');
     await page.selectOption(row + ' select', { index: 1 });
+    await page.fill(row + ' input[type=number]', '3');
     await page.click(row + ' button >> text=Save');
-    await page.waitForFunction(() => /mock-model/.test(document.querySelector('tr[data-role="search.query"] td:nth-child(2)').textContent));
+    await page.waitForFunction(() => /mock-model/.test(document.querySelector('tr[data-role="worker"] td:nth-child(2)').textContent));
     assert.doesNotMatch(await page.innerText(row + ' td:nth-child(2)'), /Not approved/);
     await page.reload();
     await page.waitForSelector(row + ' code');
     assert.match(await page.innerText(row + ' td:nth-child(2)'), /mock-model/, 'the pin persisted');
+    assert.equal(await page.inputValue(row + ' input[type=number]'), '3', 'the weight persisted');
     await page.click(row + ' button >> text=Clear');
-    await page.waitForFunction(() => /None/.test(document.querySelector('tr[data-role="search.query"] td:nth-child(2)').textContent));
+    await page.waitForFunction(() => /Needs a model/.test(document.querySelector('tr[data-role="worker"] td:nth-child(2)').textContent));
   });
   await step('Test sends a message through the provider and shows success', async () => {
     await page.click('tr[data-name="mock"] [data-action="test"]');
@@ -1474,6 +1477,15 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     await page.waitForFunction(() => /No search yet/.test(document.querySelector('#search-searxng-state').textContent));
     assert.ok(await page.locator('#search-engines tr').count() > 0, 'the engines are listed');
     await page.waitForFunction(() => /^The last \d+ days/.test(document.querySelector('#search-usage-note').textContent) && document.querySelector('#search-usage-days tr'));
+    // A fresh install has every tool off, so a feature with no row of its own reads off too (plan E3.3).
+    const s0 = (await adminJson('GET', '/api/admin/v1/settings')).body;
+    assert.deepEqual(s0.tools, { fetch: false, search: false });
+    assert.equal(s0.quick_search_enabled, false);
+    assert.equal(await page.isChecked('#search-on'), false);
+    // Turning the tools on (the feature switches left out) turns the features on with them.
+    assert.equal((await adminJson('PUT', '/api/admin/v1/settings', { system_prompt: s0.system_prompt, display: s0.display, tools: { search: true, fetch: true } })).status, 204);
+    await openPage('search');
+    await page.waitForSelector('#search-limits-quick tr[data-limit]');
     assert.equal(await page.isChecked('#search-on'), true);
     for (const on of [false, true]) {
       const put = page.waitForResponse((r) => r.url().endsWith('/api/admin/v1/settings') && r.request().method() === 'PUT');
@@ -3415,6 +3427,14 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
       providers: [{ id: 'p1', name: 'Main' }], catalog: { models: [{ provider_id: 'p1', model: 'm' }], default: 'p1/m' }, users: [{ id: 'u1', name: 'Ann' }],
       clients: [{ id: 'c1' }], 'backup/schedule': { enabled: true, destination: { path: '/b', writable: true, problem: null, same_disk: false, files: [] }, last_success_at: 100, drill_due: false },
       network: { tls_enabled: false, hostname: '' }, // plain HTTP with no host name is fine: no row
+      roles: [
+        { role: 'chat', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
+        { role: 'writer', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
+        { role: 'worker', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
+        { role: 'planner', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
+        { role: 'judge', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
+        { role: 'decider', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
+      ],
     };
     let fake = clean;
     let setup = healthy;
@@ -3422,7 +3442,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
       const real = await (await route.fetch()).json();
       await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...real, ...fake }) });
     });
-    await page.route(/\/api\/admin\/v1\/(providers|catalog|users|clients|backup\/schedule|network)$/, async (route) => {
+    await page.route(/\/api\/admin\/v1\/(providers|catalog|users|clients|backup\/schedule|network|roles)$/, async (route) => {
       if (route.request().method() !== 'GET') { await route.continue(); return; }
       const key = new URL(route.request().url()).pathname.replace('/api/admin/v1/', '');
       await route.fulfill({ contentType: 'application/json', body: JSON.stringify(setup[key]) });
@@ -3528,7 +3548,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
           const real = await (await route.fetch()).json();
           await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...real, ...fake }) });
         });
-        await ap.route(/\/api\/admin\/v1\/(providers|catalog|users|clients|backup\/schedule|network)$/, async (route) => {
+        await ap.route(/\/api\/admin\/v1\/(providers|catalog|users|clients|backup\/schedule|network|roles)$/, async (route) => {
           const key = new URL(route.request().url()).pathname.replace('/api/admin/v1/', '');
           await route.fulfill({ contentType: 'application/json', body: JSON.stringify(setup[key]) });
         });
@@ -3540,7 +3560,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
       } finally { await axeCtx.close(); }
     } finally {
       await page.unroute('**/api/admin/v1/status');
-      await page.unroute(/\/api\/admin\/v1\/(providers|catalog|users|clients|backup\/schedule|network)$/);
+      await page.unroute(/\/api\/admin\/v1\/(providers|catalog|users|clients|backup\/schedule|network|roles)$/);
     }
   });
   await step('home: numbers with units right-aligned, the usage chart with a one-line summary and a hidden table of the same values, summaries that link, and greyed items that Tab reaches', async () => {
@@ -3559,9 +3579,17 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
       clients: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }],
       'backup/schedule': { enabled: true, destination: { path: '/b', writable: true, problem: null, same_disk: false, files: [] }, last_success_at: now - 7200, next_run_at: now + 7200, drill_due: false, missed: false },
       network: { tls_enabled: false, hostname: '' },
+      roles: [
+        { role: 'chat', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
+        { role: 'writer', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
+        { role: 'worker', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
+        { role: 'planner', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
+        { role: 'judge', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
+        { role: 'decider', pin: { provider_id: 'p1', model: 'm', weight: 1 }, approved: true },
+      ],
     };
     const services = { services: [{ name: 'server', state: 'running' }, { name: 'auditor', state: 'exited' }] };
-    const setupRe = /\/api\/admin\/v1\/(providers|catalog|users|clients|backup\/schedule|network)$/;
+    const setupRe = /\/api\/admin\/v1\/(providers|catalog|users|clients|backup\/schedule|network|roles)$/;
     const install = async (target) => {
       await target.route(setupRe, async (route) => {
         if (route.request().method() !== 'GET') { await route.continue(); return; }

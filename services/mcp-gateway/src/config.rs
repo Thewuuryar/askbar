@@ -4,6 +4,7 @@
 use crate::permissions::{self, Permissions};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use tetera_proto::mcp::*;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,6 +29,9 @@ pub struct Config {
     /// Per user, the tools held. A user with no entry holds none (ADR 0019).
     #[serde(default)]
     pub permissions: Permissions,
+    /// Whether each tool is on, by name (plan E3.3). Carried and hashed; nothing reads it yet (E3.4). Absent in an older push: none.
+    #[serde(default)]
+    pub tools: BTreeMap<String, bool>,
     /// The PII settings the front will apply (plan PII-P2.6); left out of the hash while default. Absent in an older push: off.
     #[serde(default, skip_serializing_if = "tetera_proto::pii::PiiConfig::is_default")]
     pub pii: tetera_proto::pii::PiiConfig,
@@ -51,6 +55,7 @@ impl Default for Config {
             approval_public_key: None,
             approval_key_version: 0,
             permissions: Default::default(),
+            tools: Default::default(),
             pii: Default::default(),
         }
     }

@@ -145,6 +145,7 @@ fn snapshot() -> Snapshot {
         quick_search_enabled: true,
         task_limits: Default::default(),
         research_enabled: true,
+        tools: Default::default(),
         generation_timeout_secs: 300,
         history_turns: 0,
         audit_public_key: None,
@@ -295,9 +296,9 @@ async fn other_invalid_snapshots_are_rejected_and_the_endpoint_needs_the_token()
     let mut dupes = snapshot();
     dupes.providers.push(provider("p1"));
     assert_eq!(s.put(&serde_json::to_value(dupes).unwrap(), Some(TOKEN)).await.0, 400);
-    let mut kind = snapshot();
-    kind.providers[0].kind = "gopher".into();
-    assert_eq!(s.put(&serde_json::to_value(kind).unwrap(), Some(TOKEN)).await.0, 400);
+    let mut kind = serde_json::to_value(snapshot()).unwrap();
+    kind["providers"][0]["type"] = "gopher".into();
+    assert_eq!(s.put(&kind, Some(TOKEN)).await.0, 400);
     let mut disp = snapshot();
     disp.display.width = 5;
     assert_eq!(s.put(&serde_json::to_value(disp).unwrap(), Some(TOKEN)).await.0, 400);

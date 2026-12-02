@@ -76,11 +76,11 @@
       <div class="sect-head">
         {% call c::section_title("roles-title", "Model for each job", "settings/providers#model-for-each-job") %}{% endcall %}
       </div>
-      <p class="hint">Each job uses the one approved model pinned to it. A job with no model pinned is refused. Put the judge on a provider other than the researchers' if you can; this is a hint, nothing is enforced. There is no backup pin in this version.</p>
+      <p class="hint">Each of the six roles uses the one approved model pinned to it. A role that needs a model is refused until you choose one. The weight is kept for choosing among several models later; for now the gateway uses a role's single model. Put the judge on a provider other than the worker's if you can; this is a hint, nothing is enforced. There is no backup pin in this version.</p>
       <div class="table-wrap">
         <table class="table" id="roles-table">
           <caption class="visually-hidden">Model for each job</caption>
-          <thead><tr><th scope="col">Job</th><th scope="col">Pinned model</th><th scope="col">Choose</th><th scope="col" class="actions"><span class="visually-hidden">Actions</span></th></tr></thead>
+          <thead><tr><th scope="col">Role</th><th scope="col">Pinned model</th><th scope="col">Choose</th><th scope="col">Weight</th><th scope="col" class="actions"><span class="visually-hidden">Actions</span></th></tr></thead>
           <tbody id="roles"></tbody>
         </table>
       </div>

@@ -15,6 +15,7 @@ pub mod decide;
 pub mod egress;
 pub mod gateway;
 pub mod links;
+pub mod manifest;
 pub mod mcp;
 pub mod paths;
 pub mod pii;
@@ -134,7 +135,7 @@ pub struct SnapshotProvider {
     pub id: String,
     pub name: String,
     #[serde(rename = "type")]
-    pub kind: String,
+    pub kind: ProviderKind,
     #[serde(default)]
     pub base_url: String,
     pub model: String,
@@ -170,6 +171,31 @@ pub enum Billing {
     Metered,
     /// A flat plan; tokens cost nothing extra.
     Subscription,
+}
+
+/// The API a provider speaks. On the wire and in the admin's database it is `openai` or `anthropic`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProviderKind {
+    /// Any OpenAI-compatible `/chat/completions` endpoint.
+    OpenAi,
+    /// The Anthropic Messages API.
+    Anthropic,
+}
+
+impl ProviderKind {
+    /// The wire word, for a database parameter.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ProviderKind::OpenAi => "openai",
+            ProviderKind::Anthropic => "anthropic",
+        }
+    }
+
+    /// The kind a wire word names, for a database column.
+    pub fn parse(s: &str) -> Option<ProviderKind> {
+        [ProviderKind::OpenAi, ProviderKind::Anthropic].into_iter().find(|k| k.as_str() == s)
+    }
 }
 
 /// A user, as the admin pushes it.
@@ -255,6 +281,9 @@ pub struct Snapshot {
     /// Whether research is on for everyone (plan P5B.1). Absent in an older snapshot: on.
     #[serde(default = "default_true")]
     pub research_enabled: bool,
+    /// Whether each built-in tool is on, by its manifest name (plan E3.3). A tool with no entry is off; absent in an older snapshot: none on.
+    #[serde(default)]
+    pub tools: std::collections::BTreeMap<String, bool>,
     /// Seconds a generation may run before it is stopped (30 to 3600). Read when it starts.
     #[serde(default = "default_generation_timeout_secs")]
     pub generation_timeout_secs: u32,
@@ -872,6 +901,18 @@ mod tests {
     }
 
     #[test]
+    fn a_provider_kind_is_its_wire_word_and_nothing_else() {
+        for (k, word) in [(ProviderKind::OpenAi, "openai"), (ProviderKind::Anthropic, "anthropic")] {
+            assert_eq!((k.as_str(), ProviderKind::parse(word)), (word, Some(k)));
+            assert_eq!(serde_json::to_string(&k).unwrap(), format!("\"{word}\""));
+            assert_eq!(serde_json::from_str::<ProviderKind>(&format!("\"{word}\"")).unwrap(), k);
+        }
+        assert_eq!(ProviderKind::parse("gopher"), None);
+        assert!(serde_json::from_str::<ProviderKind>("\"gopher\"").is_err());
+        assert!(serde_json::from_str::<SnapshotProvider>(r#"{"id":"p","name":"n","type":"gopher","model":"m"}"#).is_err());
+    }
+
+    #[test]
     fn a_snapshot_stored_with_a_fallback_order_still_parses_and_drops_it() {
         let s: Snapshot =
             serde_json::from_str(r#"{"version":3,"audit_retention_days":30,"default_provider_id":"p1","fallback_order":["p2"]}"#).unwrap();
@@ -889,7 +930,7 @@ mod tests {
         s.providers.push(SnapshotProvider {
             id: "p".into(),
             name: "n".into(),
-            kind: "openai".into(),
+            kind: ProviderKind::OpenAi,
             base_url: String::new(),
             model: "m".into(),
             max_tokens: Some(1),
