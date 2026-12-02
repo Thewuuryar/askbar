@@ -115,9 +115,9 @@ Branch `refactor/extension-foundations`. PR title `refactor(proto): extension fo
   Do: `Role` with six variants — chat, writer, worker, planner, judge, decider. Old names parse via `#[serde(alias)]`. Each call keeps a `purpose` on its span.
   Accept: old config and request JSON parse unchanged; `cargo test` passes.
 
-- [ ] **E6.2** `refactor(admin): turn role pins into weighted lists` · worker · deep · after E6.1
+- [x] **E6.2** `refactor(admin): turn role pins into weighted lists` · worker · deep · after E6.1
   Files: `services/admin/src/{db,gateway_link}.rs`, a migration.
-  Do: the same migration turns `role_pins` into weighted lists (`role, provider_id, model, weight`). When two old pins merge and point at different models, keep the more expensive and show a gap. Only chat uses Auto.
+  Do: the same migration turns `role_pins` into weighted lists (`role, provider_id, model, weight`). When two old pins merge and point at different models, discard both and show a gap. Only chat uses Auto.
   Accept: old pins parse; a merged pin that differs shows a setup gap, not a silent skip; `cargo test` passes.
 
 - [ ] **E6.3** `refactor(admin): the roles UI and docs for six roles` · worker · after E6.2

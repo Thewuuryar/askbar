@@ -492,14 +492,21 @@
     { key: 'no-backup-yet', test: (d) => d.schedule && d.schedule.enabled && !d.schedule.last_success_at, text: 'No backup has been made yet.', fix: 'Open Backup', href: '/admin/backup/' },
     { key: 'drill-due', test: (d) => d.schedule && d.schedule.enabled && d.schedule.drill_due, text: 'A restore drill is due: restore a backup into a throwaway install to be sure it works.', fix: 'Open Backup', href: '/admin/backup/' },
     { key: 'no-hostname', test: (d) => d.network && d.network.tls_enabled && !d.network.hostname, text: 'HTTPS is on but no host name is set.', fix: 'Open Network', href: '/admin/network/#n-host' },
+    { key: 'role-worker-no-model', test: (d) => !hasRolePin(d, 'worker'), text: 'Role worker needs a model chosen.', fix: 'Choose model', href: '/admin/roles/' },
+    { key: 'role-writer-no-model', test: (d) => !hasRolePin(d, 'writer'), text: 'Role writer needs a model chosen.', fix: 'Choose model', href: '/admin/roles/' },
   ];
   const setupGapItems = (data) => SETUP_GAPS.filter((g) => g.test(data)).map((g) => ({ key: 'gap-' + g.key, severity: 'warning', source: 'setup', text: g.text, fix: g.fix, href: g.href }));
+
+  const ROLE_OF = { 'chat.manual': 'chat', 'search.query': 'worker', 'search.writer': 'writer', 'research.researcher': 'worker', 'research.writer': 'writer', 'judge.review': 'judge' };
+  function hasRolePin(data, role) {
+    return data.roles && data.roles.some((r) => ROLE_OF[r.role] === role && r.pin);
+  }
 
   // Reads of the setup answers; a refusal (an answer with a status) leaves that part null, a lost connection throws so
   // ui.live backs off and shows "Reconnecting…".
   const GAP_READS = {
     providers: '/api/admin/v1/providers', catalog: '/api/admin/v1/catalog', users: '/api/admin/v1/users', clients: '/api/admin/v1/clients',
-    schedule: '/api/admin/v1/backup/schedule', network: '/api/admin/v1/network',
+    schedule: '/api/admin/v1/backup/schedule', network: '/api/admin/v1/network', roles: '/api/admin/v1/roles',
   };
   // Home reads the same answers for its summaries, plus the stats of the window and the services (the menu's health data).
   // The range of the figures and the chart, in days: one of HOME_STATS_RANGE_DAYS, from the address (?range=) or the default.

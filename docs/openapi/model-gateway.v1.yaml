@@ -850,11 +850,16 @@ components:
           description: The catalog's default, `provider/model`. Present exactly when the catalog is not empty, and one of its models.
         role_pins:
           type: object
-          description: The model each purpose uses, `provider/model`, keyed by the old role name (plan W4.1; plan E6.2 re-keys it to the six roles). Left out while empty.
+          description: The model each role uses (plan E6.2), keyed by the six role names. Each entry gives the provider id, the model name and a weight. Old purpose-keyed entries still parse and are mapped to their role. Left out while empty.
           additionalProperties:
-            type: string
+            type: object
+            required: [provider_id, model]
+            properties:
+              provider_id: {type: string}
+              model: {type: string}
+              weight: {type: integer, default: 1}
           propertyNames:
-            enum: [chat.manual, search.query, search.writer, research.researcher, research.writer, judge.review]
+            enum: [chat, worker, writer, planner, judge, decider]
     CatalogEntry:
       type: object
       required: [provider_id, model]

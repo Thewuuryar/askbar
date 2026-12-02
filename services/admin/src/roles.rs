@@ -1,8 +1,7 @@
-//! The model pinned to each role (plan W4.2, P5B.3): each of the six `Purpose`s, the old role names, uses one approved
-//! model; plan E6.2 re-keys the pins to the six `Role`s. The pins go to `model-gateway` in `PUT /config` (`role_pins`),
-//! which uses them for a request that names a role. A pin
-//! whose model is no longer approved stays listed, marked not approved, and is not pushed. Each change is an audited admin
-//! action (role and `provider/model`, no more), refused when the record cannot be appended.
+//! The model pinned to each role (plan W4.2, P5B.3, E6.2): each of the six `Role`s uses one approved model. The pins go to
+//! `model-gateway` in `PUT /config` (`role_pins`), which uses them for a request that names a role. A pin whose model is no
+//! longer approved stays listed, marked not approved, and is not pushed. Each change is an audited admin action (role and
+//! `provider/model`, no more), refused when the record cannot be appended.
 
 use crate::web::{err, Failure};
 use crate::AdminState;
@@ -11,10 +10,11 @@ use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use tetera_proto::gateway::Purpose;
+use tetera_proto::gateway::{Purpose, Role, WeightedPin};
 use tetera_proto::{CatalogEntry, ErrorCode};
 
-/// Every role, in the order the page lists them.
+/// Every role, in the order the page lists them. The admin API still speaks the old purpose names so the UI keeps working
+/// until E6.3; the DB stores the new role names.
 const ROLES: [Purpose; 6] = [
     Purpose::ChatManual,
     Purpose::SearchQuery,
@@ -25,6 +25,10 @@ const ROLES: [Purpose; 6] = [
 ];
 
 fn name(r: Purpose) -> String {
+    serde_json::to_value(r).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
+}
+
+fn role_name(r: Role) -> String {
     serde_json::to_value(r).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
 }
 
@@ -56,18 +60,24 @@ fn approved(conn: &Connection, p: &Pin) -> rusqlite::Result<bool> {
     Ok(crate::catalog::read(conn)?.models.contains(&CatalogEntry { provider_id: p.provider_id.clone(), model: p.model.clone() }))
 }
 
-fn saved(conn: &Connection) -> rusqlite::Result<BTreeMap<String, Pin>> {
-    conn.prepare("SELECT role, provider_id, model FROM role_pins")?
-        .query_map([], |r| Ok((r.get(0)?, Pin { provider_id: r.get(1)?, model: r.get(2)? })))?
-        .collect()
+fn saved(conn: &Connection) -> rusqlite::Result<BTreeMap<Role, Pin>> {
+    let mut stmt = conn.prepare("SELECT role, provider_id, model FROM role_pins")?;
+    let rows = stmt
+        .query_map([], |r| {
+            let role: String = r.get(0)?;
+            let role = serde_json::from_value::<Role>(role.into())
+                .map_err(|e| rusqlite::Error::FromSql(rusqlite::types::FromSqlError::Other(Box::new(e))))?;
+            Ok((role, Pin { provider_id: r.get(1)?, model: r.get(2)? }))
+        })?;
+    rows.collect()
 }
 
 /// The pins the gateway is given, `provider/model` per role: only those whose model is still approved.
-pub fn pushed(conn: &Connection) -> rusqlite::Result<BTreeMap<Purpose, String>> {
+pub fn pushed(conn: &Connection) -> rusqlite::Result<BTreeMap<Role, WeightedPin>> {
     let mut out = BTreeMap::new();
     for (role, pin) in saved(conn)? {
-        if let (Ok(role), true) = (parse(&role), approved(conn, &pin)?) {
-            out.insert(role, tetera_proto::model_id(&pin.provider_id, &pin.model));
+        if approved(conn, &pin)? {
+            out.insert(role, WeightedPin { provider_id: pin.provider_id, model: pin.model, weight: 1 });
         }
     }
     Ok(out)
@@ -80,7 +90,7 @@ pub async fn list(State(state): St) -> Result<Json<Vec<RoleRow>>, Failure> {
     let mut pins = saved(conn).map_err(internal)?;
     let mut rows = Vec::new();
     for r in ROLES {
-        let pin = pins.remove(&name(r));
+        let pin = pins.remove(&r.role());
         let approved = match &pin {
             Some(p) => approved(conn, p).map_err(internal)?,
             None => false,
@@ -110,10 +120,11 @@ pub async fn put(
             "That model is not approved. Approve it under Providers first.",
         ));
     }
+    // E6.2 keeps one pin per role; clear any existing pin before saving the new one.
+    conn.execute("DELETE FROM role_pins WHERE role = ?1", [role_name(r.role())]).map_err(internal)?;
     conn.execute(
-        "INSERT INTO role_pins (role, provider_id, model) VALUES (?1, ?2, ?3)
-         ON CONFLICT(role) DO UPDATE SET provider_id = excluded.provider_id, model = excluded.model",
-        params![name(r), pin.provider_id, pin.model],
+        "INSERT INTO role_pins (role, provider_id, model, weight) VALUES (?1, ?2, ?3, 1)",
+        params![role_name(r.role()), pin.provider_id, pin.model],
     )
     .map_err(internal)?;
     drop(db);
@@ -133,7 +144,13 @@ pub async fn delete(
     if let Some(axum::Extension(n)) = &notes {
         n.add("role", name(r).into());
     }
-    let gone = state.db.lock().await.conn().execute("DELETE FROM role_pins WHERE role = ?1", [name(r)]).map_err(internal)?;
+    let gone = state
+        .db
+        .lock()
+        .await
+        .conn()
+        .execute("DELETE FROM role_pins WHERE role = ?1", [role_name(r.role())])
+        .map_err(internal)?;
     if gone == 0 {
         return Err(err(StatusCode::NOT_FOUND, "That role has no pin."));
     }

@@ -3415,6 +3415,14 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
       providers: [{ id: 'p1', name: 'Main' }], catalog: { models: [{ provider_id: 'p1', model: 'm' }], default: 'p1/m' }, users: [{ id: 'u1', name: 'Ann' }],
       clients: [{ id: 'c1' }], 'backup/schedule': { enabled: true, destination: { path: '/b', writable: true, problem: null, same_disk: false, files: [] }, last_success_at: 100, drill_due: false },
       network: { tls_enabled: false, hostname: '' }, // plain HTTP with no host name is fine: no row
+      roles: [
+        { role: 'chat.manual', pin: { provider_id: 'p1', model: 'm' }, approved: true },
+        { role: 'search.query', pin: { provider_id: 'p1', model: 'm' }, approved: true },
+        { role: 'search.writer', pin: { provider_id: 'p1', model: 'm' }, approved: true },
+        { role: 'research.researcher', pin: { provider_id: 'p1', model: 'm' }, approved: true },
+        { role: 'research.writer', pin: { provider_id: 'p1', model: 'm' }, approved: true },
+        { role: 'judge.review', pin: { provider_id: 'p1', model: 'm' }, approved: true },
+      ],
     };
     let fake = clean;
     let setup = healthy;
@@ -3422,7 +3430,7 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
       const real = await (await route.fetch()).json();
       await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...real, ...fake }) });
     });
-    await page.route(/\/api\/admin\/v1\/(providers|catalog|users|clients|backup\/schedule|network)$/, async (route) => {
+    await page.route(/\/api\/admin\/v1\/(providers|catalog|users|clients|backup\/schedule|network|roles)$/, async (route) => {
       if (route.request().method() !== 'GET') { await route.continue(); return; }
       const key = new URL(route.request().url()).pathname.replace('/api/admin/v1/', '');
       await route.fulfill({ contentType: 'application/json', body: JSON.stringify(setup[key]) });

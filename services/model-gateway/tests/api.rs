@@ -15,7 +15,7 @@ use tetera_audit::{AuditDb, Recorder};
 use tetera_auditor::{disk::FreeSpace, Auditor, Limits};
 use tetera_model_gateway::{admin_links, admin_router, server_links, server_router, Gateway};
 use tetera_proto::audit::{SpanKind, SpanStart};
-use tetera_proto::gateway::{ChatEvent, ChatMessage, ChatRequest, FailureClass, GatewayConfig, GatewayProvider, Purpose};
+use tetera_proto::gateway::{ChatEvent, ChatMessage, ChatRequest, FailureClass, GatewayConfig, GatewayProvider, Purpose, Role, WeightedPin};
 use tetera_proto::{model_id, AuditKey, CatalogEntry, ModelList, SseParser};
 use tetera_service::audit_client::AuditClient;
 use tetera_service::restart::Restarter;
@@ -1359,7 +1359,7 @@ async fn a_request_with_a_role_uses_the_pinned_model_and_its_spans_carry_the_rol
     let rig = rig().await;
     let mut cfg = config(&rig, 1, &[("p", "m")]);
     cfg.catalog.push(CatalogEntry { provider_id: "p".into(), model: "m-pinned".into() });
-    cfg.role_pins.insert(Purpose::SearchQuery, "p/m-pinned".into());
+    cfg.role_pins.insert(Role::Worker, WeightedPin { provider_id: "p".into(), model: "m-pinned".into(), weight: 1 });
     assert_eq!(rig.push(&cfg).await.status(), 200);
 
     // The pin wins over the model the request names; the turn and the attempt record the role.
@@ -1679,8 +1679,8 @@ fn task_req(rig: &Rig, generation: &str, role: Purpose) -> ChatRequest {
 async fn a_task_at_its_cap_is_refused_with_no_call_and_other_roles_and_tasks_are_not_counted() {
     let rig = rig().await;
     let mut cfg = config(&rig, 1, &[("p", "m")]);
-    cfg.role_pins.insert(Purpose::ResearchResearcher, "p/m".into());
-    cfg.role_pins.insert(Purpose::ChatManual, "p/m".into());
+    cfg.role_pins.insert(Role::Worker, WeightedPin { provider_id: "p".into(), model: "m".into(), weight: 1 });
+    cfg.role_pins.insert(Role::Chat, WeightedPin { provider_id: "p".into(), model: "m".into(), weight: 1 });
     cfg.task_limits.token_cap = 20_000;
     assert_eq!(rig.push(&cfg).await.status(), 200);
     assert_eq!(status_of(&rig).await["task_cap_75"], 0);
@@ -1863,7 +1863,7 @@ impl Rig {
 async fn judge_rig(tweak: impl FnOnce(&mut GatewayConfig)) -> Rig {
     let rig = rig().await;
     let mut cfg = config(&rig, 1, &[("p", "m"), ("bad", "m-fail")]);
-    cfg.role_pins.insert(Purpose::JudgeReview, "p/m".into());
+    cfg.role_pins.insert(Role::Judge, WeightedPin { provider_id: "p".into(), model: "m".into(), weight: 1 });
     tweak(&mut cfg);
     assert_eq!(rig.push(&cfg).await.status(), 200);
     rig
@@ -1927,7 +1927,7 @@ async fn an_unpinned_judge_is_role_not_pinned_and_no_provider_is_called() {
 #[tokio::test]
 async fn a_provider_error_an_over_cap_task_a_pause_and_the_kill_switch_are_problems_not_verdicts() {
     let rig = judge_rig(|c| {
-        c.role_pins.insert(Purpose::JudgeReview, "bad/m-fail".into());
+        c.role_pins.insert(Role::Judge, WeightedPin { provider_id: "bad".into(), model: "m-fail".into(), weight: 1 });
     })
     .await;
     let (s, b) = rig.judge("task-pe", "user1", r#"{"verdict":"approve"}"#).await;

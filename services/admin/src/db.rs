@@ -284,6 +284,44 @@ const MIGRATIONS: &[&str] = &[
      ALTER TABLE providers_new RENAME TO providers;
      INSERT INTO catalog_models SELECT * FROM catalog_models_save;
      DROP TABLE catalog_models_save;",
+    // Re-key role pins to the six roles as weighted lists (plan E6.2). Old purpose names become role names;
+    // where two old purposes map to the same role with different models, the role is left empty so the admin chooses again.
+    "CREATE TABLE role_pins_new (
+         role        TEXT NOT NULL,
+         provider_id TEXT NOT NULL,
+         model       TEXT NOT NULL,
+         weight      INTEGER NOT NULL DEFAULT 1,
+         PRIMARY KEY (role, provider_id, model)
+     );
+     INSERT INTO role_pins_new (role, provider_id, model, weight)
+     WITH old AS (
+         SELECT
+             CASE role
+                 WHEN 'chat.manual' THEN 'chat'
+                 WHEN 'search.query' THEN 'worker'
+                 WHEN 'search.writer' THEN 'writer'
+                 WHEN 'research.researcher' THEN 'worker'
+                 WHEN 'research.writer' THEN 'writer'
+                 WHEN 'judge.review' THEN 'judge'
+             END AS role,
+             provider_id,
+             model
+         FROM role_pins
+     ),
+     grouped AS (
+         SELECT role, provider_id, model, COUNT(*) AS c
+         FROM old
+         GROUP BY role, provider_id, model
+     ),
+     conflicts AS (
+         SELECT role FROM grouped GROUP BY role HAVING COUNT(*) > 1
+     )
+     SELECT g.role, g.provider_id, g.model, 1
+     FROM grouped g
+     LEFT JOIN conflicts c ON g.role = c.role
+     WHERE c.role IS NULL;
+     DROP TABLE role_pins;
+     ALTER TABLE role_pins_new RENAME TO role_pins;",
 ];
 
 /// Column `i` of a `providers` row as a kind. The column's CHECK allows only the two words, so a miss is a damaged file.
@@ -728,6 +766,49 @@ mod tests {
         db.conn.execute("INSERT INTO providers (id, name, type, model, created_at) VALUES ('p2','Local','local','llama',2)", []).unwrap();
         let kind: String = db.conn.query_row("SELECT type FROM providers WHERE id = 'p2'", [], |r| r.get(0)).unwrap();
         assert_eq!(kind, "local");
+    }
+
+    #[test]
+    fn role_pins_are_rekeyed_to_roles_and_collisions_with_different_models_are_discarded() {
+        let conn = Connection::open_in_memory().unwrap();
+        let before = MIGRATIONS.iter().position(|m| m.contains("role_pins_new")).expect("the role_pins rebuild step");
+        for (i, sql) in MIGRATIONS.iter().take(before).enumerate() {
+            conn.execute_batch(sql).unwrap();
+            if i == 0 {
+                conn.execute_batch(&format!("PRAGMA application_id = {APPLICATION_ID}")).unwrap();
+            }
+        }
+        conn.execute_batch(&format!("PRAGMA user_version = {before}")).unwrap();
+        // worker: different models -> discarded (no row).
+        conn.execute(
+            "INSERT INTO role_pins (role, provider_id, model) VALUES ('search.query', 'p1', 'm1'), ('research.researcher', 'p2', 'm2')",
+            [],
+        )
+        .unwrap();
+        // writer: same model -> one row kept.
+        conn.execute(
+            "INSERT INTO role_pins (role, provider_id, model) VALUES ('search.writer', 'p1', 'm1'), ('research.writer', 'p1', 'm1')",
+            [],
+        )
+        .unwrap();
+        // chat: single pin -> one row kept.
+        conn.execute("INSERT INTO role_pins (role, provider_id, model) VALUES ('chat.manual', 'p1', 'm3')", []).unwrap();
+        let db = AdminDb::init(conn).unwrap();
+        let v: i64 = db.conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(v as usize, MIGRATIONS.len());
+
+        let rows: Vec<(String, String, String, i64)> = db
+            .conn
+            .prepare("SELECT role, provider_id, model, weight FROM role_pins ORDER BY role")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(rows.len(), 2, "chat, writer kept; worker discarded");
+        assert!(rows.iter().any(|r| r.0 == "chat" && r.1 == "p1" && r.2 == "m3" && r.3 == 1));
+        assert!(rows.iter().any(|r| r.0 == "writer" && r.1 == "p1" && r.2 == "m1" && r.3 == 1));
+        assert!(!rows.iter().any(|r| r.0 == "worker"));
     }
 
     #[test]

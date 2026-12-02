@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tetera_audit::{AuditDb, Recorder};
 use tetera_auditor::{disk::FreeSpace, Auditor, Limits};
-use tetera_proto::gateway::{GatewayConfig, GatewayProvider, Purpose};
+use tetera_proto::gateway::{GatewayConfig, GatewayProvider, Purpose, Role, WeightedPin};
 use tetera_proto::CatalogEntry;
 use tetera_service::audit_client::AuditClient;
 use tetera_service::restart::Restarter;
@@ -224,15 +224,19 @@ impl Rig {
             approval_ttl_secs: tetera_proto::DEFAULT_APPROVAL_TTL_SECS,
             // The quick search and research roles run on the default model, so a test sees the role on the turn, not another model.
             role_pins: [
-                Purpose::SearchQuery,
-                Purpose::SearchWriter,
-                Purpose::ResearchResearcher,
-                Purpose::ResearchWriter,
-                Purpose::JudgeReview,
+                Role::Worker,
+                Role::Writer,
+                Role::Judge,
             ]
             .into_iter()
-            .filter(|r| !self.unpinned.lock().unwrap_or_else(|e| e.into_inner()).contains(r))
-            .filter_map(|r| Some((r, default_model.clone()?)))
+            .filter(|r| {
+                let unpinned = self.unpinned.lock().unwrap_or_else(|e| e.into_inner());
+                !unpinned.iter().any(|p: &Purpose| p.role() == *r)
+            })
+            .filter_map(|r| {
+                let (provider_id, model) = default_model.clone()?.split_once('/')?;
+                Some((r, WeightedPin { provider_id: provider_id.into(), model: model.into(), weight: 1 }))
+            })
             .collect(),
             quick_search: snap.quick_search,
             quick_search_enabled: snap.quick_search_enabled,

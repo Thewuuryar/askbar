@@ -34,7 +34,7 @@ use std::path::{Path as FsPath, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 use tetera_proto::audit::{SpanFinish, SpanKind, SpanStart};
-use tetera_proto::gateway::{pinned_model, ChatEvent, ChatRequest, FailureClass, GatewayConfig, Purpose};
+use tetera_proto::gateway::{pinned_model, ChatEvent, ChatRequest, FailureClass, GatewayConfig, Purpose, Role, WeightedPin};
 use tetera_proto::http::{ApiError, ApiJson};
 use tetera_proto::links::{ADMIN_MODEL_GATEWAY, SERVER_MODEL_GATEWAY};
 use tetera_proto::paths::MODEL_GATEWAY_V1;
@@ -82,8 +82,8 @@ struct Applied {
     /// The approval signing key, in memory only (plan step P5.3); none until the admin has pushed one.
     approval_key: Option<tetera_proto::gateway::ApprovalSigningKey>,
     approval_ttl_secs: u32,
-    /// The model each role uses (plan W4.1); a request naming a role with no pin is refused.
-    role_pins: BTreeMap<Purpose, String>,
+    /// The model each role uses (plan E6.2); a request naming a role with no pin is refused.
+    role_pins: BTreeMap<Role, WeightedPin>,
     /// The quick search limits (plan W5.2) that `POST /approvals/quick-search` holds a reply to.
     quick_search: tetera_proto::quick_search::QuickSearchLimits,
     /// Whether quick search is on for everyone (plan P8.6e).
@@ -711,8 +711,8 @@ async fn start_turn(gw: &Arc<Gateway>, mut req: ChatRequest, name: &str) -> Resu
     if !valid_id(&req.generation_id) || !valid_id(&req.user_id) {
         return Err(bad("generation_id and user_id are 1 to 64 letters, digits, - or _."));
     }
-    // A request for a role uses the model pinned to it, whatever provider and model it named (plan W4.2). A role with no
-    // pin is refused by `gates`; a pin the catalog does not approve is refused there too.
+    // A request for a role uses the model pinned to it, whatever provider and model it named (plan W4.2, E6.2). A role with
+    // no pin is refused by `gates`; a pin the catalog does not approve is refused there too.
     if let Ok(Some((provider_id, model))) = pinned_model(&cfg.role_pins, req.role).map(|p| p.and_then(|p| p.split_once('/'))) {
         (req.provider_id, req.model) = (provider_id.to_string(), model.to_string());
     }
