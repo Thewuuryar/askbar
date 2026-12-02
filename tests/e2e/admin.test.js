@@ -133,7 +133,7 @@ async function runViewport(viewport) {
   });
   // A stand-in for the MCP gateway's front (admin listener): GET /status and PUT /config, as the admin's link calls them. It keeps the last
   // config it was given and answers the version the admin computes (the first 8 bytes of the SHA-256 of the config in the front's field order).
-  const FRONT_FIELDS = ['fetch_max_bytes', 'fetch_timeout_secs', 'fetch_redirects', 'tool_call_timeout_secs', 'one_time_id_window_secs', 'search_results', 'remembered_urls', 'tool_result_max_bytes', 'approval_public_key', 'approval_key_version', 'permissions'];
+  const FRONT_FIELDS = ['fetch_max_bytes', 'fetch_timeout_secs', 'fetch_redirects', 'tool_call_timeout_secs', 'one_time_id_window_secs', 'search_results', 'remembered_urls', 'tool_result_max_bytes', 'approval_public_key', 'approval_key_version', 'permissions', 'tools'];
   const frontState = { config: null, version: null };
   const frontPort = await freePort();
   front = http.createServer((req, res) => {
@@ -1478,6 +1478,10 @@ const BACKUP_PASS_2 = 'e2e backup passphrase, its own 2';
     assert.ok(await page.locator('#search-engines tr').count() > 0, 'the engines are listed');
     await page.waitForFunction(() => /^The last \d+ days/.test(document.querySelector('#search-usage-note').textContent) && document.querySelector('#search-usage-days tr'));
     assert.equal(await page.isChecked('#search-on'), true);
+    // A fresh install has every tool off, and quick search cannot be turned back on while one it needs is off (plan E3.3).
+    const s0 = (await adminJson('GET', '/api/admin/v1/settings')).body;
+    assert.deepEqual(s0.tools, { fetch: false, search: false });
+    assert.equal((await adminJson('PUT', '/api/admin/v1/settings', { ...s0, tools: { search: true, fetch: true } })).status, 204);
     for (const on of [false, true]) {
       const put = page.waitForResponse((r) => r.url().endsWith('/api/admin/v1/settings') && r.request().method() === 'PUT');
       await page.setChecked('#search-on', on);

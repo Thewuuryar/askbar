@@ -148,6 +148,13 @@ if [ $LOCAL = 1 ]; then
   else
     fail "first-run setup"
   fi
+  # A fresh install has every tool off (plan E3.3); the search and research steps below need both on.
+  if admin GET /api/admin/v1/settings | py 'import json,sys; d=json.load(sys.stdin); d["tools"]={"search":True,"fetch":True}; print(json.dumps(d))' >"$WORK/settings-tools.json" \
+     && admin PUT /api/admin/v1/settings "$(cat "$WORK/settings-tools.json")" >/dev/null; then
+    pass "search and fetch turned on"
+  else
+    fail "search and fetch turned on"
+  fi
   # The audit passphrase is part of setup; without its key the server refuses to start replies.
   if admin PUT /api/admin/v1/setup/audit-key '{"passphrase":"smoke test audit passphrase","confirm":"smoke test audit passphrase"}' >/dev/null; then
     pass "audit key setup"

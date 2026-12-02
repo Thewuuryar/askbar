@@ -10,6 +10,10 @@ settings: [mcp]
 
 Who may use Search and Fetch, whether the MCP front answers, the key that signs its one-time approvals, and where Search and Fetch may connect. The front is the service that runs the two tools; the settings for their limits are on [Search](search.md#mcp-limits).
 
+## Tools
+
+One switch for each tool, Search and Fetch, that turns it on or off for everyone. Every tool is off until you turn it on. An install that already had an admin password when it was upgraded keeps both on. A feature that needs a tool (quick search and research reports both need Search and Fetch) cannot be turned on while the tool is off, and a tool cannot be turned off while a feature that needs it is on: turn the feature off on the [Search](search.md) page first. Each change is an audited admin action, and the front and the server get the new state with the next push. The switches are also `tools` on `GET` and `PUT /settings`.
+
 ## Tool permissions
 
 One row for each person, with a switch for Search and one for Fetch. Both are off for everyone until you turn one on. Turning a switch on adds the tool to that person's allowed list, and turning it off removes it again. A tool the API has denied for a person stays denied: the switch shows Denied and cannot be changed here, and the entry is left as it is. Each change is an audited admin action, and the front gets the new permissions with the next configuration push. Search and Fetch are also set through the API, as described in [People & clients](people.md#search-and-fetch-permissions).

@@ -435,6 +435,8 @@ components:
           - tool_result_too_large
           - tool_upstream_failed
           - fetch_refused
+          - feature_needs_tool
+          - tool_needed_by_feature
           - internal
     Snapshot:
       type: object
@@ -499,6 +501,10 @@ components:
         research_enabled:
           type: boolean
           description: Whether research is on for everyone. On when absent.
+        tools:
+          type: object
+          additionalProperties: {type: boolean}
+          description: Whether each built-in tool is on, by name. A tool with no entry is off. The server does not act on it yet.
         audit_retention_days:
           type: integer
           minimum: 7

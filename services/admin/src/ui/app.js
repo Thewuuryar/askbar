@@ -1177,16 +1177,31 @@
         return ui.el('td', null, ui.el('label', { class: 'check' }, box, denied ? ' Denied' : box.checked ? ' On' : ' Off'));
       }));
   }
+  async function setMcpToolOn(tool, on) {
+    mcpBusy = true;
+    pageError('');
+    // PUT /settings takes the whole object (the prompt and display are required): read it, change the one tool.
+    try { await api('PUT', '/api/admin/v1/settings', { ...(await api('GET', '/api/admin/v1/settings')), tools: { [tool]: on } }); } catch (ex) { pageError(ex.message); }
+    mcpBusy = false;
+    liveMcp.refresh({ force: true });
+  }
+  function mcpToolRow([tool, on]) {
+    const box = ui.el('input', { type: 'checkbox', 'aria-label': tool + ' is on' });
+    box.checked = on;
+    box.addEventListener('change', () => setMcpToolOn(tool, box.checked));
+    return ui.el('tr', { 'data-tool': tool }, ui.el('td', { text: tool }), ui.el('td', null, ui.el('label', { class: 'check' }, box, on ? ' On' : ' Off')));
+  }
   const mcpDeniedTotal = (d) => Object.values(d || {}).reduce((a, b) => a + b, 0);
   const mcpEntry = (e) => e.any_public ? 'any public host, port ' + e.port : e.host + ':' + e.port + (e.plain_http ? ' (plain HTTP)' : '') + (e.relay ? ' (mail relay)' : '');
   const liveMcp = ui.live(() => Promise.all([
     api('GET', '/api/admin/v1/users'), api('GET', '/api/admin/v1/mcp/permissions'),
-    api('GET', '/api/admin/v1/mcp/status'), api('GET', '/api/admin/v1/egress/status'),
+    api('GET', '/api/admin/v1/mcp/status'), api('GET', '/api/admin/v1/egress/status'), api('GET', '/api/admin/v1/settings'),
   ]), {
     every: 'STATUS_EVERY_SECS',
     when: appShownNow,
     skip: () => mcpBusy,
-    render([users, perms, st, eg], ctx) {
+    render([users, perms, st, eg, settings], ctx) {
+      ui.rows($('mcp-tools'), Object.entries(settings.tools || {}), mcpToolRow, { key: ([t, on]) => t + '|' + on, force: ctx.force });
       ui.rows($('mcp-perms'), users, (u) => mcpPermRow(u, perms), {
         key: (u) => u.id + '|' + JSON.stringify(perms[u.id] || null), force: ctx.force, empty: 'No people yet.',
       });

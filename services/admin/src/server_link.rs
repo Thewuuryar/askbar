@@ -189,6 +189,7 @@ pub fn build_snapshot(conn: &rusqlite::Connection) -> rusqlite::Result<Snapshot>
         quick_search_enabled: flag("quick_search_enabled")?,
         task_limits: crate::limits::task_limits(conn),
         research_enabled: flag("research_enabled")?,
+        tools: crate::mcp::tools_config(conn),
         backup_public_key: crate::db::active_backup_key(conn)?.map(|k| k.recipient),
         version: 0,
         providers,

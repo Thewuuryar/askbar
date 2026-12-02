@@ -32,9 +32,19 @@ pub fn permissions_config(conn: &Connection) -> rusqlite::Result<BTreeMap<String
     Ok(out)
 }
 
+/// Whether each built-in tool is on, from its `tool:<name>` row in `settings`. A tool with no row is off, so a new tool starts off
+/// (plan E3.3; the migration that appends the rows keeps an upgraded install's tools on).
+pub fn tools_config(conn: &Connection) -> BTreeMap<String, bool> {
+    let on = |tool: &str| {
+        conn.query_row("SELECT value FROM settings WHERE key = ?1", [format!("tool:{tool}")], |r| r.get::<_, String>(0))
+            .is_ok_and(|v| v.trim() == "1")
+    };
+    TOOLS.iter().map(|t| (t.to_string(), on(t))).collect()
+}
+
 type St = State<Arc<AdminState>>;
-/// The front gets the new permissions now, not at its next check.
-fn mark_dirty(state: &AdminState) {
+/// The front gets the new permissions (or tool toggles) now, not at its next check.
+pub(crate) fn mark_dirty(state: &AdminState) {
     if let Some(l) = state.mcp.get() {
         l.mark_dirty();
     }

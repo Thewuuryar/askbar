@@ -78,11 +78,15 @@ pub enum ErrorCode {
     ToolResultTooLarge,
     ToolUpstreamFailed,
     FetchRefused,
+    /// The admin tried to turn a feature on while a tool it needs is off (plan E3.3). 409.
+    FeatureNeedsTool,
+    /// The admin tried to turn a tool off while a feature that needs it is on (plan E3.3). 409.
+    ToolNeededByFeature,
     Internal,
 }
 
 impl ErrorCode {
-    pub const ALL: [ErrorCode; 51] = [
+    pub const ALL: [ErrorCode; 53] = [
         ErrorCode::QueueFull,
         ErrorCode::BudgetExceeded,
         ErrorCode::KillSwitch,
@@ -133,6 +137,8 @@ impl ErrorCode {
         ErrorCode::ToolResultTooLarge,
         ErrorCode::ToolUpstreamFailed,
         ErrorCode::FetchRefused,
+        ErrorCode::FeatureNeedsTool,
+        ErrorCode::ToolNeededByFeature,
         ErrorCode::Internal,
     ];
 
@@ -189,6 +195,8 @@ impl ErrorCode {
             ErrorCode::ToolResultTooLarge => "tool_result_too_large",
             ErrorCode::ToolUpstreamFailed => "tool_upstream_failed",
             ErrorCode::FetchRefused => "fetch_refused",
+            ErrorCode::FeatureNeedsTool => "feature_needs_tool",
+            ErrorCode::ToolNeededByFeature => "tool_needed_by_feature",
             ErrorCode::Internal => "internal",
         }
     }
@@ -201,6 +209,8 @@ impl ErrorCode {
             | ErrorCode::Conflict
             | ErrorCode::BackupNewerRelease
             | ErrorCode::NotEmpty
+            | ErrorCode::FeatureNeedsTool
+            | ErrorCode::ToolNeededByFeature
             | ErrorCode::ResearchBusy => 409,
             ErrorCode::TaskTokenCap => 402,
             ErrorCode::BudgetExceeded
@@ -301,6 +311,8 @@ impl ErrorCode {
             ErrorCode::ToolResultTooLarge => "The tool result is too large",
             ErrorCode::ToolUpstreamFailed => "The tool's backing service failed",
             ErrorCode::FetchRefused => "The fetch was refused",
+            ErrorCode::FeatureNeedsTool => "A feature needs a tool that is off",
+            ErrorCode::ToolNeededByFeature => "A feature that is on needs this tool",
             ErrorCode::Internal => "Something went wrong on the server",
         }
     }
@@ -421,6 +433,7 @@ mod tests {
         assert_eq!(status(ErrorCode::NotConfigured), 503);
         assert_eq!(status(ErrorCode::ApprovalExpired), 403);
         assert_eq!(status(ErrorCode::ApprovalReplayed), 409);
+        assert_eq!((status(ErrorCode::FeatureNeedsTool), status(ErrorCode::ToolNeededByFeature)), (409, 409));
         assert_eq!(status(ErrorCode::ToolNotAvailable), 501);
         assert_eq!(status(ErrorCode::Internal), 500);
     }
@@ -480,9 +493,11 @@ mod tests {
                 | ErrorCode::ToolResultTooLarge
                 | ErrorCode::ToolUpstreamFailed
                 | ErrorCode::FetchRefused
+                | ErrorCode::FeatureNeedsTool
+                | ErrorCode::ToolNeededByFeature
                 | ErrorCode::Internal => {}
             }
         }
-        assert_eq!(ErrorCode::ALL.len(), 51);
+        assert_eq!(ErrorCode::ALL.len(), 53);
     }
 }

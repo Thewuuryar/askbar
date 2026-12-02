@@ -322,6 +322,10 @@ const MIGRATIONS: &[&str] = &[
      WHERE c.role IS NULL;
      DROP TABLE role_pins;
      ALTER TABLE role_pins_new RENAME TO role_pins;",
+    // Tool toggles (plan E3.3): a tool with no `tool:<name>` row is off. An install that already has an admin password is an
+    // existing one and keeps `search` and `fetch` on; a fresh database has no credentials row yet, so it gets no rows.
+    "INSERT INTO settings (key, value) SELECT 'tool:search', '1' WHERE EXISTS (SELECT 1 FROM admin_credentials);
+     INSERT INTO settings (key, value) SELECT 'tool:fetch', '1' WHERE EXISTS (SELECT 1 FROM admin_credentials);",
 ];
 
 /// Column `i` of a `providers` row as a kind. The column's CHECK allows only the two words, so a miss is a damaged file.
@@ -859,6 +863,40 @@ mod tests {
         // A key's Debug output shows its fingerprint and nothing else.
         let shown = format!("{:?}", row("secret", 1));
         assert!(shown.contains("aaaa-bbbb") && !shown.contains("age1secret"), "{shown}");
+    }
+
+    /// The database as it was just before the tool-toggle step, with or without an admin password.
+    fn before_tool_toggles(with_password: bool) -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        let before = MIGRATIONS.iter().position(|m| m.contains("'tool:search'")).expect("the tool toggle step");
+        for (i, sql) in MIGRATIONS.iter().take(before).enumerate() {
+            conn.execute_batch(sql).unwrap();
+            if i == 0 {
+                conn.execute_batch(&format!("PRAGMA application_id = {APPLICATION_ID}")).unwrap();
+            }
+        }
+        conn.execute_batch(&format!("PRAGMA user_version = {before}")).unwrap();
+        if with_password {
+            conn.execute_batch("INSERT INTO admin_credentials (id, password_hash, updated_at) VALUES (1, 'h', 1)").unwrap();
+        }
+        conn
+    }
+
+    #[test]
+    fn an_upgraded_install_with_an_admin_password_keeps_search_and_fetch_on_and_a_fresh_one_starts_with_both_off() {
+        let rows = |db: &AdminDb| -> Vec<(String, String)> {
+            let mut st = db.conn.prepare("SELECT key, value FROM settings WHERE key LIKE 'tool:%' ORDER BY key").unwrap();
+            let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().collect::<Result<_, _>>().unwrap();
+            rows
+        };
+        let upgraded = AdminDb::init(before_tool_toggles(true)).unwrap();
+        assert_eq!(rows(&upgraded), [("tool:fetch".into(), "1".into()), ("tool:search".into(), "1".into())]);
+        let no_password = AdminDb::init(before_tool_toggles(false)).unwrap();
+        assert!(rows(&no_password).is_empty(), "no admin password, so not an existing install");
+        let fresh = AdminDb::open_in_memory().unwrap();
+        assert!(rows(&fresh).is_empty(), "a fresh database has no rows, so every tool is off");
+        assert!(crate::mcp::tools_config(&fresh.conn).values().all(|on| !on));
+        assert!(crate::mcp::tools_config(&upgraded.conn).values().all(|on| *on));
     }
 
     fn key(id: &str, retired: Option<i64>) -> AuditKeyRow {

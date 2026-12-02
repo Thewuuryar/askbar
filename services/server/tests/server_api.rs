@@ -145,6 +145,7 @@ fn snapshot() -> Snapshot {
         quick_search_enabled: true,
         task_limits: Default::default(),
         research_enabled: true,
+        tools: Default::default(),
         generation_timeout_secs: 300,
         history_turns: 0,
         audit_public_key: None,

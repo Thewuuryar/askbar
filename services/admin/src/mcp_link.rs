@@ -2,8 +2,8 @@
 //!
 //! The front refuses every tool call until it is given a config, and holds it in memory only. Every 12 seconds the admin reads
 //! its `GET /status` and pushes with `PUT /config` when it is unconfigured or runs another version (a hash of the config, so a
-//! restarted front is seen at once). The config is the default bounded limits, the per-user permissions and the approval public
-//! key with its version. Each push is recorded in the auditor first (counts and versions: no key, no user) and is not made if
+//! restarted front is seen at once). The config is the default bounded limits, the per-user permissions, which tools are on and the approval
+//! public key with its version. Each push is recorded in the auditor first (counts and versions: no key, no user) and is not made if
 //! that fails. A front that does not answer is a log line and a sentence for the Services page. `TETERA_MCP_GATEWAY_URL` unset
 //! means no link is made (`main`).
 //!
@@ -50,6 +50,8 @@ pub struct McpConfig {
     pub approval_public_key: Option<String>,
     pub approval_key_version: u64,
     pub permissions: BTreeMap<String, UserTools>,
+    /// Whether each tool is on, by name (plan E3.3).
+    pub tools: BTreeMap<String, bool>,
     #[serde(skip_serializing_if = "tetera_proto::pii::PiiConfig::is_default")]
     pub pii: tetera_proto::pii::PiiConfig,
 }
@@ -77,6 +79,7 @@ pub fn build_config(conn: &Connection) -> McpConfig {
         approval_public_key: key.as_ref().map(|(_, k)| k.iter().map(|b| format!("{b:02x}")).collect()),
         approval_key_version: key.map_or(0, |(v, _)| v),
         permissions: crate::mcp::permissions_config(conn).unwrap_or_default(),
+        tools: crate::mcp::tools_config(conn),
         pii: crate::privacy::read(conn),
     }
 }

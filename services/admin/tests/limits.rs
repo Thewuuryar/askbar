@@ -132,6 +132,7 @@ async fn quick_search_on_off_round_trips_is_audited_and_changes_what_the_server_
         async { t.call(M::PUT, "/api/admin/v1/settings", body).await.0 }
     };
     let read = || async { t.call(M::GET, "/api/admin/v1/settings", json!(null)).await.1["quick_search_enabled"].clone() };
+    tools_on(&t).await;
     let pushed = || async {
         let on_server = tetera_server::snapshot::current(&t.server.db.lock().unwrap()).unwrap().unwrap().quick_search_enabled;
         let db = t.admin.db.lock().await;
@@ -214,6 +215,7 @@ async fn research_on_off_round_trips_is_audited_and_changes_the_server_snapshot_
         async { t.call(M::PUT, "/api/admin/v1/settings", body).await.0 }
     };
     let read = || async { t.call(M::GET, "/api/admin/v1/settings", json!(null)).await.1 };
+    tools_on(&t).await;
     let b = read().await;
     assert_eq!((b["research_enabled"].clone(), b["quick_search_enabled"].clone()), (json!(true), json!(true)), "on by default");
     let (_, _, v_on) = gateway_task(&t).await;
@@ -231,4 +233,58 @@ async fn research_on_off_round_trips_is_audited_and_changes_the_server_snapshot_
     assert_eq!((server_task(&t).1, gateway_task(&t).await.1, gateway_task(&t).await.2), (true, true, v_on));
     let rows = t.rig.rows("SELECT detail_json FROM admin_actions WHERE category = 'settings' AND outcome = 'done' ORDER BY at, rowid");
     assert!(rows.iter().any(|r| r[0].as_str().is_some_and(|d| d.contains("\"research_enabled\":false"))), "{rows:?}");
+}
+
+/// Turns `search` and `fetch` on: a fresh database has every tool off (plan E3.3).
+async fn tools_on(t: &common::T) {
+    let body = json!({ "system_prompt": "p", "display": tetera_proto::DisplaySettings::default(), "tools": { "search": true, "fetch": true } });
+    assert_eq!(t.call(M::PUT, "/api/admin/v1/settings", body).await.0, 204);
+}
+
+#[tokio::test]
+async fn tools_start_off_turn_on_and_off_are_audited_pushed_and_held_to_the_features_that_need_them() {
+    let t = common::start(true).await;
+    let put = |extra: Value| {
+        let mut body = json!({ "system_prompt": "p", "display": tetera_proto::DisplaySettings::default() });
+        body.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        async move { t.call(M::PUT, "/api/admin/v1/settings", body).await }
+    };
+    let read = || async { t.call(M::GET, "/api/admin/v1/settings", json!(null)).await.1["tools"].clone() };
+    let pushed = || async {
+        let db = t.admin.db.lock().await;
+        let front = tetera_admin::mcp_link::build_config(db.conn()).tools;
+        let server = tetera_admin::server_link::build_snapshot(db.conn()).unwrap().tools;
+        (front, server)
+    };
+    // A fresh database: every tool listed, every one off; a save that sends back what it read is accepted.
+    assert_eq!(read().await, json!({ "fetch": false, "search": false }));
+    let back = t.call(M::GET, "/api/admin/v1/settings", json!(null)).await.1;
+    assert_eq!(t.call(M::PUT, "/api/admin/v1/settings", back).await.0, 204);
+    // An unknown name is refused and nothing changes.
+    let (st, b) = put(json!({ "tools": { "shell": true } })).await;
+    assert_eq!((st, b["error"].as_str()), (400, Some("bad_request")), "{b}");
+    assert_eq!(read().await, json!({ "fetch": false, "search": false }));
+    // A feature cannot be turned on while a tool it needs is off.
+    assert_eq!(put(json!({ "research_enabled": false })).await.0, 204);
+    let (st, b) = put(json!({ "research_enabled": true })).await;
+    assert_eq!((st, b["error"].as_str()), (409, Some("feature_needs_tool")), "{b}");
+    // Turned on: saved, pushed to the front and the server, audited; a tool left out keeps its state.
+    assert_eq!(put(json!({ "tools": { "search": true } })).await.0, 204);
+    assert_eq!(put(json!({ "tools": { "fetch": true } })).await.0, 204);
+    assert_eq!(read().await, json!({ "fetch": true, "search": true }));
+    let on: std::collections::BTreeMap<String, bool> = [("fetch".into(), true), ("search".into(), true)].into();
+    assert_eq!(pushed().await, (on.clone(), on));
+    assert_eq!(put(json!({ "research_enabled": true })).await.0, 204, "both tools on, so research may be turned on");
+    // A tool cannot be turned off while a feature that needs it is on; turning the feature off in the same save is allowed.
+    let (st, b) = put(json!({ "tools": { "fetch": false } })).await;
+    assert_eq!((st, b["error"].as_str()), (409, Some("tool_needed_by_feature")), "{b}");
+    assert_eq!(read().await["fetch"], json!(true));
+    let off = json!({ "quick_search_enabled": false, "research_enabled": false, "tools": { "fetch": false } });
+    assert_eq!(put(off).await.0, 204);
+    assert_eq!(read().await, json!({ "fetch": false, "search": true }));
+    assert_eq!(pushed().await.0.get("fetch"), Some(&false));
+    let rows = t.rig.rows("SELECT detail_json FROM admin_actions WHERE category = 'settings' AND outcome = 'done' ORDER BY at, rowid");
+    for want in ["\"tools\":{\"search\":true}", "\"tools\":{\"fetch\":true}", "\"tools\":{\"fetch\":false}"] {
+        assert!(rows.iter().any(|r| r[0].as_str().is_some_and(|d| d.contains(want))), "{want} {rows:?}");
+    }
 }

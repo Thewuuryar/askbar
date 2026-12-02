@@ -1419,6 +1419,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '502':
           $ref: '#/components/responses/ServerUnavailable'
   /api/admin/v1/users/{id}/display-defaults:
@@ -2371,7 +2373,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     Conflict:
-      description: The request conflicts with the current state (`conflict`, `api_key_exists`).
+      description: The request conflicts with the current state (`conflict`, `api_key_exists`, `feature_needs_tool`, `tool_needed_by_feature`).
       content:
         application/problem+json:
           schema:
@@ -2505,6 +2507,8 @@ components:
           - tool_result_too_large
           - tool_upstream_failed
           - fetch_refused
+          - feature_needs_tool
+          - tool_needed_by_feature
           - internal
     PasswordBody:
       type: object
@@ -3203,6 +3207,17 @@ components:
           description: >-
             Whether the gateway plants the context canary in long conversations, near a provider's context limit. On by default.
             A save that leaves it out keeps it; the change is audited.
+        tools:
+          type: object
+          description: >-
+            Whether each built-in tool is on, by its manifest name (`search`, `fetch`). Every tool is off until turned on; an install
+            upgraded with an admin password keeps both on. Always present when read, with every tool. A save names the tools to
+            change and the rest keep their state; an unknown name is refused (400). While a feature (`quick_search_enabled`,
+            `research_enabled`) is being turned on, a tool it needs must be on (409 `feature_needs_tool`), and a tool cannot be
+            turned off while a feature that needs it is on (409 `tool_needed_by_feature`). Only a change is checked, so a save that
+            sends back what it read is accepted. Each change is audited and pushed to the MCP front and the server.
+          additionalProperties:
+            type: boolean
     NetworkInput:
       type: object
       required: [tls_enabled, hostname, admin_cidr, acme_staging]

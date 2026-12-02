@@ -640,6 +640,8 @@ components:
           - tool_result_too_large
           - tool_upstream_failed
           - fetch_refused
+          - feature_needs_tool
+          - tool_needed_by_feature
           - internal
     Health:
       type: object

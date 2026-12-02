@@ -281,6 +281,9 @@ pub struct Snapshot {
     /// Whether research is on for everyone (plan P5B.1). Absent in an older snapshot: on.
     #[serde(default = "default_true")]
     pub research_enabled: bool,
+    /// Whether each built-in tool is on, by its manifest name (plan E3.3). A tool with no entry is off; absent in an older snapshot: none on.
+    #[serde(default)]
+    pub tools: std::collections::BTreeMap<String, bool>,
     /// Seconds a generation may run before it is stopped (30 to 3600). Read when it starts.
     #[serde(default = "default_generation_timeout_secs")]
     pub generation_timeout_secs: u32,
