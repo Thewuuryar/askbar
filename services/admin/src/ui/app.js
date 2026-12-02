@@ -1199,7 +1199,7 @@
       const note = $('mcp-egress-note');
       note.textContent = eg.online ? '' : (eg.error || 'The egress proxy does not answer.') + ' The counts are from its last answer.';
       note.hidden = eg.online;
-      const rows = ['searxng', 'fetch'].filter((n) => eg.sources[n]).map((n) => [n, eg.sources[n]]);
+      const rows = ['mcp-tools', 'fetch'].filter((n) => eg.sources[n]).map((n) => [n, eg.sources[n]]);
       ui.rows($('mcp-egress'), rows, ([n, s]) => ui.el('tr', null,
         ui.el('td', { text: n }), ui.el('td', { text: s.entries.map(mcpEntry).join(', ') || 'none' }),
         ui.el('td', { class: 'num', text: String(s.allowed) }), ui.el('td', { class: 'num', text: String(mcpDeniedTotal(s.denied)) })),

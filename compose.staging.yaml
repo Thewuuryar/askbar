@@ -31,8 +31,6 @@ services:
     container_name: tetera-staging-alerter
   mcp-gateway:
     container_name: tetera-staging-mcp-gateway
-  searxng:
-    container_name: tetera-staging-searxng
   egress-proxy:
     container_name: tetera-staging-egress-proxy
   caddy:
@@ -40,5 +38,3 @@ services:
     ports: !override
       - "8443:443"
       - "8080:80"
-  cpa:
-    container_name: tetera-staging-cpa

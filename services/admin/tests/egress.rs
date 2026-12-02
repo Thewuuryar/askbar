@@ -24,7 +24,7 @@ struct FakeProxy {
     running: Mutex<Option<u64>>,
     pushes: Mutex<Vec<Value>>,
     denied: Mutex<Vec<Value>>,
-    /// Extra source names `GET /status` reports (a proxy that has the `searxng` and `fetch` listeners).
+    /// Extra source names `GET /status` reports (a proxy that has the `mcp-tools` and `fetch` listeners).
     listeners: Mutex<Vec<&'static str>>,
     /// Which process this is: a restart makes a new one that runs no config.
     boot: Mutex<u32>,
@@ -307,17 +307,17 @@ async fn the_denied_attempts_are_the_last_status_and_a_proxy_that_is_down_is_not
 }
 
 #[tokio::test]
-async fn searxng_and_fetch_are_pushed_only_to_a_proxy_that_reports_them_and_none_is_private() {
+async fn mcp_tools_and_fetch_are_pushed_only_to_a_proxy_that_reports_them_and_none_is_private() {
     let (t, fake, link) = rig().await;
     assert!(matches!(link.sync(&t.admin).await, Sync::Pushed(_)));
     let push = fake.pushes.lock().unwrap().last().cloned().unwrap();
-    assert!(push["sources"].get("searxng").is_none() && push["sources"].get("fetch").is_none());
+    assert!(push["sources"].get("mcp-tools").is_none() && push["sources"].get("fetch").is_none());
 
-    *fake.listeners.lock().unwrap() = vec!["searxng", "fetch"];
+    *fake.listeners.lock().unwrap() = vec!["mcp-tools", "fetch"];
     assert!(matches!(link.sync(&t.admin).await, Sync::Pushed(_)));
     let push = fake.pushes.lock().unwrap().last().cloned().unwrap();
     let want: Vec<String> = tetera_admin::constants::SEARXNG_EGRESS_HOSTS.iter().map(|h| h.to_string()).collect();
-    let mut got = hosts(&push, "searxng");
+    let mut got = hosts(&push, "mcp-tools");
     assert!(got.iter().all(|e| e.1 == 443 && !e.2 && !e.3));
     got.sort();
     assert_eq!(got.into_iter().map(|e| e.0).collect::<Vec<_>>(), {
@@ -339,16 +339,16 @@ async fn searxng_and_fetch_are_pushed_only_to_a_proxy_that_reports_them_and_none
     assert_eq!(sources.len(), 4);
 
     // A proxy that loses the listeners gets the sources dropped again (no error).
-    fake.listeners.lock().unwrap().retain(|s| *s != "searxng");
+    fake.listeners.lock().unwrap().retain(|s| *s != "mcp-tools");
     assert!(matches!(link.sync(&t.admin).await, Sync::Pushed(_)));
     let push = fake.pushes.lock().unwrap().last().cloned().unwrap();
-    assert!(push["sources"].get("searxng").is_none() && push["sources"].get("fetch").is_some());
+    assert!(push["sources"].get("mcp-tools").is_none() && push["sources"].get("fetch").is_some());
 }
 
 #[tokio::test]
 async fn the_status_tags_each_entry_with_where_it_comes_from_and_says_what_the_proxy_runs() {
     let (t, fake, link) = rig().await;
-    fake.listeners.lock().unwrap().extend(["searxng", "fetch"]);
+    fake.listeners.lock().unwrap().extend(["mcp-tools", "fetch"]);
     add_provider(&t, "https://api.provider.example/v1").await;
     t.call(M::PUT, "/api/admin/v1/egress/approvals", json!({ "source": "alerter", "host": "lan-box", "port": 8080 })).await;
     link.sync(&t.admin).await;
@@ -367,7 +367,7 @@ async fn the_status_tags_each_entry_with_where_it_comes_from_and_says_what_the_p
     assert_eq!(origins("model-gateway"), [("api.provider.example".to_string(), "provider".to_string())]);
     assert!(origins("alerter").contains(&("lan-box".into(), "approval".into())));
     assert!(origins("alerter").iter().filter(|(h, _)| h != "lan-box").all(|(_, o)| o == "alerts"));
-    assert!(origins("searxng").iter().all(|(_, o)| o == "searxng_hosts") && !origins("searxng").is_empty());
+    assert!(origins("mcp-tools").iter().all(|(_, o)| o == "searxng_hosts") && !origins("mcp-tools").is_empty());
     assert!(origins("fetch").iter().all(|(_, o)| o == "fetch_rule"));
     // Read only: asking changes nothing the proxy runs.
     assert_eq!(fake.pushes.lock().unwrap().len(), 1);

@@ -83,7 +83,7 @@ if [ -z "$URL" ]; then
   API_PORT=$(free_port); SERVER_API_PORT=$(free_port); MOCK_PORT=$(free_port)
   AUDIT_PORT=$(free_port); GW_SERVER_PORT=$(free_port); GW_ADMIN_PORT=$(free_port)
   AL_AUDITOR_PORT=$(free_port); AL_ADMIN_PORT=$(free_port); NTFY_PORT=$(free_port)
-  EG_ADMIN_PORT=$(free_port); EG_GW_PORT=$(free_port); EG_CPA_PORT=$(free_port); EG_AL_PORT=$(free_port)
+  EG_ADMIN_PORT=$(free_port); EG_GW_PORT=$(free_port); EG_AL_PORT=$(free_port)
   URL="http://127.0.0.1:$API_PORT"
   SOCK="$WORK/admin-run/admin.sock"
   mkdir -p "$WORK/data" "$WORK/admin-run" "$WORK/audit" "$WORK/alerter-data"
@@ -104,7 +104,7 @@ if [ -z "$URL" ]; then
     "$ALBIN" >"$WORK/alerter.log" 2>&1 & PIDS+=($!)
   # The egress proxy (ADR 0056): it denies everything until the admin pushes the allowlists.
   TETERA_EGRESS_PROXY_TOKEN_DIR="$WORK/credentials/egress-proxy-token" TETERA_EGRESS_PROXY_ADMIN_ADDR="127.0.0.1:$EG_ADMIN_PORT" \
-    TETERA_EGRESS_PROXY_SOURCES="model-gateway=127.0.0.1:$EG_GW_PORT,cpa=127.0.0.1:$EG_CPA_PORT,alerter=127.0.0.1:$EG_AL_PORT" \
+    TETERA_EGRESS_PROXY_SOURCES="model-gateway=127.0.0.1:$EG_GW_PORT,alerter=127.0.0.1:$EG_AL_PORT" \
     TETERA_EGRESS_PROXY_RELAYS="" "$EBIN" >"$WORK/egress-proxy.log" 2>&1 & PIDS+=($!)
   # The MCP gateway's front (ADR 0057): it refuses every call until the admin pushes its config. `search` goes to a stand-in searxng.
   python3 -u tests/e2e/searxng_mock.py "$SEARX_PORT" >/dev/null 2>&1 & PIDS+=($!)
