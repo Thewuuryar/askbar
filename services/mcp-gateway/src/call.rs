@@ -1,5 +1,5 @@
 //! `POST /tools/{tool}/call`: the signed approval is checked first (a problem on any failure, ADR 0023, counted by
-//! outcome), then the user's permission for the tool, then the PII check of a query or URL (`pii.rs`, counted as `refused_pii`), then the `tool` span is on record before the registry's handler runs
+//! outcome), then the user's permission for the tool, then that the tool is on and registered (`tool_not_available`), then the PII check of a query or URL (`pii.rs`, counted as `refused_pii`), then the `tool` span is on record before the registry's handler runs
 //! (ADR 0010 rules 1 to 3). The handler is bounded by the tool-call time limit; its result goes back marked untrusted.
 
 use crate::approval::At;
@@ -66,7 +66,8 @@ pub async fn call(State(g): State<Arc<Gateway>>, Path(tool): Path<String>, body:
         g.count("refused_permission");
         return Err(ApiError::new(ErrorCode::ToolNotPermitted, "The user does not hold this tool."));
     }
-    if !g.registry.has(&action.tool) {
+    // A tool that is off answers as one that is not there, after the approval and permission checks so it tells no one more than they do.
+    if !config.tool_on(&action.tool) || !g.registry.has(&action.tool) {
         g.count("refused_tool_not_available");
         return Err(ApiError::new(ErrorCode::ToolNotAvailable, "The tool is not available."));
     }
@@ -188,11 +189,12 @@ pub struct ToolsQuery {
     user: String,
 }
 
-/// `GET /tools?user=`: the registered tools the user holds, by name (no tool has a description yet). Nothing for an unknown user.
+/// `GET /tools?user=`: the registered tools that are on and the user holds, by name (no tool has a description yet). Nothing for an unknown user.
 pub async fn tools(State(g): State<Arc<Gateway>>, Query(q): Query<ToolsQuery>) -> Result<Json<serde_json::Value>, ApiError> {
     let config = g.admit()?;
     let tools: Vec<_> = permissions::permitted(&config.permissions, &q.user)
         .into_iter()
+        .filter(|name| config.tool_on(name))
         .filter_map(|name| Some(serde_json::json!({ "name": name, "schema": g.registry.schema(name)? })))
         .collect();
     Ok(Json(serde_json::json!({ "tools": tools })))

@@ -111,7 +111,8 @@ async fn start_full(push_key: bool, mode: Auditor, registry: Registry, timeout_s
         let cfg = json!({"fetch_max_bytes": 1048576, "fetch_timeout_secs": 20, "fetch_redirects": 3, "tool_call_timeout_secs": timeout_secs,
             "one_time_id_window_secs": 120, "search_results": 8, "remembered_urls": 50,
             "approval_public_key": hex(&rig.pk), "approval_key_version": 1,
-            "permissions": {"alice": {"allowed": ["fetch", "search"]}, "bob": {"allowed": ["fetch"], "denied": ["fetch"]}}});
+            "permissions": {"alice": {"allowed": ["fetch", "search"]}, "bob": {"allowed": ["fetch"], "denied": ["fetch"]}},
+            "tools": {"search": true, "fetch": true}});
         let r = reqwest::Client::new().put(format!("{}/config", rig.admin_url)).bearer_auth(ADMIN).json(&cfg).send().await.unwrap();
         assert_eq!(r.status(), 200);
     }
@@ -544,7 +545,7 @@ async fn pii_on(rig: &Rig, mode: &str) {
     let cfg = json!({"fetch_max_bytes": 1048576, "fetch_timeout_secs": 20, "fetch_redirects": 3, "tool_call_timeout_secs": 30,
         "one_time_id_window_secs": 120, "search_results": 8, "remembered_urls": 50,
         "approval_public_key": hex(&rig.pk), "approval_key_version": 1,
-        "permissions": {"alice": {"allowed": ["fetch", "search"]}},
+        "permissions": {"alice": {"allowed": ["fetch", "search"]}}, "tools": {"search": true, "fetch": true},
         "pii": {"enabled": true, "mode": mode}});
     let r = reqwest::Client::new().put(format!("{}/config", rig.admin_url)).bearer_auth(ADMIN).json(&cfg).send().await.unwrap();
     assert_eq!(r.status(), 200);
