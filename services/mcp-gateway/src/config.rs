@@ -29,7 +29,7 @@ pub struct Config {
     /// Per user, the tools held. A user with no entry holds none (ADR 0019).
     #[serde(default)]
     pub permissions: Permissions,
-    /// Whether each tool is on, by name (plan E3.3). Carried and hashed; nothing reads it yet (E3.4). Absent in an older push: none.
+    /// Whether each tool is on, by name (plan E3.3); a tool with no entry is off ([`Config::tool_on`]). Absent in an older push: none.
     #[serde(default)]
     pub tools: BTreeMap<String, bool>,
     /// The PII settings the front will apply (plan PII-P2.6); left out of the hash while default. Absent in an older push: off.
@@ -82,6 +82,11 @@ impl Config {
         }
     }
 
+    /// Whether the tool is on: only an entry set to true. The default config has none, so an unconfigured front has every tool off.
+    pub fn tool_on(&self, name: &str) -> bool {
+        self.tools.get(name).copied().unwrap_or(false)
+    }
+
     /// The approval public key as raw bytes, if one is set and is hex.
     pub fn public_key_bytes(&self) -> Option<Vec<u8>> {
         let k = self.approval_public_key.as_deref()?;
@@ -114,6 +119,14 @@ mod tests {
         for bad in ["ab", &"zz".repeat(32), &"é".repeat(32)] {
             assert!(Config { approval_public_key: Some(bad.to_string()), ..a.clone() }.validate().is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_tool_is_on_only_by_an_entry_set_to_true() {
+        let a = Config::default();
+        assert!(!a.tool_on("search") && !a.tool_on("fetch") && !a.tool_on("shell"), "the unconfigured front has every tool off");
+        let on = Config { tools: [("search".to_string(), true), ("fetch".to_string(), false)].into(), ..a };
+        assert!(on.tool_on("search") && !on.tool_on("fetch") && !on.tool_on("shell"));
     }
 
     #[test]

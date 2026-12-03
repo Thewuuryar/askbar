@@ -86,6 +86,7 @@ paths:
       description: >-
         `user` is the user ID the server holds (the one an approval names). Only tools the user holds are listed: a user
         with no permission entry holds none, and a tool in the user's `denied` list is left out even if `allowed` has it.
+        A tool is also left out while it is off in the config's `tools` (no entry is off), so nothing is listed before the first push of a config that turns one on.
         Each tool has a `name` and the `schema` of its arguments (a JSON-schema-like object). Only tools in the registry are listed.
       parameters:
         - name: user
@@ -130,11 +131,10 @@ paths:
         `id` is the tool name. The front rebuilds the action from the path and the body, then checks, in order: a config
         with an approval public key is held (else `503 not_configured`); the approval (its own code for each failure:
         `approval_unsigned`, `approval_action_swapped`, `approval_expired`, `approval_signature_invalid`,
-        `approval_replayed`, `approval_unsignable`); each approval passes once; then the user in the approval must hold the tool (`403 tool_not_permitted`, counted as `refused_permission`, no span, nothing runs); then, when the pushed `pii` settings are on and the mode is `enforce`, the PII check (below); then a `tool` span (the approval's hash and
+        `approval_replayed`, `approval_unsignable`); each approval passes once; then the user in the approval must hold the tool (`403 tool_not_permitted`, counted as `refused_permission`, no span, nothing runs); then the tool must be on in the config's `tools` (no entry is off) and registered, else `501 tool_not_available` (counted as `refused_tool_not_available`, no span, nothing runs), the same answer for an off tool as for one that is not registered; then, when the pushed `pii` settings are on and the mode is `enforce`, the PII check (below); then a `tool` span (the approval's hash and
         ID, never the arguments) is written to the auditor and its acknowledgement awaited: without it `503 audit_backlog`
         with `Retry-After`, nothing runs, and this includes a front with no auditor link. The span is closed with the
-        outcome (`ok`, `error` with the code, or `timeout`; the result is not recorded). A tool that is not registered answers
-        `501 tool_not_available` before any span; `search` answers it when `TETERA_SEARXNG_ADDR` is unset. The handler runs
+        outcome (`ok`, `error` with the code, or `timeout`; the result is not recorded). `search` answers it when `TETERA_SEARXNG_ADDR` is unset. The handler runs
         within the tool-call time limit (`504 tool_timeout` past it). A result whose serialized size is over `tool_result_max_bytes` is not returned: `502 tool_result_too_large`, and the span closes `error` with that code. A result is returned as `{result, untrusted: true}`:
         the content is data from outside and never an instruction.
 
@@ -205,7 +205,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '501':
-          description: The tool is not registered or not built yet (`tool_not_available`).
+          description: The tool is off, not registered or not built yet (`tool_not_available`).
           content:
             application/problem+json:
               schema:
@@ -385,7 +385,7 @@ components:
         tools:
           type: object
           additionalProperties: {type: boolean}
-          description: Whether each built-in tool is on, by name. Absent means none. Carried and hashed with the config; the front does not act on it yet.
+          description: Whether each built-in tool is on, by name. Absent means none, and a tool with no entry is off. An off tool is not listed and its call answers `501 tool_not_available`. Hashed with the config.
         pii:
           type: object
           description: The PII settings the front will apply (plan PII-P2.6); the same object as `pii` in the model-gateway configuration. Off when absent. A value outside its bounds is refused (400).
