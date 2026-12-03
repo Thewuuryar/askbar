@@ -81,7 +81,7 @@ fn tools_to_change(c: &Connection, s: &AdminSettings) -> Result<std::collections
         *new.get_mut(name).ok_or_else(|| bad("There is no such tool."))? = *on;
     }
     for row in crate::constants::FEATURES {
-        let key = row.feature.settings_key();
+        let feature = crate::constants::feature_name(row.feature);
         let was = crate::mcp::feature_on(c, row.feature);
         let now = match row.feature {
             Feature::QuickSearch => s.quick_search_enabled,
@@ -90,17 +90,18 @@ fn tools_to_change(c: &Connection, s: &AdminSettings) -> Result<std::collections
         .unwrap_or(was);
         for tool in row.tools {
             let (before, after) = (old[*tool], new[*tool]);
+            let name = crate::constants::tool_name(tool);
             if now && !was && !after {
                 return Err(ApiError::new(
                     ErrorCode::FeatureNeedsTool,
-                    format!("{key} needs the {tool} tool, which is off. Turn the tool on first."),
+                    format!("{feature} needs the {name} tool, which is off. Turn the tool on first."),
                 )
                 .no_challenge());
             }
             if now && before && !after {
                 return Err(ApiError::new(
                     ErrorCode::ToolNeededByFeature,
-                    format!("{key} is on and needs the {tool} tool. Turn it off first."),
+                    format!("{feature} is on and needs the {name} tool. Turn {} off on the Search page first.", feature.to_lowercase()),
                 )
                 .no_challenge());
             }
@@ -196,7 +197,8 @@ pub async fn put_settings(
     notes: Option<axum::Extension<crate::actions::ActionNotes>>,
     ApiJson(s): ApiJson<AdminSettings>,
 ) -> Result<StatusCode, Failure> {
-    // The feature switches that really change (see `feature_to_save`), read before anything is saved.
+    // The feature switches that really change (see `feature_to_save`), read now for the record; the write checks them again
+    // inside its transaction, so two saves at once cannot both pass.
     let (search_change, research_change) = {
         let db = state.db.lock().await;
         (
@@ -235,6 +237,10 @@ pub async fn put_settings(
         if let Some(on) = s.canary_enabled {
             n.add("canary_enabled", serde_json::json!(on));
         }
+        // What was sent, so a refused save (409) still shows the change it tried.
+        if let Some(t) = s.tools.as_ref().filter(|t| !t.is_empty()) {
+            n.add("tools", serde_json::json!(t));
+        }
     }
     if s.privacy_notice_text.as_deref().is_some_and(|t| t.chars().count() > MAX_NOTICE_CHARS) {
         return Err(bad(&format!("The privacy notice is at most {MAX_NOTICE_CHARS} characters.")));
@@ -246,14 +252,7 @@ pub async fn put_settings(
     let warning_text = s.ai_warning_text.as_deref().map(|t| wording_to_keep(t, tetera_proto::DEFAULT_AI_WARNING));
     let on_off = |b: bool| if b { "1" } else { "0" };
     let (notice_on, warning_on) = (s.privacy_notice_enabled.map(on_off), s.ai_warning_enabled.map(on_off));
-    let (search_on, research_on) = (search_change.map(on_off), research_change.map(on_off));
     let canary_on = s.canary_enabled.map(on_off);
-    let tools = tools_to_change(state.db.lock().await.conn(), &s)?;
-    if let Some(axum::Extension(n)) = &notes {
-        if !tools.is_empty() {
-            n.add("tools", serde_json::json!(tools));
-        }
-    }
     if s.system_prompt.chars().count() > MAX_PROMPT_CHARS {
         return Err(bad("The system prompt is too long."));
     }
@@ -301,6 +300,13 @@ pub async fn put_settings(
     let aborts = s.kill_switch_aborts_running.map(|b| if b { "1" } else { "0" });
     let kill = s.kill_switch;
     mutate(&state, vec![], move |c| {
+        // Checked and written in one transaction, before anything below changes what a feature reads: a refusal rolls back.
+        let tools = tools_to_change(c, &s)?;
+        let (search_on, research_on) = (
+            feature_to_save(c, Feature::QuickSearch, s.quick_search_enabled).map(on_off),
+            feature_to_save(c, Feature::Research, s.research_enabled).map(on_off),
+        );
+        let features_before = crate::constants::FEATURES.map(|r| crate::mcp::feature_on(c, r.feature));
         let mut pairs = vec![("system_prompt", s.system_prompt.as_str()), ("display", display.as_str())];
         if let Some(t) = timeout.as_deref() {
             pairs.push(("generation_timeout_secs", t));
@@ -345,6 +351,15 @@ pub async fn put_settings(
                 params![k, v],
             )
             .map_err(internal)?;
+        }
+        // A feature with no row follows its tools, so it can change with them: the record says so too.
+        if let Some(axum::Extension(n)) = &notes {
+            for (row, was) in crate::constants::FEATURES.into_iter().zip(features_before) {
+                let now = crate::mcp::feature_on(c, row.feature);
+                if now != was {
+                    n.add(row.feature.settings_key(), serde_json::json!(now));
+                }
+            }
         }
         Ok(())
     })
