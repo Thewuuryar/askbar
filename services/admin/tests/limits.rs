@@ -330,3 +330,35 @@ async fn tools_start_off_turn_on_and_off_are_audited_pushed_and_held_to_the_feat
         assert!(rows.iter().any(|r| r[0].as_str().is_some_and(|d| d.contains(want))), "{want} {rows:?}");
     }
 }
+
+#[tokio::test]
+async fn a_refused_tool_save_says_where_to_go_and_its_record_shows_the_change_it_tried() {
+    let t = common::start(true).await;
+    let put = |extra: Value| {
+        let mut body = json!({ "system_prompt": "p", "display": tetera_proto::DisplaySettings::default() });
+        body.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        let t = &t;
+        async move { t.call(M::PUT, "/api/admin/v1/settings", body).await }
+    };
+    let rows = |outcome: &str| {
+        let sql = format!("SELECT detail_json FROM admin_actions WHERE category = 'settings' AND outcome = '{outcome}' ORDER BY at, rowid");
+        t.rig.rows(&sql)
+    };
+    let has = |rows: &[Vec<Value>], want: &str| rows.iter().any(|r| r[0].as_str().is_some_and(|d| d.contains(want)));
+    // A feature turned on while its tool is off: refused, with the way out in the text.
+    let (st, b) = put(json!({ "research_enabled": true })).await;
+    assert_eq!((st, b["error"].as_str()), (409, Some("feature_needs_tool")), "{b}");
+    assert_eq!(b["detail"], "Research needs the Search tool, which is off. Turn the tool on first.");
+    // A tool that turns on with no feature row turns its features on: the record of that save says so.
+    tools_on(&t).await;
+    let done = rows("done");
+    assert!(has(&done, "\"quick_search_enabled\":true") && has(&done, "\"research_enabled\":true"), "{done:?}");
+    // A tool turned off under a feature that is on: refused, and the record shows the tool change that was tried.
+    let (st, b) = put(json!({ "tools": { "fetch": false } })).await;
+    assert_eq!((st, b["error"].as_str()), (409, Some("tool_needed_by_feature")), "{b}");
+    assert_eq!(b["detail"], "Quick search is on and needs the Fetch tool. Turn quick search off on the Search page first.");
+    let refused = rows("refused");
+    assert!(has(&refused, "\"tools\":{\"fetch\":false}"), "{refused:?}");
+    let read = t.call(M::GET, "/api/admin/v1/settings", json!(null)).await.1;
+    assert_eq!(read["tools"], json!({ "fetch": true, "search": true }), "nothing was written");
+}

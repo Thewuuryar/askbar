@@ -158,6 +158,23 @@ pub const FEATURES: [FeatureRow; 2] = [
     },
 ];
 
+/// What the admin site calls a feature.
+pub fn feature_name(feature: Feature) -> &'static str {
+    match feature {
+        Feature::QuickSearch => "Quick search",
+        Feature::Research => "Research",
+    }
+}
+
+/// What the admin site calls a tool.
+pub fn tool_name(tool: &str) -> &str {
+    match tool {
+        "search" => "Search",
+        "fetch" => "Fetch",
+        other => other,
+    }
+}
+
 /// At most this many service actions in a minute.
 pub const MAX_RESTARTS_PER_MINUTE: usize = 6;
 
