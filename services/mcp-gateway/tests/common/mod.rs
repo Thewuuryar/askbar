@@ -122,11 +122,12 @@ impl Rig {
         self.push_with(permissions, json!({})).await;
     }
 
-    /// Pushes the key, `permissions` and any field of `extra` (which wins).
+    /// Pushes the key, `permissions`, both tools on and any field of `extra` (which wins).
     pub async fn push_with(&self, permissions: Value, extra: Value) {
         let mut cfg = json!({"fetch_max_bytes": 1048576, "fetch_timeout_secs": 20, "fetch_redirects": 3, "tool_call_timeout_secs": 30,
             "one_time_id_window_secs": 120, "search_results": 8, "remembered_urls": 50,
-            "approval_public_key": hex(&self.pk), "approval_key_version": 1, "permissions": permissions});
+            "approval_public_key": hex(&self.pk), "approval_key_version": 1, "permissions": permissions,
+            "tools": {"search": true, "fetch": true}});
         for (k, v) in extra.as_object().unwrap() {
             cfg[k] = v.clone();
         }
