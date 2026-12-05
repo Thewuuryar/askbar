@@ -255,7 +255,7 @@ It runs on the OpenChamber agents in `~/.config/opencode/agents/` (checked 2026-
   Risk: the owner may reject it. It is the last ADR commit, so dropping it leaves the rest intact.
   Escalate if: check-docs's ADR checks (the README status match, the Amendments section) fail.
 
-- [ ] 9. Write the PR body
+- [x] 9. Write the PR body
   Files:
     - Create: `/tmp/opencode/pr-tetera-icm.md` (outside the repo, not committed)
   Change: fill the sections of `.github/pull_request_template.md` (all checkboxes unticked unless stated):
