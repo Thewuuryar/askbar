@@ -17,7 +17,7 @@ If code and `docs/architecture.md` disagree on behaviour the target has already 
 
 ## How to work
 
-Write code the ponytail way (smallest complete change; load the `ponytail` skill), read only the code you change, and return `ApiError` with an `ErrorCode`. The rest is in [CONTRIBUTING.md](CONTRIBUTING.md).
+Make the smallest complete change, read only the code you change, and return `ApiError` with an `ErrorCode`. The rest is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Hard rules (MUST NOT)
 

@@ -117,7 +117,7 @@ The whole API is [docs/openapi/admin.v1.yaml](docs/openapi/admin.v1.yaml).
 
 ## Workflow
 
-- **Approach.** Write code the ponytail way — the smallest complete change, no code nobody asked for. AI agents load the `ponytail` skill (`.claude/skills/ponytail/SKILL.md`) for every coding task, and read only the code they change.
+- **Approach.** Make the smallest complete change, with no code nobody asked for, and read only the code you change.
 - **Branches.** `<type>/<short-kebab-description>`; type is one of `feat`, `fix`, `docs`, `refactor`, `test`, `chore`,
   `ci`. Branch from `main`; never push to it.
 - **Commits.** [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): subject`, imperative, lower
