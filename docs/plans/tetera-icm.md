@@ -235,7 +235,7 @@ It runs on the OpenChamber agents in `~/.config/opencode/agents/` (checked 2026-
   Risk: none; `plan-index.sh` already skips `CONTEXT.md` (step 3).
   Escalate if: none expected.
 
-- [ ] 7. Fail the docs check on a stale index
+- [x] 7. Fail the docs check on a stale index
   Files:
     - Modify: `scripts/check-docs.sh`. After `scripts/check-reference.sh || exit 1` (line 14), add `scripts/plan-index.sh --check || exit 1` with a one-line comment. Add `#   6. docs/plans/_index.md is current (scripts/plan-index.sh --check).` to the header list, after item 5.
   Change: as listed. Do not touch `.github/workflows/`: CI already runs `scripts/check-docs.sh`.
