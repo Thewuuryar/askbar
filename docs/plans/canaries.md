@@ -1,10 +1,10 @@
 # Plan: context checks and canaries in model-gateway
 
-Previous: [PII redaction](plan-pii-redaction.md) · Next: [After v1](plan-post-v1.md) · Tracker: [task-tracker.md](task-tracker.md)
+Previous: [PII redaction](pii-redaction.md) · Next: [After v1](post-v1.md) · Tracker: [task-tracker.md](../task-tracker.md)
 
-Status: proposed, after 1.0. Track 3 in [plan-priorities.md](plan-priorities.md): it starts after web search and PII redaction. Nothing here is decided until the owner accepts the ADR work in Phase 0. This is the smallest version that gives the owner a canary in model calls that detects context overflow, set in the admin UI. Rules for agents: [AGENTS.md](../AGENTS.md).
+Status: proposed, after 1.0. Track 3 in [plan-priorities.md](priorities.md): it starts after web search and PII redaction. Nothing here is decided until the owner accepts the ADR work in Phase 0. This is the smallest version that gives the owner a canary in model calls that detects context overflow, set in the admin UI. Rules for agents: [AGENTS.md](../../AGENTS.md).
 
-Related plans: [PII detection and redaction](plan-pii-redaction.md), which builds the reply stream filter this plan extends, and [audit record viewing](plan-audit-viewer.md), which shows what this plan records.
+Related plans: [PII detection and redaction](pii-redaction.md), which builds the reply stream filter this plan extends, and [audit record viewing](audit-viewer.md), which shows what this plan records.
 
 ## Summary
 
@@ -33,11 +33,11 @@ Everything else is under [Later](#later).
 | Canary trigger | Only when the request estimate is at or above `CANARY_TRIGGER_PCT` (70%, a named constant) of the provider's `context_tokens`. Never when no limit is set |
 | Canary markers | Two nonces of 8 hex characters from the OS random source, new for each attempt; never stored, never logged |
 | Placement | Marker A in the system message, marker B at the start of the oldest message sent. Ollama keeps system messages and drops old ones, so A alone would miss it |
-| Echo position | At the end of the reply, so time to first token is unchanged. The reply filter holds back text that might be a marker and strips it. The filter extends the PII filter struct (PII-P2.2 in [plan-pii-redaction.md](plan-pii-redaction.md)), which ships first in track 2; no trait or chain |
+| Echo position | At the end of the reply, so time to first token is unchanged. The reply filter holds back text that might be a marker and strips it. The filter extends the PII filter struct (PII-P2.2 in [plan-pii-redaction.md](pii-redaction.md)), which ships first in track 2; no trait or chain |
 | Outcomes | `ok`, `front_lost`, `absent` (inconclusive: the model ignored the instruction), `skipped` (output limit cut the marker). Always recorded. A canary never fails a finished reply |
-| Audit | A `step` span named `canary`, written by `model-gateway` under the attempt ([audit viewer](plan-audit-viewer.md) AV2.1, which lands in track 1). `attrs.canary = {planted, outcome, instruction_version}`: booleans and counts, never the nonces. The record shows that the model saw extra text, because the server's sealed request does not contain it |
+| Audit | A `step` span named `canary`, written by `model-gateway` under the attempt ([audit viewer](audit-viewer.md) AV2.1, which lands in track 1). `attrs.canary = {planted, outcome, instruction_version}`: booleans and counts, never the nonces. The record shows that the model saw extra text, because the server's sealed request does not contain it |
 | Alerts | Only `ContextTruncated`, on `front_lost` or `truncated`. `absent` never alerts |
-| Naming | "Canary" or "marker", never "canary token": in Tetera a token is a bearer secret ([glossary](architecture.md#glossary)) |
+| Naming | "Canary" or "marker", never "canary token": in Tetera a token is a bearer secret ([glossary](../architecture.md#glossary)) |
 
 ## Config
 
@@ -73,7 +73,7 @@ One new `Kind` in `crates/tetera-proto/src/alerter.rs`: `ContextTruncated`. `fed
 
 ## Owner gates
 
-- **Phase 0:** accept the ADR work. Canaries are a `model-gateway` behaviour, so they amend [ADR 0054](adr/0054-model-gateway.md) and [ADR 0014](adr/0014-model-gateway-and-providers.md) in place rather than taking a new number ([ADR 0001](adr/0001-decision-records-and-change-rules.md)). The audit attributes and the new alert kind amend [ADR 0051](adr/0051-auditor.md) and [ADR 0055](adr/0055-alerter.md) (C0.2, only when Phase 3 starts).
+- **Phase 0:** accept the ADR work. Canaries are a `model-gateway` behaviour, so they amend [ADR 0054](../adr/0054-model-gateway.md) and [ADR 0014](../adr/0014-model-gateway-and-providers.md) in place rather than taking a new number ([ADR 0001](../adr/0001-decision-records-and-change-rules.md)). The audit attributes and the new alert kind amend [ADR 0051](../adr/0051-auditor.md) and [ADR 0055](../adr/0055-alerter.md) (C0.2, only when Phase 3 starts).
 - Alerts fire only on `front_lost` or truncated, so there is no record-only period. Watch the `absent` rate for each model in the model calls list.
 
 ## Phases
@@ -104,7 +104,7 @@ One new `Kind` in `crates/tetera-proto/src/alerter.rs`: `ContextTruncated`. `fed
   Accept: unit tests for `stop`, `length`, `end_turn`, `max_tokens`, `model_context_window_exceeded` and a missing reason; the attempt span's `finish_reason` is no longer null in `tests/streaming.rs`.
 - [x] **C1.2** `feat(model-gateway): compare reported input tokens with the estimate` · sonnet · after C1.1
   Files: `services/model-gateway/src/{lib,llm}.rs`, `crates/tetera-proto/src/lib.rs`, `tests/e2e/mock_llm.py`, `tests/e2e/mock_llm_test.py`, tests.
-  Do: estimate input tokens from `sent_chars` (already computed in `stream_chat_report`); after the reply set, on the attempt span, `attrs.context = {estimated_in, reported_in, truncated, stop}`. `truncated` uses `TRUNCATION_RATIO`. Skip when usage is itself estimated. Add a mock-LLM mode that drops the oldest messages to a size and reports the smaller input count, like Ollama ([ADR 0043](adr/0043-mock-llm.md)).
+  Do: estimate input tokens from `sent_chars` (already computed in `stream_chat_report`); after the reply set, on the attempt span, `attrs.context = {estimated_in, reported_in, truncated, stop}`. `truncated` uses `TRUNCATION_RATIO`. Skip when usage is itself estimated. Add a mock-LLM mode that drops the oldest messages to a size and reports the smaller input count, like Ollama ([ADR 0043](../adr/0043-mock-llm.md)).
   Accept: a mock-LLM test in truncation mode gives `truncated: true`; a normal reply gives `false`; nothing changes in routing or the reply.
 
 ### Phase 2: provider context limit and trimming

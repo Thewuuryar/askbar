@@ -114,7 +114,7 @@ It runs on the OpenChamber agents in `~/.config/opencode/agents/` (checked 2026-
   Risk: `.claude/skills/ponytail/SKILL.md` gets staged by accident.
   Escalate if: `origin/main` doesn't contain `docs/plan-standards.md` and `docs/orchestration.md`; that means someone already moved things.
 
-- [ ] 1. Move the plan files (no ADR edits)
+- [x] 1. Move the plan files (no ADR edits)
   Files:
     - Move: every row of the File map, with `git mv`. Create `docs/plans/_archive/` and `docs/plans/tiered-routing/`; `docs/plan-tiered-routing/` ends empty and disappears.
     - Modify: every tracked `*.md` outside `docs/adr/` and outside `docs/plans/tetera-icm.md` whose links or repo paths name a moved file. That covers:
@@ -175,8 +175,8 @@ It runs on the OpenChamber agents in `~/.config/opencode/agents/` (checked 2026-
 - [ ] 4. Replace task-tracker.md with the index
   Files:
     - Delete: `docs/task-tracker.md` (`git rm`)
-    - Modify: line 3 of each plan in the File map (the `Previous / Next / Tracker` line). Replace `Tracker: [task-tracker.md](…)` with `Index: [_index.md](_index.md)`; in `tiered-routing/` and `_archive/`, use `../_index.md`.
-    - Modify: `docs/plans/priorities.md` (~line 36): change "Each carries a `Previous / Next / Tracker` line… [task-tracker.md](…) lists every step" to `Previous / Next / Index` and `[_index.md](_index.md) counts every step`.
+    - Modify: line 3 of each plan in the File map (the `Previous / Next / Tracker` line). Replace the `Tracker:` link to `task-tracker.md` with `Index: [_index.md](_index.md)`; in `tiered-routing/` and `_archive/`, use `../_index.md`.
+    - Modify: `docs/plans/priorities.md` (~line 36): change "Each carries a `Previous / Next / Tracker` line… (the task-tracker link) lists every step" to `Previous / Next / Index` and `[_index.md](_index.md) counts every step`.
     - Modify: `docs/plans/standards.md`, section "Open owner decisions", bullet **Task tracker**. Replace it with `- **Task tracker.** Decided 2026-12-05: removed; [_index.md](_index.md) is generated from the plans.`
   Change: as listed. Then run `scripts/plan-index.sh` to regenerate the index.
   Commit: `docs(docs): replace the task tracker with the generated index`.

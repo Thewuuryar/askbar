@@ -1,8 +1,8 @@
 # Plan: finish the admin redesign (phases 5–8)
 
-Previous: [Release branches](plan-release-branches.md) · Tracker: [task-tracker.md](task-tracker.md)
+Previous: [Release branches](../release-branches.md) · Tracker: [task-tracker.md](../../task-tracker.md)
 
-Status: done, merged in #117; kept as the record of the redesign rules (Appendices A and B). Was: tracker for the admin redesign after phases 1–4 (built on `claude/trusting-thompson-3vv2sw`, last commit `f919500`). It rewrites phases 5–8 of the owner's "Tetera admin redesign: implementation plan" (Nov 15, 2026) for a Sonnet 5.5 orchestrator that hands most steps to Haiku. Design source: the canvas [Tetera admin redesign options](https://claude.ai/artifact/EwuJTn1gRAGMqUu32qyea8), page "3 · Components and pages". Rules for agents: [AGENTS.md](../AGENTS.md).
+Status: done, merged in #117; kept as the record of the redesign rules (Appendices A and B). Was: tracker for the admin redesign after phases 1–4 (built on `claude/trusting-thompson-3vv2sw`, last commit `f919500`). It rewrites phases 5–8 of the owner's "Tetera admin redesign: implementation plan" (Nov 15, 2026) for a Sonnet 5.5 orchestrator that hands most steps to Haiku. Design source: the canvas [Tetera admin redesign options](https://claude.ai/artifact/EwuJTn1gRAGMqUu32qyea8), page "3 · Components and pages". Rules for agents: [AGENTS.md](../../../AGENTS.md).
 
 ## Start here
 
@@ -76,7 +76,7 @@ the orchestrator's session branch, already checked out, which carries phases 1�
 
 ### Read first (all of it)
 
-1. This file, `docs/plan-admin-redesign.md`: Appendix A in full (scope, "Not available yet", constants,
+1. This file, `docs/plans/_archive/admin-redesign.md`: Appendix A in full (scope, "Not available yet", constants,
    rules 1-48, component library), your step below, and Appendix B for the step's original text. These are binding.
 2. `/home/user/tetera/AGENTS.md` (hard rules, commit style). CSP is strict: no inline script or style
    attributes in HTML, Trusted Types 'none' (never assign innerHTML/outerHTML/insertAdjacentHTML; build DOM

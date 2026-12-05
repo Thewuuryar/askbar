@@ -1,17 +1,17 @@
 # Phase 0: records and docs (branch `docs/tiered-routing-adr`)
 
-Previous: [Tiered routing](../plan-tiered-routing.md) · Next: [Phase 1](phase-1-records.md) · Tracker: [task-tracker.md](../task-tracker.md)
+Previous: [Tiered routing](plan.md) · Next: [Phase 1](phase-1-records.md) · Tracker: [task-tracker.md](../../task-tracker.md)
 
-Part of [the tiered routing plan](../plan-tiered-routing.md). Its How to run, Owner gates and Assumptions sections apply to every step here.
+Part of [the tiered routing plan](plan.md). Its How to run, Owner gates and Assumptions sections apply to every step here.
 
 Docs only. Ends with G1.
 
 - [x] **P0.1** `docs(docs): add the tiered routing design` · haiku · after none
-  Files: `docs/design-tiered-routing.md`.
+  Files: `docs/plans/tiered-routing/design.md`.
   Do: copy the design file the owner attached (stop and ask if it is missing); make ADR and repo links relative. (The design already uses the tiered routing ADR (number assigned when written) and ADR 0001 rules 1 and 2.)
   Accept: the new ADR is cited by its assigned number throughout; `scripts/check-docs.sh` passes.
 - [x] **P0.2** `docs(docs): replace the tiered routing plan` · haiku · after P0.1
-  Files: `docs/plan-tiered-routing.md`, any file linking to it (`grep -rn plan-tiered-routing`).
+  Files: `docs/plans/tiered-routing/plan.md`, any file linking to it (`grep -rn plan-tiered-routing`).
   Do: overwrite with the attached plan; fix links.
   Accept: docs check passes. From here on tick boxes in the repo copy.
 - [ ] **P0.3** `docs(adr): propose the tiered routing ADR` · sonnet · after P0.1
@@ -27,7 +27,7 @@ Docs only. Ends with G1.
 - [ ] **P0.7** `docs(adr): amend 0011: shared questions and hosted decider` · haiku · after P0.3. Files: `0011-sealed-content-access.md`. Two exceptions, each with notice and a record per use. Decision.
 - [ ] **P0.8** `docs(adr): amend 0012: notices for sharing and the decider` · haiku · after P0.3. Files: `0012-consent-notices-and-deletion.md`. Decision.
 - [ ] **P0.9** `docs(adr): amend 0016: routing and library risks` · haiku · after P0.3. Files: `0016-risk-register.md`. Defend and Accept lists from the design row. Register.
-- [ ] **P0.10** `docs(adr): amend 0019: order, judge role, writer and pins` · haiku · after P0.3. Files: `0019-post-v1-order-and-tools.md`. Order: as set in step O0.1 of [plan-priorities.md](../plan-priorities.md), not copied here; hosted Jev on the allowlist if approved. Decision.
+- [ ] **P0.10** `docs(adr): amend 0019: order, judge role, writer and pins` · haiku · after P0.3. Files: `0019-post-v1-order-and-tools.md`. Order: as set in step O0.1 of [plan-priorities.md](../priorities.md), not copied here; hosted Jev on the allowlist if approved. Decision.
 - [ ] **P0.11** `docs(adr): amend 0020: approvals, library scripts and the executor deferred` · haiku · after P0.3. Files: `0020-remote-executor-and-ca-triggers.md`. The executor comes after agents with MCP tools and is deferrable. Decision.
 - [x] **P0.12** `docs(adr): amend 0009: task state in the space file` · haiku · after P0.3. Files: `0009-spaces-and-storage.md`. Decision.
 - [ ] **P0.13** `docs(adr): amend 0022: the judge is a role, not a caller` · haiku · after P0.3
@@ -42,8 +42,8 @@ Docs only. Ends with G1.
   Files: `docs/architecture.md`.
   Do: "Model choice" (~line 234) gains Auto, tier, effort; budgets in dollars; Links table gains `/decide`. Mark each as post-1.0.
   Accept: docs check.
-- [ ] **P0.16** replaced by O0.3 in [plan-priorities.md](../plan-priorities.md) (`docs(docs): reorder the post-v1 plan`); kept for its Files and Do notes · haiku · after P0.3
-  Files: `docs/plan-post-v1.md` (status line 3, V2 sketch lines 5 to 7, mermaid lines 9 to 59).
+- [ ] **P0.16** replaced by O0.3 in [plan-priorities.md](../priorities.md) (`docs(docs): reorder the post-v1 plan`); kept for its Files and Do notes · haiku · after P0.3
+  Files: `docs/plans/post-v1.md` (status line 3, V2 sketch lines 5 to 7, mermaid lines 9 to 59).
   Do: new order; the design's V2 sentence; replace the diagram with the design's.
   Accept: mermaid parses (docs check).
 - [ ] **P0.17** no commit: update the claude.ai project doc `architecture-goals-and-features.md` · owner · after G1

@@ -1,8 +1,8 @@
 # Plan: release branches, and patches beside the next minor
 
-Previous: [One image](plan-single-image.md) · Next: [Admin redesign](plan-admin-redesign.md) · Tracker: [task-tracker.md](task-tracker.md)
+Previous: [One image](single-image.md) · Next: [Admin redesign](_archive/admin-redesign.md) · Tracker: [task-tracker.md](../task-tracker.md)
 
-Status: proposed. Not built, and not decided: it changes the release rule in [ADR 0018](adr/0018-releases-and-migrations.md), so the owner decides first.
+Status: proposed. Not built, and not decided: it changes the release rule in [ADR 0018](../adr/0018-releases-and-migrations.md), so the owner decides first.
 
 ## Goal
 
@@ -52,7 +52,7 @@ Only the latest minor version gets fixes. When 1.1.0 ships, 1.0.x is no longer p
 2. **No database migration in a patch.** A 1.0.x migration would take the same number as a 1.1 one, and migrations are only ever appended. Solve the problem without one, or it is not a patch.
 3. **The API stays additive** (an existing rule), so 1.1 on `main` does not break a 1.0 client.
 4. **Versions.** `release/1.0` carries 1.0.x: a `chore: version 1.0.N` commit before each tag. `main` becomes 1.1.0 in the pull request that cuts the first 1.1 rc.
-5. **Keep the stacks apart.** Run the rc on the staging stack ([the guide](guide.md#staging-a-release): port 8443, `./data-staging`, project `tetera-staging`). Run 1.1 development from a `main` checkout with its own `DATA_DIR` and `-p` project name. Never point a `main` build at the rc's data.
+5. **Keep the stacks apart.** Run the rc on the staging stack ([the guide](../guide.md#staging-a-release): port 8443, `./data-staging`, project `tetera-staging`). Run 1.1 development from a `main` checkout with its own `DATA_DIR` and `-p` project name. Never point a `main` build at the rc's data.
 6. **Notes and changelog come first.** A release tag needs `docs/releases/<tag>.md` and `docs/releases/changelog/CHANGELOG-<tag>.md`, or the release job fails. Write them in a pull request into the branch the tag is on, then copy them to `main`.
 
 Work on both lines at once. Pausing features until 1.0.x is finished is worth it only if the 1.0 bug list is long.
@@ -75,8 +75,8 @@ One pull request, with the `.github/` diff shown to the owner first.
 
 1. `images.yml`: the tag check passes if the commit is an ancestor of `main` or of an `origin/release/*` branch (fetch both, and fail with a message if neither). Edge stays `main` only.
 2. `ci.yml` and `codeql.yml`: run for pull requests and pushes on `release/*` as well as `main`.
-3. [ADR 0018](adr/0018-releases-and-migrations.md): a dated amendment for the release-branch rule. It is a decision change, so the status stays and the owner keeps or drops it.
-4. [The guide](guide.md#release-channels), [CONTRIBUTING.md](../CONTRIBUTING.md) and [SECURITY.md](../SECURITY.md): the branch flow, the rules above and the supported-versions statement.
+3. [ADR 0018](../adr/0018-releases-and-migrations.md): a dated amendment for the release-branch rule. It is a decision change, so the status stays and the owner keeps or drops it.
+4. [The guide](../guide.md#release-channels), [CONTRIBUTING.md](../../CONTRIBUTING.md) and [SECURITY.md](../../SECURITY.md): the branch flow, the rules above and the supported-versions statement.
 5. The owner's checklist in `docs/releases/checklist/`: the `main` ruleset also for `release/*`, and the environment rule check.
 6. If the tag check moves into a script, a test for it in `tests/`, added to `test:services`.
 
@@ -95,7 +95,7 @@ Before relying on the setup for `v1.0.0`, run it once with a harmless fix. The o
 5. **Merge, then tag.** `git fetch origin && git tag v1.0.0-rc.2 origin/release/1.0 && git push origin v1.0.0-rc.2`.
 6. **Watch the `images` run for the tag.** `plan` and "A tag is on main" must pass (the commit is on `release/1.0`, not on `main`), then `publish`, `installers` and `release`.
 7. **Check the draft** under Releases: a prerelease holding `compose.release.yaml`, the installers, the SBOM tar, `SHA256SUMS` and `SHA256SUMS.sigstore.json`, with links that open at the tag.
-8. **Stage it** as [the guide](guide.md#staging-a-release) says, and check that a feature merged to `main` after the branch was cut is not in it.
+8. **Stage it** as [the guide](../guide.md#staging-a-release) says, and check that a feature merged to `main` after the branch was cut is not in it.
 9. **If a step fails**, the workflow change is wrong. Fix it in a pull request to `main`, backport to `release/1.0`, and tag `rc.3`. Do not delete tags to retry; use the next rc number.
 
 ## Worked example: a patch and a feature at the same time

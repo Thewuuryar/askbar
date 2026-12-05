@@ -1,10 +1,10 @@
 # Plan: conversation view for sealed audit records
 
-Previous: [Order of work](plan-priorities.md) · Next: [Tiered routing](plan-tiered-routing.md) · Tracker: [task-tracker.md](task-tracker.md)
+Previous: [Order of work](priorities.md) · Next: [Tiered routing](tiered-routing/plan.md) · Tracker: [task-tracker.md](../task-tracker.md)
 
-Status: proposed, after 1.0. Track 5, the last, in [plan-priorities.md](plan-priorities.md). By owner decision (2026-11-24), the step records (AV0.2 and AV2.1 to AV2.3) run first, as stage W1 of track 1, so every later track records in this shape; the rest of this plan stays in track 5. Nothing here is decided until the owner accepts the ADR amendments in Phase 0. Rules for agents: [AGENTS.md](../AGENTS.md).
+Status: proposed, after 1.0. Track 5, the last, in [plan-priorities.md](priorities.md). By owner decision (2026-11-24), the step records (AV0.2 and AV2.1 to AV2.3) run first, as stage W1 of track 1, so every later track records in this shape; the rest of this plan stays in track 5. Nothing here is decided until the owner accepts the ADR amendments in Phase 0. Rules for agents: [AGENTS.md](../../AGENTS.md).
 
-Related plans: [context checks and canaries](plan-canaries.md) and [PII detection and redaction](plan-pii-redaction.md) add the gateway steps this view shows; [tiered routing](plan-tiered-routing.md) adds the routing decision record.
+Related plans: [context checks and canaries](canaries.md) and [PII detection and redaction](pii-redaction.md) add the gateway steps this view shows; [tiered routing](tiered-routing/plan.md) adds the routing decision record.
 
 ## Summary
 
@@ -30,7 +30,7 @@ What is missing:
 - records of the gateway's own steps;
 - a payload that holds only the new message, because `request` is cut from the front at 256 KiB and a long history can lose the newest message.
 
-Sealing stays as it is ([ADR 0011](adr/0011-sealed-content-access.md)). The owner considered storing content in plaintext behind a hidden field; that is ADR 0011's rejected "plaintext behind an admin gate" alternative, and this plan does not reopen it. Sealing protects confidentiality only. Integrity comes from the append-only links, the hash chain and the admin's chain check, which this plan doesn't change.
+Sealing stays as it is ([ADR 0011](../adr/0011-sealed-content-access.md)). The owner considered storing content in plaintext behind a hidden field; that is ADR 0011's rejected "plaintext behind an admin gate" alternative, and this plan does not reopen it. Sealing protects confidentiality only. Integrity comes from the append-only links, the hash chain and the admin's chain check, which this plan doesn't change.
 
 ## Design
 
@@ -92,10 +92,10 @@ Refused turns appear in place with their gate and reason. Records written before
 ## Owner gates
 
 - **Phase 0:** accept the amendments.
-  - [ADR 0011](adr/0011-sealed-content-access.md): opening one conversation in one action is the one exception to "no bulk export".
-  - [ADR 0010](adr/0010-auditor.md), [ADR 0051](adr/0051-auditor.md) and [ADR 0052](adr/0052-tetera-audit-crate.md): the `step` span kind and the payload roles.
-  - [ADR 0040](adr/0040-admin.md): the new page and route.
-  - [docs/style/logging-and-audit.md](style/logging-and-audit.md): the step attributes.
+  - [ADR 0011](../adr/0011-sealed-content-access.md): opening one conversation in one action is the one exception to "no bulk export".
+  - [ADR 0010](../adr/0010-auditor.md), [ADR 0051](../adr/0051-auditor.md) and [ADR 0052](../adr/0052-tetera-audit-crate.md): the `step` span kind and the payload roles.
+  - [ADR 0040](../adr/0040-admin.md): the new page and route.
+  - [docs/style/logging-and-audit.md](../style/logging-and-audit.md): the step attributes.
 
 ## Phases
 

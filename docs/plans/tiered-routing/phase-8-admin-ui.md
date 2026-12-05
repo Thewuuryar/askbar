@@ -1,8 +1,8 @@
 # Phase 8: admin web UI (branch `feat/admin-routing-ui`, deferred)
 
-Previous: [Phase 6](phase-6-agents.md) · Next: [Phase 9](phase-9-executor.md) · Tracker: [task-tracker.md](../task-tracker.md)
+Previous: [Phase 6](phase-6-agents.md) · Next: [Phase 9](phase-9-executor.md) · Tracker: [task-tracker.md](../../task-tracker.md)
 
-Part of [the tiered routing plan](../plan-tiered-routing.md). Its How to run, Owner gates and Assumptions sections apply to every step here.
+Part of [the tiered routing plan](plan.md). Its How to run, Owner gates and Assumptions sections apply to every step here.
 
 May start any time after G0 (G12 is the same gate); numbered after Phase 6, with Phases 9 and 10 (deferrable) behind it. Expand at phase start; follow the admin redesign plan's rules and its test suite (`tests/e2e/admin.test.js`).
 
@@ -14,7 +14,7 @@ May start any time after G0 (G12 is the same gate); numbered after Phase 6, with
 - [ ] **P8.6** `feat(admin): add spend and subscription limit views` · sonnet
 #### W6: admin pages for search (track 1)
 
-Track 1 runs P8.6a, P8.6c to P8.6f, P8.8a and P8.9a as stage W6 of [plan-priorities.md](../plan-priorities.md). Every page writes host names, errors and other values from a service with `textContent` only. Each change is an audited admin action, refused if its record cannot be appended. Server registry pages (P8.6g) wait for P5A.16 and are not part of W6.
+Track 1 runs P8.6a, P8.6c to P8.6f, P8.8a and P8.9a as stage W6 of [plan-priorities.md](../priorities.md). Every page writes host names, errors and other values from a service with `textContent` only. Each change is an audited admin action, refused if its record cannot be appended. Server registry pages (P8.6g) wait for P5A.16 and are not part of W6.
 
 - [x] **P8.6a** `feat(admin): add the MCP page` · sonnet · after P5A.18, P5A.19
   Files: `services/admin/src/{mcp,mcp_link,approval_key,egress_link,routes}.rs`, a new `mcp.html` template, `services/admin/src/ui/*.js`, `docs/openapi/admin.v1.yaml`, `services/admin/tests/{mcp,mcp_link,openapi}.rs`.

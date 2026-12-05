@@ -1,6 +1,6 @@
 # How plans run
 
-Every plan with numbered steps (the files `docs/plan-*.md` and `docs/plan-tiered-routing/*.md`) runs this way. A plan may add its own rules in a "How to run" section; those add to this file and never loosen it. The work order is in [plan-priorities.md](plan-priorities.md).
+Every plan with numbered steps (the files `docs/plans/*.md` and `docs/plans/tiered-routing/*.md`) runs this way. A plan may add its own rules in a "How to run" section; those add to this file and never loosen it. The work order is in [plan-priorities.md](plans/priorities.md).
 
 ## Starting a session (owner)
 

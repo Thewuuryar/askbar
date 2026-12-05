@@ -1,8 +1,8 @@
 # Plan: order of work after 1.0
 
-Previous: [Refactor](plan-refactor.md) · Next: [Audit viewer](plan-audit-viewer.md) · Tracker: [task-tracker.md](task-tracker.md)
+Previous: [Refactor](_archive/refactor.md) · Next: [Audit viewer](audit-viewer.md) · Tracker: [task-tracker.md](../task-tracker.md)
 
-Status: proposed, 2026-11-23; owner decisions added 2026-11-24. The order below is the owner's. The owner accepted the amendment to [ADR 0019](adr/0019-post-v1-order-and-tools.md) in step O0.1 on 2026-11-24, so the order is in effect. Rules for agents: [AGENTS.md](../AGENTS.md). How every plan runs: [orchestration.md](orchestration.md).
+Status: proposed, 2026-11-23; owner decisions added 2026-11-24. The order below is the owner's. The owner accepted the amendment to [ADR 0019](../adr/0019-post-v1-order-and-tools.md) in step O0.1 on 2026-11-24, so the order is in effect. Rules for agents: [AGENTS.md](../../AGENTS.md). How every plan runs: [orchestration.md](../orchestration.md).
 
 This file decides **order** and the few things the order changes. Each track's own plan decides behaviour and holds the steps. Where a track reuses steps from another plan, this file names them by ID instead of copying them.
 
@@ -10,13 +10,13 @@ This file decides **order** and the few things the order changes. Each track's o
 
 | # | Track | Plan | Delivers | Status |
 | --- | --- | --- | --- | --- |
-| 0 | Refactor | [plan-refactor.md](plan-refactor.md) | Less duplicated code, before track 1 adds three services, new links and new checks on top of it. No behaviour change | done |
-| — | Standards | [plan-standards.md](plan-standards.md) | The checks, constants, UI tokens and extension foundations the other tracks build on. Runs first, interleaved with track 1; the exact place is an open owner decision | proposed |
-| 1 | Web search | this file, then the [tiered routing](plan-tiered-routing.md) and [audit viewer](plan-audit-viewer.md) steps it names | Step records, search and fetch through the MCP gateway, quick search in chat, then research reports and the judge | in progress |
-| 2 | PII detection and redaction | [plan-pii-redaction.md](plan-pii-redaction.md) | Placeholders out, real values back, blocked secrets, PII checks on search queries | PR open |
-| 3 | Context checks and canaries | [plan-canaries.md](plan-canaries.md) | Stop reasons, context limits, the echo canary, leak tripwire, injection markers on fetched pages | not started |
-| 4 | Tiered routing | [plan-tiered-routing.md](plan-tiered-routing.md) | Tiers, the decider, Auto, dollar budgets, then agents with MCP tools at the end | not started |
-| 5 | Audit viewing | [plan-audit-viewer.md](plan-audit-viewer.md) | Conversation view of sealed records | not started |
+| 0 | Refactor | [plan-refactor.md](_archive/refactor.md) | Less duplicated code, before track 1 adds three services, new links and new checks on top of it. No behaviour change | done |
+| — | Standards | [plan-standards.md](standards.md) | The checks, constants, UI tokens and extension foundations the other tracks build on. Runs first, interleaved with track 1; the exact place is an open owner decision | proposed |
+| 1 | Web search | this file, then the [tiered routing](tiered-routing/plan.md) and [audit viewer](audit-viewer.md) steps it names | Step records, search and fetch through the MCP gateway, quick search in chat, then research reports and the judge | in progress |
+| 2 | PII detection and redaction | [plan-pii-redaction.md](pii-redaction.md) | Placeholders out, real values back, blocked secrets, PII checks on search queries | PR open |
+| 3 | Context checks and canaries | [plan-canaries.md](canaries.md) | Stop reasons, context limits, the echo canary, leak tripwire, injection markers on fetched pages | not started |
+| 4 | Tiered routing | [plan-tiered-routing.md](tiered-routing/plan.md) | Tiers, the decider, Auto, dollar budgets, then agents with MCP tools at the end | not started |
+| 5 | Audit viewing | [plan-audit-viewer.md](audit-viewer.md) | Conversation view of sealed records | not started |
 
 A track starts when the one before it has its PR open, unless the owner says otherwise. Tracks 0 and 1 interleave: each track 1 stage starts when the refactor stage that clears its code has its PR open:
 
@@ -33,44 +33,44 @@ W0 is docs only and runs alongside R1.
 
 ## Plan index
 
-Every plan in reading order. Each carries a `Previous / Next / Tracker` line at the top; [task-tracker.md](task-tracker.md) lists every step. A plan used by several tracks sits where its first step runs, and the tiered routing phases keep their phase order, so Phases 4, 5A, 5B and 8 (track 1) come after Phases 0 to 3 (track 4).
+Every plan in reading order. Each carries a `Previous / Next / Tracker` line at the top; [task-tracker.md](../task-tracker.md) lists every step. A plan used by several tracks sits where its first step runs, and the tiered routing phases keep their phase order, so Phases 4, 5A, 5B and 8 (track 1) come after Phases 0 to 3 (track 4).
 
 | # | Plan | Used by | Status |
 | --- | --- | --- | --- |
-| 1 | [plan-refactor.md](plan-refactor.md) | track 0 | done |
-| 2 | [plan-priorities.md](plan-priorities.md) (this file: O0, W4, W5) | track 1 | in progress |
-| 3 | [plan-audit-viewer.md](plan-audit-viewer.md) | W1, then track 5 | in progress |
-| 4 | [plan-tiered-routing.md](plan-tiered-routing.md) (overview, gates) | tracks 1 and 4 | in progress |
-| 5 | [Phase 0: records and docs](plan-tiered-routing/phase-0-docs.md) | track 4 | in progress |
-| 6 | [Phase 1: records](plan-tiered-routing/phase-1-records.md) | track 4 | not started |
-| 7 | [Phase 2: shadow](plan-tiered-routing/phase-2-shadow.md) | track 4 | not started |
-| 8 | [Phase 3: Auto](plan-tiered-routing/phase-3-auto.md) | track 4 | not started |
-| 9 | [Phase 4: egress proxy](plan-tiered-routing/phase-4-egress-proxy.md) | W2 | in progress |
-| 10 | [Phase 5A: MCP gateway](plan-tiered-routing/phase-5a-mcp-gateway.md) | W3 | in progress |
-| 11 | [Phase 5B: research and judge](plan-tiered-routing/phase-5b-research-judge.md) | W7, then track 4 | not started |
-| 12 | [Phase 6: agents](plan-tiered-routing/phase-6-agents.md) | end of track 4 | not started |
-| 13 | [Phase 8: admin UI](plan-tiered-routing/phase-8-admin-ui.md) | W6, then track 4 | not started |
-| 14 | [Phase 9: executor](plan-tiered-routing/phase-9-executor.md) | deferrable | not started |
-| 15 | [Phase 10: script library](plan-tiered-routing/phase-10-script-library.md) | deferrable | not started |
-| 16 | [Risks and open questions](plan-tiered-routing/risks.md) | owner reading, no steps | not started |
-| 17 | [plan-pii-redaction.md](plan-pii-redaction.md) | track 2 | PR open |
-| 18 | [plan-canaries.md](plan-canaries.md) | track 3 | not started |
-| 19 | [plan-post-v1.md](plan-post-v1.md) | V2 sketch, no steps | not started |
-| 20 | [plan-container-hardening.md](plan-container-hardening.md) | proposals, no steps | not started |
-| 21 | [plan-single-image.md](plan-single-image.md) | proposed, no steps (G-R2) | not started |
-| 22 | [plan-release-branches.md](plan-release-branches.md) | proposed, no steps | not started |
-| 23 | [plan-admin-redesign.md](plan-admin-redesign.md) | finished, kept as the redesign record | done |
-| 24 | [plan-standards.md](plan-standards.md) | standards, proposed | proposed |
+| 1 | [plan-refactor.md](_archive/refactor.md) | track 0 | done |
+| 2 | [plan-priorities.md](priorities.md) (this file: O0, W4, W5) | track 1 | in progress |
+| 3 | [plan-audit-viewer.md](audit-viewer.md) | W1, then track 5 | in progress |
+| 4 | [plan-tiered-routing.md](tiered-routing/plan.md) (overview, gates) | tracks 1 and 4 | in progress |
+| 5 | [Phase 0: records and docs](tiered-routing/phase-0-docs.md) | track 4 | in progress |
+| 6 | [Phase 1: records](tiered-routing/phase-1-records.md) | track 4 | not started |
+| 7 | [Phase 2: shadow](tiered-routing/phase-2-shadow.md) | track 4 | not started |
+| 8 | [Phase 3: Auto](tiered-routing/phase-3-auto.md) | track 4 | not started |
+| 9 | [Phase 4: egress proxy](tiered-routing/phase-4-egress-proxy.md) | W2 | in progress |
+| 10 | [Phase 5A: MCP gateway](tiered-routing/phase-5a-mcp-gateway.md) | W3 | in progress |
+| 11 | [Phase 5B: research and judge](tiered-routing/phase-5b-research-judge.md) | W7, then track 4 | not started |
+| 12 | [Phase 6: agents](tiered-routing/phase-6-agents.md) | end of track 4 | not started |
+| 13 | [Phase 8: admin UI](tiered-routing/phase-8-admin-ui.md) | W6, then track 4 | not started |
+| 14 | [Phase 9: executor](tiered-routing/phase-9-executor.md) | deferrable | not started |
+| 15 | [Phase 10: script library](tiered-routing/phase-10-script-library.md) | deferrable | not started |
+| 16 | [Risks and open questions](tiered-routing/risks.md) | owner reading, no steps | not started |
+| 17 | [plan-pii-redaction.md](pii-redaction.md) | track 2 | PR open |
+| 18 | [plan-canaries.md](canaries.md) | track 3 | not started |
+| 19 | [plan-post-v1.md](post-v1.md) | V2 sketch, no steps | not started |
+| 20 | [plan-container-hardening.md](container-hardening.md) | proposals, no steps | not started |
+| 21 | [plan-single-image.md](single-image.md) | proposed, no steps (G-R2) | not started |
+| 22 | [plan-release-branches.md](release-branches.md) | proposed, no steps | not started |
+| 23 | [plan-admin-redesign.md](_archive/admin-redesign.md) | finished, kept as the redesign record | done |
+| 24 | [plan-standards.md](standards.md) | standards, proposed | proposed |
 
-Not plans, so outside the order: [orchestration.md](orchestration.md) (how every plan runs) and [design-tiered-routing.md](design-tiered-routing.md) (the design the tiered routing plan cites; it stays in `docs/` beside it).
+Not plans, so outside the order: [orchestration.md](../orchestration.md) (how every plan runs) and [tiered-routing/design.md](tiered-routing/design.md) (the design the tiered routing plan cites; it sits beside that plan).
 
 ## How to run
 
-Run every track as [orchestration.md](orchestration.md) says. Start one orchestrator session per track, on Sonnet:
+Run every track as [orchestration.md](../orchestration.md) says. Start one orchestrator session per track, on Sonnet:
 
-> You are the orchestrator for track N of `docs/plan-priorities.md`. Read `docs/orchestration.md` and the track's plan file, then follow it from the first unchecked step.
+> You are the orchestrator for track N of `docs/plans/priorities.md`. Read `docs/orchestration.md` and the track's plan file, then follow it from the first unchecked step.
 
-Track 1's steps live in several plans. For a step named by ID (for example AV2.1 or P4.2), find it with `grep -n '\*\*AV2.1\*\*' docs/*.md docs/plan-tiered-routing/*.md` and read only that step's block, plus the plan's How to run section if it has one. Tick the box where the step lives.
+Track 1's steps live in several plans. For a step named by ID (for example AV2.1 or P4.2), find it with `grep -rn '\*\*AV2.1\*\*' docs/plans/` and read only that step's block, plus the plan's How to run section if it has one. Tick the box where the step lives.
 
 ## Owner decisions (2026-11-24)
 
@@ -88,7 +88,7 @@ Track 1's steps live in several plans. For a step named by ID (for example AV2.1
 
 ## Track 1: web search
 
-Starts only after 1.0 ships: [ADR 0002](adr/0002-v1-scope-limits-and-ship-criteria.md) keeps Tetera conversation-only through 1.0.
+Starts only after 1.0 ships: [ADR 0002](../adr/0002-v1-scope-limits-and-ship-criteria.md) keeps Tetera conversation-only through 1.0.
 
 ### Quick search: what it is
 
@@ -112,7 +112,7 @@ So each call is approved by fixed rules instead of a model:
 - `model-gateway` signs the approval on a dedicated route;
 - the MCP gateway front checks the signature, the user's permission and the fetch rules as it does for every call.
 
-The judge arrives with research reports (W7). They are linear too, so their searches and fetches are approved by the same fixed rules (owner decision 2026-11-25), and the judge reviews the finished draft against the summaries instead of each call ([Phase 5B](plan-tiered-routing/phase-5b-research-judge.md)).
+The judge arrives with research reports (W7). They are linear too, so their searches and fetches are approved by the same fixed rules (owner decision 2026-11-25), and the judge reviews the finished draft against the summaries instead of each call ([Phase 5B](tiered-routing/phase-5b-research-judge.md)).
 
 Residual risk: search queries are a way for data to leave the house. A compromised `server` could encode data in queries, and a judge would not reliably catch that either. The fixed limits (query length, count per turn and per hour) bound it. Track 2 adds PII checks on every query.
 
@@ -131,21 +131,21 @@ Until then, roles use admin-pinned models, usage counts against token budgets pe
 
 | Stage | Content | Steps |
 | --- | --- | --- |
-| W0 | Records | O0.1 to O0.3 below; [audit viewer](plan-audit-viewer.md) AV0.2 |
+| W0 | Records | O0.1 to O0.3 below; [audit viewer](audit-viewer.md) AV0.2 |
 | W1 | Step records | Audit viewer AV2.1, AV2.2, AV2.3: the `step` span kind (written by `model-gateway` only), the `prompt` payload, and `provider_request` sealed on each attempt |
-| W2 | Egress proxy | Tiered routing [Phase 4](plan-tiered-routing/phase-4-egress-proxy.md): P4.1 to P4.8. In P4.4, leave out the decider addresses, which come with track 4 |
-| W3 | MCP gateway, `searxng`, search and fetch | Tiered routing [Phase 5A](plan-tiered-routing/phase-5a-mcp-gateway.md): every step except those it marks dropped or deferred, including P5.2 to P5.5 (approval types, signing key, signing, verification) |
+| W2 | Egress proxy | Tiered routing [Phase 4](tiered-routing/phase-4-egress-proxy.md): P4.1 to P4.8. In P4.4, leave out the decider addresses, which come with track 4 |
+| W3 | MCP gateway, `searxng`, search and fetch | Tiered routing [Phase 5A](tiered-routing/phase-5a-mcp-gateway.md): every step except those it marks dropped or deferred, including P5.2 to P5.5 (approval types, signing key, signing, verification) |
 | W4 | Roles pinned to models | W4.1 and W4.2 below |
 | W5 | Quick search | W5.1 to W5.6 below |
-| W6 | Admin pages for search | Tiered routing [Phase 8](plan-tiered-routing/phase-8-admin-ui.md) P8.6a (MCP permissions, front status, approval key, egress status), P8.6c (egress page), P8.6d (editable quick search and MCP limits), P8.6e (quick search on and off), P8.6f (search page), P8.8a and P8.9a. P8.6g (server registry) waits for P5A.16 and is not part of W6. The admin UI overhaul is merged (`services/admin/src/constants.rs` is on `main`), so gate G0 is cleared |
-| W7 | Research reports and the judge | Tiered routing [Phase 5B](plan-tiered-routing/phase-5b-research-judge.md): P5B.1, P5.9, P5.10 (token cap), P5.6, P5B.2 to P5B.8, P5.13, P5.17 and P5.18. P5.7 and P5.8 move to track 4; P5.14 and P5.15 are replaced by the W4 role pins (the three research roles are added there) and the research limits in P5B.3 |
+| W6 | Admin pages for search | Tiered routing [Phase 8](tiered-routing/phase-8-admin-ui.md) P8.6a (MCP permissions, front status, approval key, egress status), P8.6c (egress page), P8.6d (editable quick search and MCP limits), P8.6e (quick search on and off), P8.6f (search page), P8.8a and P8.9a. P8.6g (server registry) waits for P5A.16 and is not part of W6. The admin UI overhaul is merged (`services/admin/src/constants.rs` is on `main`), so gate G0 is cleared |
+| W7 | Research reports and the judge | Tiered routing [Phase 5B](tiered-routing/phase-5b-research-judge.md): P5B.1, P5.9, P5.10 (token cap), P5.6, P5B.2 to P5B.8, P5.13, P5.17 and P5.18. P5.7 and P5.8 move to track 4; P5.14 and P5.15 are replaced by the W4 role pins (the three research roles are added there) and the research limits in P5B.3 |
 
 #### W0: records
 
 - [x] **O0.1** `docs(adr): amend 0019: order of work after 1.0` · haiku
   Files: `docs/adr/0019-post-v1-order-and-tools.md`.
   Do: add the new order:
-  0. the refactor in [plan-refactor.md](plan-refactor.md), each stage landing before the track 1 stage that needs it (no behaviour change);
+  0. the refactor in [plan-refactor.md](_archive/refactor.md), each stage landing before the track 1 stage that needs it (no behaviour change);
   1. step records;
   2. the egress proxy;
   3. the MCP gateway and `searxng`;
@@ -165,10 +165,10 @@ Until then, roles use admin-pinned models, usage counts against token budgets pe
 
   Accept: `scripts/check-docs.sh` passes; the Amendments section names this file.
 - [x] **O0.2** `docs(docs): point the tiered routing plan at the new order` · haiku · after O0.1
-  Files: `docs/plan-tiered-routing.md`, `docs/plan-tiered-routing/phase-0-docs.md`, `docs/plan-tiered-routing/phase-5a-mcp-gateway.md`.
+  Files: `docs/plans/tiered-routing/plan.md`, `docs/plans/tiered-routing/phase-0-docs.md`, `docs/plans/tiered-routing/phase-5a-mcp-gateway.md`.
   Do: confirm the order text in P0.10 and P0.16 matches O0.1 (O0.1 is the only place that sets ADR 0019's order; P5A.24 no longer carries it), and that the Phases table marks Phases 4, 5A and 5B as run under track 1. The commit that added this file already made those edits; this step checks them after O0.1 is accepted.
 - [x] **O0.3** `docs(docs): reorder the post-v1 plan` · haiku · after O0.1
-  Files: `docs/plan-post-v1.md`. Replaces tiered routing P0.16.
+  Files: `docs/plans/post-v1.md`. Replaces tiered routing P0.16.
 
 #### W4: roles without tiers
 
@@ -238,7 +238,7 @@ Until then, roles use admin-pinned models, usage counts against token budgets pe
 - G15: decided 2026-11-24: fetch has its own egress source; the proxy blocks private ranges, the front does the rest. robots.txt: not read for user-initiated searches (decided 2026-11-25).
 - G16: decided 2026-11-24: the 10-point checklist in Phase 5A approves each further MCP server.
 
-Gate definitions are in the [tiered routing plan](plan-tiered-routing.md#owner-gates).
+Gate definitions are in the [tiered routing plan](tiered-routing/plan.md#owner-gates).
 
 ## Cross-track decisions
 

@@ -1,10 +1,10 @@
 # Phase 4: egress proxy (branch `feat/egress-proxy`)
 
-Previous: [Phase 3](phase-3-auto.md) · Next: [Phase 5A](phase-5a-mcp-gateway.md) · Tracker: [task-tracker.md](../task-tracker.md)
+Previous: [Phase 3](phase-3-auto.md) · Next: [Phase 5A](phase-5a-mcp-gateway.md) · Tracker: [task-tracker.md](../../task-tracker.md)
 
-Part of [the tiered routing plan](../plan-tiered-routing.md). Its How to run, Owner gates and Assumptions sections apply to every step here.
+Part of [the tiered routing plan](plan.md). Its How to run, Owner gates and Assumptions sections apply to every step here.
 
-The egress proxy is a purpose-built Rust service in this repo (G8, decided by the owner): component and compose service `egress-proxy`, crate `services/egress-proxy` (package `tetera-egress-proxy`), API `/api/egress-proxy/v1` ([ADR 0022](../adr/0022-api-path-conventions.md) pattern), uid 10006, new ADR 0056. It is the only service with a route out, except Caddy (certificates). It never sees content: HTTPS passes as a `CONNECT` tunnel, with no TLS interception.
+The egress proxy is a purpose-built Rust service in this repo (G8, decided by the owner): component and compose service `egress-proxy`, crate `services/egress-proxy` (package `tetera-egress-proxy`), API `/api/egress-proxy/v1` ([ADR 0022](../../adr/0022-api-path-conventions.md) pattern), uid 10006, new ADR 0056. It is the only service with a route out, except Caddy (certificates). It never sees content: HTTPS passes as a `CONNECT` tunnel, with no TLS interception.
 
 Needs G8, G0 (cleared: `constants.rs` is on `main`) and ADR 0056, which the owner accepted on 2026-11-24, so P4.1a may start. The steps are in run order, which is not numeric order: P4.4, P4.4a and P4.4b run before P4.3a, because the proxy denies everything until the admin pushes, so a caller moved before the push would lose its route. Each step's commit passes the checks on its own.
 
@@ -26,7 +26,7 @@ Steps marked **[draft PR]** change `compose.yaml`, a Dockerfile, a network or a 
 - **Zero new crates.** `tokio`, `axum` 0.8 (API only), `serde`, `tracing`, `tetera-proto` and `tetera-service`. The request head is parsed by hand.
 
 - [x] **P4.1** `docs(adr): confirm ADR coverage for the egress proxy` · haiku
-  Files: `docs/adr/0056-egress-proxy.md` (from `0000-template.md`), `docs/adr/README.md` index row, `docs/plan-tiered-routing.md` (Phase 4 status to `in progress`).
+  Files: `docs/adr/0056-egress-proxy.md` (from `0000-template.md`), `docs/adr/README.md` index row, `docs/plans/tiered-routing/plan.md` (Phase 4 status to `in progress`).
   Do: ADR 0019 names the proxy only in its order and tool rule 2 (egress denied by default, allowed per destination), 0006 says it ships after v1, and 0038 names no component, so no ADR decides this component: write ADR 0056, Status Proposed, with the choices in "How the proxy works" above (name `egress-proxy`, API prefix, audience `admin`, link `admin-egress-proxy`, networks and the one route out, per-source listeners, CONNECT only for HTTPS with no interception, the host and address checks and the rebinding defence, plain HTTP and the relay, limits, logs, no persistent state, zero new crates, uid 10006), the alternatives (third-party proxy image: rejected by the owner at G8; a proxy credential in a URL: rejected, AGENTS.md; TLS interception: rejected), and a verification list naming the tests of P4.1a, P4.1b and P4.5. It lists the amendments P4.6 to P4.7e will propose. Haiku transcribes this phase's decisions and invents none.
   Accept: ADR format check and `scripts/check-docs.sh` pass; README row added. Gate: ADR 0056 accepted by the owner on 2026-11-24 (with G8), so P4.1a may start.
 
@@ -121,7 +121,7 @@ Steps marked **[draft PR]** change `compose.yaml`, a Dockerfile, a network or a 
   Files: `docs/adr/0040-admin.md`. Do: the admin joins `egress-admin`, calls the proxy (`admin-egress-proxy`, `TETERA_EGRESS_PROXY_URL`), derives and pushes the allowlists, and stores the approvals (P4.4a). Accept: `scripts/check-docs.sh` passes.
 
 - [x] **P4.8** `docs(docs): update the architecture network table and diagram` · haiku · after P4.7f
-  Files: `docs/architecture.md` (glossary: `egress proxy` leaves the reserved names and gets a row; Picture; Components at a glance; Network map; the "Outbound access" sentence; the networks line of the header comment is `compose.yaml`'s, done in P4.3), `docs/guide.md` (a line on the Services page's blocked outbound requests section where it lists the page; Networks table lines for the gateway, alerter and cpa, and the diagram nodes that say "direct outbound"), `docs/plan-tiered-routing.md` (Phase 4 status to `PR open`).
+  Files: `docs/architecture.md` (glossary: `egress proxy` leaves the reserved names and gets a row; Picture; Components at a glance; Network map; the "Outbound access" sentence; the networks line of the header comment is `compose.yaml`'s, done in P4.3), `docs/guide.md` (a line on the Services page's blocked outbound requests section where it lists the page; Networks table lines for the gateway, alerter and cpa, and the diagram nodes that say "direct outbound"), `docs/plans/tiered-routing/plan.md` (Phase 4 status to `PR open`).
   Do: describe the proxy as the one service with a route out besides Caddy, its three source networks, `egress-admin`, `egress-outbound`, and remove `outbound` and `alerter-outbound`. Match `compose.yaml`; no new facts.
   Accept: `scripts/check-docs.sh` passes; the network names in the docs equal those in `compose.yaml` (grep).
 

@@ -46,4 +46,4 @@ The reference's own first page, `/admin/reference/`, is a list, not an article: 
 
 <!-- live: layout_article -->
 
-Other pages, Home and Alerts, do not fit these four. The full list of layouts is rule 5 of the redesign plan (`docs/plan-admin-redesign.md`).
+Other pages, Home and Alerts, do not fit these four. The full list of layouts is rule 5 of the redesign plan (`docs/plans/_archive/admin-redesign.md`).
