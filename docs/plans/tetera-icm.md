@@ -244,7 +244,7 @@ It runs on the OpenChamber agents in `~/.config/opencode/agents/` (checked 2026-
   Risk: none.
   Escalate if: the check passes while the index is stale.
 
-- [ ] 8. Propose the ADR 0033 amendment
+- [x] 8. Propose the ADR 0033 amendment
   Files:
     - Modify: `docs/adr/0033-repository-layout.md`.
       - Line 26 becomes `docs/                       adr/, openapi/, style/, plans/`, keeping the column alignment.
