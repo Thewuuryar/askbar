@@ -21,7 +21,7 @@ The [glossary](docs/architecture.md#glossary) is the list. Everything, from path
 | `services/bootstrap/` | Creates the per-link tokens on first start, then exits. |
 | `clients/desktop/` | The desktop app, its own Cargo workspace: `src-tauri/` (package `tetera-client`, program `tetera`), the popup in `ui/` (no build step) and its `tests/`. |
 | `compose.yaml`, `compose.staging.yaml`, `Dockerfile`, `deploy/` | The stack, the staging override, the images, and Caddy's bootstrap config. |
-| `docs/` | `architecture.md`, `guide.md`, `adr/` (decisions), `style/`, `wire-contract.md`, `openapi/` (one file per API), `releases/`. |
+| `docs/` | `architecture.md`, `guide.md`, `adr/` (decisions), `plans/` (plans; status in frontmatter, index generated), `style/`, `wire-contract.md`, `openapi/` (one file per API), `releases/`. |
 | `scripts/`, `tests/` | Smoke, isolation and docs checks; `tests/e2e/` has the admin browser test and the mock model. |
 
 The layout's rules are in [ADR 0033](docs/adr/0033-repository-layout.md). A new service needs a name and an ADR first ([ADR 0038](docs/adr/0038-names-and-new-components-without-a-name-check.md)).
@@ -107,12 +107,17 @@ The whole API is [docs/openapi/admin.v1.yaml](docs/openapi/admin.v1.yaml).
   pass ([ADR 0026](docs/adr/0026-dependency-license-check.md)). Commit both `package-lock.json` files with any
   npm change.
 - **Constants.** `services/admin/src/constants.rs` and `services/mcp-gateway/src/constants.rs` are the only two. A number or string the admin may change on the Advanced page gets `DEFAULT_*`, `MIN_*`/`MAX_*` and a row in `LIMITS`; a protocol fact or security parameter stays beside its code with `// fixed: <why>`. `scripts/check-constants.sh` fails on a literal anywhere else.
+- **Compatibility.**
+  - Proto and API changes are additive: `#[serde(default)]`, optional fields, no renames.
+  - An old server with a new gateway keeps working, and the reverse. A test parses the old payload shape.
+  - Never rename a volume. Append migrations; never edit an earlier one.
+  - Pushed constants are additive and defaulted. A service uses the `tetera-proto` defaults until its first push.
 - Names, logs and audit, and UI text follow [docs/style/](docs/style/). The rules an agent must never break are the
   "Hard rules" in [AGENTS.md](AGENTS.md).
 
 ## Workflow
 
-- **Approach.** Write code the ponytail way — the smallest complete change, no code nobody asked for. AI agents load the `ponytail` skill (`.claude/skills/ponytail/SKILL.md`) for every coding task, and read only the code they change: Graphify first, then grep and line ranges, as [Reading the code](docs/orchestration.md#reading-the-code) says.
+- **Approach.** Make the smallest complete change, with no code nobody asked for, and read only the code you change.
 - **Branches.** `<type>/<short-kebab-description>`; type is one of `feat`, `fix`, `docs`, `refactor`, `test`, `chore`,
   `ci`. Branch from `main`; never push to it.
 - **Commits.** [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): subject`, imperative, lower
@@ -173,3 +178,17 @@ date to look again. `scripts/check-deny-fixture.sh` shows that `cargo deny` stil
 
 Run `npm test` and `scripts/smoke.sh`, and keep clippy clean in both workspaces. If you touched `compose.yaml`, `Dockerfile`s, Caddy or anything about who can
 reach what, run `scripts/check-isolation.sh` too (it needs Docker) and say that you did. If you could not run something, say so in the PR; never imply it passed.
+
+### Checks by change
+
+CI runs all of these; locally, run what your machine has.
+
+| Touches | Run |
+| --- | --- |
+| Rust crate or service | `cargo fmt --all --check`, `cargo clippy -p <crate> --all-targets --locked -- -D warnings`, `cargo test -p <crate>` (OpenAPI tests run with it) |
+| `clients/desktop` | The same three inside `clients/desktop`, then `npm test` |
+| Admin UI (`services/admin/src/ui`) | `cargo test -p tetera-admin`, then `npm test` |
+| Docs or ADR only | `scripts/check-docs.sh` |
+| Dependency or crate feature added | `cargo deny check`; `node scripts/check-npm-licenses.js package-lock.json clients/desktop/package-lock.json` |
+| `compose.yaml`, Dockerfile, network, volume, `scripts/check-isolation.sh` | `scripts/check-isolation.sh` (needs Docker) |
+| Stage end | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace`, the same three in `clients/desktop` if touched, `npm test`, `scripts/smoke.sh`, plus the rows above |

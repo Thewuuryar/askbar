@@ -23,7 +23,7 @@ tetera/
   deploy/                     caddy/, cpa/
   tests/e2e/                  mock_llm.py, admin.test.js, the 3-user load target
   scripts/
-  docs/                       adr/, openapi/, style/
+  docs/                       adr/, openapi/, style/, plans/
 ```
 
 - A directory under `services/` builds one image, as one target of the root `Dockerfile`, named for its glossary component ([ADR 0021](0021-names-and-new-components.md)). A shared library goes under `crates/`.
@@ -42,3 +42,4 @@ tetera/
 Paths in scripts, tests, compose and the docs change once. A server-only machine builds and tests the root workspace without GTK. The client gets its own `Cargo.lock`, so shared dependencies can drift between the two workspaces. Enforced by the build: compose, the Dockerfile and the tests use these paths.
 
 ## Amendments
+- 2026-12-05 (accepted by the owner): docs/ adds plans/, where plans live with a status line each and a generated index; the record shape is in [docs/plans/CONTEXT.md](../plans/CONTEXT.md).

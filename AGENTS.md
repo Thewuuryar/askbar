@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Rules for AI coding agents working on Tetera (Claude Code, Codex, Cursor, Copilot, others). Humans follow them too; the long form is [CONTRIBUTING.md](CONTRIBUTING.md): the commands, conventions and the branch and commit rules live there. Plans with numbered steps run as [docs/orchestration.md](docs/orchestration.md) says.
+Rules for AI coding agents working on Tetera (Claude Code, Codex, Cursor, Copilot, others). Humans follow them too; the long form is [CONTRIBUTING.md](CONTRIBUTING.md): the commands, conventions and the branch and commit rules live there. Plans live in [docs/plans/](docs/plans/CONTEXT.md).
 
 "Agent" here means a coding agent working on this repo. Tetera itself has none through 1.0 ([ADR 0002](docs/adr/0002-v1-scope-limits-and-ship-criteria.md)): do not add tools, a shell or file access for the model.
 
@@ -17,7 +17,7 @@ If code and `docs/architecture.md` disagree on behaviour the target has already 
 
 ## How to work
 
-Write code the ponytail way (smallest complete change; load the `ponytail` skill), read only the code you change, and return `ApiError` with an `ErrorCode`. The rest is in [CONTRIBUTING.md](CONTRIBUTING.md).
+Make the smallest complete change, read only the code you change, and return `ApiError` with an `ErrorCode`. The rest is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Hard rules (MUST NOT)
 
