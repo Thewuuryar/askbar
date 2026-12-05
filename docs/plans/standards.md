@@ -5,7 +5,7 @@ status: in-progress
 
 Next: [Order of work](priorities.md) · Index: [_index.md](_index.md)
 
-Status: proposed, 2026-12-01. Runs as [orchestration.md](../orchestration.md) says. The checks come first, each with a shrink-only baseline that records today's violations per file and fails only on new ones; stages 1-4 lower those baselines to zero, and every doc and `AGENTS.md` rule lands in the same commit as the check or code it describes. Nothing here changes behaviour: it records and enforces the standards the other tracks build on.
+Status: proposed, 2026-12-01. The checks come first, each with a shrink-only baseline that records today's violations per file and fails only on new ones; stages 1-4 lower those baselines to zero, and every doc and `AGENTS.md` rule lands in the same commit as the check or code it describes. Nothing here changes behaviour: it records and enforces the standards the other tracks build on.
 
 ## Why
 
@@ -37,7 +37,7 @@ Condensed from the owner's standards; where a doc already says it, this plan lin
 - **One concern per commit**, with the exact subject below. Tests and docs go in the same commit as the code.
 - **Accept check:** the step's named check passes; `cargo test` and the client and e2e suites pass; `scripts/check-isolation.sh` passes when the step touches what it covers; every stage-4 check that exists by then passes; the step's baseline is lower or unchanged, never higher.
 - **Never get past a check:** no new entry in a suppressions file or baseline, and no disable comment, to make a check pass.
-- **Models:** a step runs on `worker` or `fast`. A step with a migration or that touches audit or approval also carries `deep`, the model that reviews it. See [orchestration.md](../orchestration.md) for the mapping.
+- **Models:** a step runs on `worker` or `fast`. A step with a migration or that touches audit or approval also carries `deep`, the model that reviews it. `worker` is @general (`lite/worker`), `fast` is `lite/fast`, `deep` is the `/review` command (`lite/deep`).
 - **`AGENTS.md` lines** land with their checks: the Constants line in C0.2, and the UI token, component, look and exception lines in U1.4, each named in that step's `Do`.
 
 ## S1: standards checks

@@ -5,7 +5,7 @@ status: accepted
 
 Previous: [Refactor](_archive/refactor.md) · Next: [Audit viewer](audit-viewer.md) · Index: [_index.md](_index.md)
 
-Status: proposed, 2026-11-23; owner decisions added 2026-11-24. The order below is the owner's. The owner accepted the amendment to [ADR 0019](../adr/0019-post-v1-order-and-tools.md) in step O0.1 on 2026-11-24, so the order is in effect. Rules for agents: [AGENTS.md](../../AGENTS.md). How every plan runs: [orchestration.md](../orchestration.md).
+Status: proposed, 2026-11-23; owner decisions added 2026-11-24. The order below is the owner's. The owner accepted the amendment to [ADR 0019](../adr/0019-post-v1-order-and-tools.md) in step O0.1 on 2026-11-24, so the order is in effect. Rules for agents: [AGENTS.md](../../AGENTS.md).
 
 This file decides **order** and the few things the order changes. Each track's own plan decides behaviour and holds the steps. Where a track reuses steps from another plan, this file names them by ID instead of copying them.
 
@@ -65,13 +65,9 @@ Every plan in reading order. Each carries a `Previous / Next / Index` line at th
 | 23 | [plan-admin-redesign.md](_archive/admin-redesign.md) | finished, kept as the redesign record | done |
 | 24 | [plan-standards.md](standards.md) | standards, proposed | proposed |
 
-Not plans, so outside the order: [orchestration.md](../orchestration.md) (how every plan runs) and [tiered-routing/design.md](tiered-routing/design.md) (the design the tiered routing plan cites; it sits beside that plan).
+Not a plan, so outside the order: [tiered-routing/design.md](tiered-routing/design.md) (the design the tiered routing plan cites; it sits beside that plan).
 
 ## How to run
-
-Run every track as [orchestration.md](../orchestration.md) says. Start one orchestrator session per track, on Sonnet:
-
-> You are the orchestrator for track N of `docs/plans/priorities.md`. Read `docs/orchestration.md` and the track's plan file, then follow it from the first unchecked step.
 
 Track 1's steps live in several plans. For a step named by ID (for example AV2.1 or P4.2), find it with `grep -rn '\*\*AV2.1\*\*' docs/plans/` and read only that step's block, plus the plan's How to run section if it has one. Tick the box where the step lives.
 

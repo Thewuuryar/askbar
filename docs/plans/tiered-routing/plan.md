@@ -36,11 +36,7 @@ Risks and open questions for the owner: [risks.md](risks.md).
 
 ## How to run
 
-Run this plan as [orchestration.md](../../orchestration.md) says. The orchestrator reads this file and the current phase's file only: the first phase in the Phases table that is not `done` or `PR open`. Start a session with:
-
-> You are the orchestrator for `docs/plans/tiered-routing/plan.md`. Read `docs/orchestration.md`, this file and the current phase file it names, then follow them from the first unchecked step.
-
-This plan adds to the shared rules:
+Rules for this plan:
 
 - **Design citations.** When a step cites the design, the brief says: "read only that part. Find it with `grep -n '^##' docs/plans/tiered-routing/design.md` and read that range (for an ADR amendment, the ADR's row in the design's ADR updates table)."
 - **Phase state.** One branch per phase, named in the phase heading. "After Phase N" means its status is `PR open` or `done`.

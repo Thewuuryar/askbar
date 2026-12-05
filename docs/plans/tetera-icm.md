@@ -184,7 +184,7 @@ It runs on the OpenChamber agents in `~/.config/opencode/agents/` (checked 2026-
   Risk: none.
   Escalate if: a file that isn't Markdown names `task-tracker`.
 
-- [ ] 5. Delete orchestration.md, keeping two sections in CONTRIBUTING.md
+- [x] 5. Delete orchestration.md, keeping two sections in CONTRIBUTING.md
   Files:
     - Delete: `docs/orchestration.md` (`git rm`). Copy the two sections below out of it first.
     - Modify: `CONTRIBUTING.md`:
