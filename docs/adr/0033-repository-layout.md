@@ -42,4 +42,4 @@ tetera/
 Paths in scripts, tests, compose and the docs change once. A server-only machine builds and tests the root workspace without GTK. The client gets its own `Cargo.lock`, so shared dependencies can drift between the two workspaces. Enforced by the build: compose, the Dockerfile and the tests use these paths.
 
 ## Amendments
-- 2026-12-05 (proposed, not yet accepted by the owner): docs/ adds plans/, where plans live with a status line each and a generated index; the record shape is in [docs/plans/CONTEXT.md](../plans/CONTEXT.md).
+- 2026-12-05 (accepted by the owner): docs/ adds plans/, where plans live with a status line each and a generated index; the record shape is in [docs/plans/CONTEXT.md](../plans/CONTEXT.md).
