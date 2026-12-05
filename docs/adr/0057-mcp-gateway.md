@@ -3,7 +3,7 @@
 Status: Accepted
 Date: 2026-11-24
 Kind: component
-Source: plan phase 5A ([phase-5a-mcp-gateway](../plan-tiered-routing/phase-5a-mcp-gateway.md)); owner decisions G13 and G16
+Source: plan phase 5A ([phase-5a-mcp-gateway](../plans/tiered-routing/phase-5a-mcp-gateway.md)); owner decisions G13 and G16
 
 ## Context
 
@@ -19,11 +19,11 @@ Source: plan phase 5A ([phase-5a-mcp-gateway](../plan-tiered-routing/phase-5a-mc
 - **Egress:** default deny, through the proxy ([0056](0056-egress-proxy.md)) with two sources of its own, `searxng` (exact engine hosts) and `fetch` (one `any_public` entry, ports 80 and 443). `fetch` has its own source so a wildcard-public identity is never shared with a credentialed server.
 - **Check order on a call:** config present (else fail closed) → approval → tool permission → open the audit span and wait for the acknowledgement → run the tool → close the span. A failure at any step refuses with a distinct problem+json code before anything runs.
 - **Approval:** Ed25519 with `ring`, in a new optional `approval` feature of `tetera-service`; `tetera-proto` holds the types, no crypto. The action hash is SHA-256 over canonical JSON. Verify checks signature, hash, 60 s expiry and a one-time ID.
-- **Fetch rules** (G15): enforced in the front, listed in [How it works](../plan-tiered-routing/phase-5a-mcp-gateway.md#how-it-works-the-plans-decisions-the-mcp-gateway-adr-records-them-in-p5a2), not copied here.
+- **Fetch rules** (G15): enforced in the front, listed in [How it works](../plans/tiered-routing/phase-5a-mcp-gateway.md#how-it-works-the-plans-decisions-the-mcp-gateway-adr-records-them-in-p5a2), not copied here.
 - **Output is untrusted data;** `search` and `fetch` are each a per-user permission, off by default.
 - **`searxng`:** the unmodified upstream image (AGPL-3.0, a separate container; source link in the third-party notices), pinned by digest, in a derived image that adds only the settings file and a start script writing a random `secret_key` into tmpfs. Hardened per 0032. Settings and the non-root spike are in the plan file.
 - **Registry:** a tool name maps to a native handler. A second kind, upstream MCP server (`rmcp`, added at G16), is future work and changes no client API; it is not built now.
-- **Each further MCP server** passes the [G16 checklist](../plan-tiered-routing/phase-5a-mcp-gateway.md#g16-checklist-for-each-further-mcp-server).
+- **Each further MCP server** passes the [G16 checklist](../plans/tiered-routing/phase-5a-mcp-gateway.md#g16-checklist-for-each-further-mcp-server).
 - **No new crates** beyond `ring` (a direct, optional dependency of `tetera-service`) and the workspace's own.
 
 Invariants once built: no call runs before its audit span is acknowledged; no unsigned, replayed, swapped or expired approval runs a tool; the front has no route to the server or admin APIs.

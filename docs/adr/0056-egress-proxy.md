@@ -2,7 +2,7 @@
 
 Status: Accepted
 Date: 2026-11-24
-Source: plan phase 4 ([plan-tiered-routing](../plan-tiered-routing/phase-4-egress-proxy.md)); owner decision G8
+Source: plan phase 4 ([plan-tiered-routing](../plans/tiered-routing/phase-4-egress-proxy.md)); owner decision G8
 
 ## Context
 

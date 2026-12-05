@@ -136,7 +136,7 @@ It runs on the OpenChamber agents in `~/.config/opencode/agents/` (checked 2026-
   Risk: a link in a moved file that pointed into its own old directory ends up at the wrong depth. Resolving first and then relativizing handles this, and check-docs catches anything missed.
   Escalate if: check-docs reports a broken link outside `docs/adr/`, or a plan file exists that is not in the File map.
 
-- [ ] 2. Fix plan links in the ADRs (editorial)
+- [x] 2. Fix plan links in the ADRs (editorial)
   Files:
     - Modify: `docs/adr/0010-auditor.md:65`, `docs/adr/0014-model-gateway-and-providers.md:45`, `docs/adr/0019-post-v1-order-and-tools.md:53`, `docs/adr/0051-auditor.md:101,103,104`, `docs/adr/0052-tetera-audit-crate.md:55`, `docs/adr/0054-model-gateway.md:82,83`, `docs/adr/0055-alerter.md:86`, `docs/adr/0059-external-cpa-searxng.md:27`.
   Change: run `/tmp/opencode/relink.py` on `docs/adr/*.md`.
