@@ -21,7 +21,7 @@ The [glossary](docs/architecture.md#glossary) is the list. Everything, from path
 | `services/bootstrap/` | Creates the per-link tokens on first start, then exits. |
 | `clients/desktop/` | The desktop app, its own Cargo workspace: `src-tauri/` (package `tetera-client`, program `tetera`), the popup in `ui/` (no build step) and its `tests/`. |
 | `compose.yaml`, `compose.staging.yaml`, `Dockerfile`, `deploy/` | The stack, the staging override, the images, and Caddy's bootstrap config. |
-| `docs/` | `architecture.md`, `guide.md`, `adr/` (decisions), `style/`, `wire-contract.md`, `openapi/` (one file per API), `releases/`. |
+| `docs/` | `architecture.md`, `guide.md`, `adr/` (decisions), `plans/` (plans; status in frontmatter, index generated), `style/`, `wire-contract.md`, `openapi/` (one file per API), `releases/`. |
 | `scripts/`, `tests/` | Smoke, isolation and docs checks; `tests/e2e/` has the admin browser test and the mock model. |
 
 The layout's rules are in [ADR 0033](docs/adr/0033-repository-layout.md). A new service needs a name and an ADR first ([ADR 0038](docs/adr/0038-names-and-new-components-without-a-name-check.md)).

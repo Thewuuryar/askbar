@@ -207,7 +207,7 @@ It runs on the OpenChamber agents in `~/.config/opencode/agents/` (checked 2026-
   Risk: every agent reads `AGENTS.md`, so change only line 3.
   Escalate if: a file that isn't Markdown names `orchestration.md`.
 
-- [ ] 6. Add the plans contract and route to it
+- [x] 6. Add the plans contract and route to it
   Files:
     - Create: `docs/plans/CONTEXT.md`
     - Modify: `CONTRIBUTING.md` Layout table, row `docs/` (~line 24): add `plans/ (plans; status in frontmatter, index generated)` after `adr/ (decisions)`.
