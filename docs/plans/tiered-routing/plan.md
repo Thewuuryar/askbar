@@ -3,7 +3,7 @@ status: in-progress
 ---
 # Plan: tiered model routing
 
-Previous: [Audit viewer](../audit-viewer.md) · Next: [Phase 0](phase-0-docs.md) · Tracker: [task-tracker.md](../../task-tracker.md)
+Previous: [Audit viewer](../audit-viewer.md) · Next: [Phase 0](phase-0-docs.md) · Index: [_index.md](../_index.md)
 
 Status: proposed, after 1.0. **Order:** [plan-priorities.md](../priorities.md) runs Phases 4, 5A and 5B (except P5.7 and P5.8) and P8.6a first, as the web search track, with research and judge roles pinned to models; the rest of this plan is track 4, after PII redaction and canaries. Do not start Phase 1 until tracks 1 to 3 have their PRs open. Nothing here is decided until [ADR](../../adr/README.md) for tiered routing (number assigned when written) and the amendments in Phase 0 are accepted. This file and one file per phase in [the tiered-routing folder](./) replace the older local-only classification plan of the same name; the boxes in the phase files track progress.
 

@@ -3,7 +3,7 @@ status: proposed
 ---
 # Plan: release branches, and patches beside the next minor
 
-Previous: [One image](single-image.md) · Next: [Admin redesign](_archive/admin-redesign.md) · Tracker: [task-tracker.md](../task-tracker.md)
+Previous: [One image](single-image.md) · Next: [Admin redesign](_archive/admin-redesign.md) · Index: [_index.md](_index.md)
 
 Status: proposed. Not built, and not decided: it changes the release rule in [ADR 0018](../adr/0018-releases-and-migrations.md), so the owner decides first.
 

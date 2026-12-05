@@ -3,7 +3,7 @@ status: in-progress
 ---
 # Plan: standards, docs and the foundations for extension
 
-Next: [Order of work](priorities.md) · Tracker: [task-tracker.md](../task-tracker.md)
+Next: [Order of work](priorities.md) · Index: [_index.md](_index.md)
 
 Status: proposed, 2026-12-01. Runs as [orchestration.md](../orchestration.md) says. The checks come first, each with a shrink-only baseline that records today's violations per file and fails only on new ones; stages 1-4 lower those baselines to zero, and every doc and `AGENTS.md` rule lands in the same commit as the check or code it describes. Nothing here changes behaviour: it records and enforces the standards the other tracks build on.
 
@@ -383,5 +383,5 @@ Not broken down yet; IDs only.
 ## Open owner decisions
 
 - **Budget percentages.** `model-gateway/task.rs` 75/90, `admin/budget_watch.rs` 80/100, `tetera-proto/alerter.rs` 90/100 and 75/80/90/100: do not merge; each gets its own named constant. The final split is open.
-- **Task tracker.** Whether `docs/task-tracker.md` stays, and where this plan sits in [plan-priorities.md](priorities.md)'s order.
+- **Task tracker.** Decided 2026-12-05: removed; [_index.md](_index.md) is generated from the plans.
 - **CODEOWNERS.**

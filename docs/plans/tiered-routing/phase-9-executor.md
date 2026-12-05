@@ -3,7 +3,7 @@ status: proposed
 ---
 # Phase 9: executor (branch `feat/executor`, deferrable, coarse)
 
-Previous: [Phase 8](phase-8-admin-ui.md) · Next: [Phase 10](phase-10-script-library.md) · Tracker: [task-tracker.md](../../task-tracker.md)
+Previous: [Phase 8](phase-8-admin-ui.md) · Next: [Phase 10](phase-10-script-library.md) · Index: [_index.md](../_index.md)
 
 Part of [the tiered routing plan](plan.md). Its How to run, Owner gates and Assumptions sections apply to every step here.
 

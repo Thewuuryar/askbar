@@ -3,7 +3,7 @@ status: proposed
 ---
 # Phase 1: records only (branch `feat/routing-records`)
 
-Previous: [Phase 0](phase-0-docs.md) · Next: [Phase 2](phase-2-shadow.md) · Tracker: [task-tracker.md](../../task-tracker.md)
+Previous: [Phase 0](phase-0-docs.md) · Next: [Phase 2](phase-2-shadow.md) · Index: [_index.md](../_index.md)
 
 Part of [the tiered routing plan](plan.md). Its How to run, Owner gates and Assumptions sections apply to every step here.
 

@@ -3,7 +3,7 @@ status: done
 ---
 # Phase 4: egress proxy (branch `feat/egress-proxy`)
 
-Previous: [Phase 3](phase-3-auto.md) · Next: [Phase 5A](phase-5a-mcp-gateway.md) · Tracker: [task-tracker.md](../../task-tracker.md)
+Previous: [Phase 3](phase-3-auto.md) · Next: [Phase 5A](phase-5a-mcp-gateway.md) · Index: [_index.md](../_index.md)
 
 Part of [the tiered routing plan](plan.md). Its How to run, Owner gates and Assumptions sections apply to every step here.
 

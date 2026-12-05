@@ -3,7 +3,7 @@ status: reference
 ---
 # Risks and open questions for the owner
 
-Previous: [Phase 10](phase-10-script-library.md) · Next: [PII redaction](../pii-redaction.md) · Tracker: [task-tracker.md](../../task-tracker.md)
+Previous: [Phase 10](phase-10-script-library.md) · Next: [PII redaction](../pii-redaction.md) · Index: [_index.md](../_index.md)
 
 Part of [the tiered routing plan](plan.md). For the owner; the orchestrator does not need this file.
 

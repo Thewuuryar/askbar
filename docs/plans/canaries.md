@@ -3,7 +3,7 @@ status: done
 ---
 # Plan: context checks and canaries in model-gateway
 
-Previous: [PII redaction](pii-redaction.md) · Next: [After v1](post-v1.md) · Tracker: [task-tracker.md](../task-tracker.md)
+Previous: [PII redaction](pii-redaction.md) · Next: [After v1](post-v1.md) · Index: [_index.md](_index.md)
 
 Status: proposed, after 1.0. Track 3 in [plan-priorities.md](priorities.md): it starts after web search and PII redaction. Nothing here is decided until the owner accepts the ADR work in Phase 0. This is the smallest version that gives the owner a canary in model calls that detects context overflow, set in the admin UI. Rules for agents: [AGENTS.md](../../AGENTS.md).
 

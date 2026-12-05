@@ -172,7 +172,7 @@ It runs on the OpenChamber agents in `~/.config/opencode/agents/` (checked 2026-
   Risk: none known. check-docs only parses links, anchors and the ADR index, so a leading `---` block shouldn't upset it.
   Escalate if: check-docs fails because of the frontmatter, or the counts differ from those above.
 
-- [ ] 4. Replace task-tracker.md with the index
+- [x] 4. Replace task-tracker.md with the index
   Files:
     - Delete: `docs/task-tracker.md` (`git rm`)
     - Modify: line 3 of each plan in the File map (the `Previous / Next / Tracker` line). Replace the `Tracker:` link to `task-tracker.md` with `Index: [_index.md](_index.md)`; in `tiered-routing/` and `_archive/`, use `../_index.md`.

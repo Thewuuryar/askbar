@@ -3,7 +3,7 @@ status: in-progress
 ---
 # Phase 0: records and docs (branch `docs/tiered-routing-adr`)
 
-Previous: [Tiered routing](plan.md) · Next: [Phase 1](phase-1-records.md) · Tracker: [task-tracker.md](../../task-tracker.md)
+Previous: [Tiered routing](plan.md) · Next: [Phase 1](phase-1-records.md) · Index: [_index.md](../_index.md)
 
 Part of [the tiered routing plan](plan.md). Its How to run, Owner gates and Assumptions sections apply to every step here.
 

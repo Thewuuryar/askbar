@@ -3,7 +3,7 @@ status: accepted
 ---
 # Plan: order of work after 1.0
 
-Previous: [Refactor](_archive/refactor.md) · Next: [Audit viewer](audit-viewer.md) · Tracker: [task-tracker.md](../task-tracker.md)
+Previous: [Refactor](_archive/refactor.md) · Next: [Audit viewer](audit-viewer.md) · Index: [_index.md](_index.md)
 
 Status: proposed, 2026-11-23; owner decisions added 2026-11-24. The order below is the owner's. The owner accepted the amendment to [ADR 0019](../adr/0019-post-v1-order-and-tools.md) in step O0.1 on 2026-11-24, so the order is in effect. Rules for agents: [AGENTS.md](../../AGENTS.md). How every plan runs: [orchestration.md](../orchestration.md).
 
@@ -36,7 +36,7 @@ W0 is docs only and runs alongside R1.
 
 ## Plan index
 
-Every plan in reading order. Each carries a `Previous / Next / Tracker` line at the top; [task-tracker.md](../task-tracker.md) lists every step. A plan used by several tracks sits where its first step runs, and the tiered routing phases keep their phase order, so Phases 4, 5A, 5B and 8 (track 1) come after Phases 0 to 3 (track 4).
+Every plan in reading order. Each carries a `Previous / Next / Index` line at the top; [_index.md](_index.md) counts every step. A plan used by several tracks sits where its first step runs, and the tiered routing phases keep their phase order, so Phases 4, 5A, 5B and 8 (track 1) come after Phases 0 to 3 (track 4).
 
 | # | Plan | Used by | Status |
 | --- | --- | --- | --- |

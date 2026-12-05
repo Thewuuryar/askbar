@@ -3,7 +3,7 @@ status: proposed
 ---
 # Phase 6: agents with MCP tools (branch `feat/agents`)
 
-Previous: [Phase 5B](phase-5b-research-judge.md) · Next: [Phase 8](phase-8-admin-ui.md) · Tracker: [task-tracker.md](../../task-tracker.md)
+Previous: [Phase 5B](phase-5b-research-judge.md) · Next: [Phase 8](phase-8-admin-ui.md) · Index: [_index.md](../_index.md)
 
 Part of [the tiered routing plan](plan.md). Its How to run, Owner gates and Assumptions sections apply to every step here.
 

@@ -3,7 +3,7 @@ status: done
 ---
 # Plan: PII detection and redaction in model-gateway
 
-Previous: [Tiered routing risks](tiered-routing/risks.md) · Next: [Canaries](canaries.md) · Tracker: [task-tracker.md](../task-tracker.md)
+Previous: [Tiered routing risks](tiered-routing/risks.md) · Next: [Canaries](canaries.md) · Index: [_index.md](_index.md)
 
 Status: built on the owner's instruction of 2026-11-26 (regex approved; the two-week detect_only wait waived, a test corpus stands in for it); the Phase 0 ADR amendments (0054, 0014, 0051) were accepted by the owner on 2026-11-26. Track 2 in [plan-priorities.md](priorities.md). Rules for agents: [AGENTS.md](../../AGENTS.md).
 

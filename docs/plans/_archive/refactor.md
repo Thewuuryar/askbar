@@ -3,7 +3,7 @@ status: done
 ---
 # Plan: simplify the code before track 1
 
-Next: [Order of work](../priorities.md) · Tracker: [task-tracker.md](../../task-tracker.md)
+Next: [Order of work](../priorities.md) · Index: [_index.md](../_index.md)
 
 Status: done (every step ticked on `main`, 2026-11-24). Track 0 in [plan-priorities.md](../priorities.md). Runs as [orchestration.md](../../orchestration.md) says. No behaviour changes: every API, payload, record, check and UI stays as it is.
 
