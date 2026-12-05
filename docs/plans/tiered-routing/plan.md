@@ -1,3 +1,6 @@
+---
+status: in-progress
+---
 # Plan: tiered model routing
 
 Previous: [Audit viewer](../audit-viewer.md) · Next: [Phase 0](phase-0-docs.md) · Tracker: [task-tracker.md](../../task-tracker.md)

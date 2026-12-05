@@ -1,3 +1,6 @@
+---
+status: proposed
+---
 # Phase 10: script library (branch `feat/script-library`, deferrable, coarse)
 
 Previous: [Phase 9](phase-9-executor.md) · Next: [Tiered routing risks](risks.md) · Tracker: [task-tracker.md](../../task-tracker.md)

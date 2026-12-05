@@ -1,3 +1,6 @@
+---
+status: done
+---
 # Plan: context checks and canaries in model-gateway
 
 Previous: [PII redaction](pii-redaction.md) · Next: [After v1](post-v1.md) · Tracker: [task-tracker.md](../task-tracker.md)

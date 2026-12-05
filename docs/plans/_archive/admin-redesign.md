@@ -1,3 +1,6 @@
+---
+status: done
+---
 # Plan: finish the admin redesign (phases 5–8)
 
 Previous: [Release branches](../release-branches.md) · Tracker: [task-tracker.md](../../task-tracker.md)

@@ -1,3 +1,6 @@
+---
+status: proposed
+---
 # Plan: release branches, and patches beside the next minor
 
 Previous: [One image](single-image.md) · Next: [Admin redesign](_archive/admin-redesign.md) · Tracker: [task-tracker.md](../task-tracker.md)

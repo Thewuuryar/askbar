@@ -1,3 +1,6 @@
+---
+status: proposed
+---
 # Phase 2: shadow (branch `feat/routing-shadow`)
 
 Previous: [Phase 1](phase-1-records.md) · Next: [Phase 3](phase-3-auto.md) · Tracker: [task-tracker.md](../../task-tracker.md)

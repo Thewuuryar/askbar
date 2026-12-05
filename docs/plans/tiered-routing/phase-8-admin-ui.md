@@ -1,3 +1,6 @@
+---
+status: in-progress
+---
 # Phase 8: admin web UI (branch `feat/admin-routing-ui`, deferred)
 
 Previous: [Phase 6](phase-6-agents.md) · Next: [Phase 9](phase-9-executor.md) · Tracker: [task-tracker.md](../../task-tracker.md)

@@ -1,3 +1,6 @@
+---
+status: done
+---
 # Plan: simplify the code before track 1
 
 Next: [Order of work](../priorities.md) · Tracker: [task-tracker.md](../../task-tracker.md)

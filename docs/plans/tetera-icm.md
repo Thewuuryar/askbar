@@ -149,7 +149,7 @@ It runs on the OpenChamber agents in `~/.config/opencode/agents/` (checked 2026-
   Risk: none beyond step 1.
   Escalate if: any ADR line needs more than a path change to resolve.
 
-- [ ] 3. Add status frontmatter and the generated index
+- [x] 3. Add status frontmatter and the generated index
   Files:
     - Modify: every file in the File map. Add YAML frontmatter as the very first lines: `---`, `status: <value from the map>`, `---`. Keep the existing prose `Status:` line unchanged.
     - Create: `scripts/plan-index.sh`

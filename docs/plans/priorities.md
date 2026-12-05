@@ -1,3 +1,6 @@
+---
+status: accepted
+---
 # Plan: order of work after 1.0
 
 Previous: [Refactor](_archive/refactor.md) · Next: [Audit viewer](audit-viewer.md) · Tracker: [task-tracker.md](../task-tracker.md)

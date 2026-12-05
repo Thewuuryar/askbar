@@ -1,3 +1,6 @@
+---
+status: in-progress
+---
 # Plan: conversation view for sealed audit records
 
 Previous: [Order of work](priorities.md) · Next: [Tiered routing](tiered-routing/plan.md) · Tracker: [task-tracker.md](../task-tracker.md)

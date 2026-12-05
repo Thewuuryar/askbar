@@ -1,3 +1,6 @@
+---
+status: in-progress
+---
 # Plan: standards, docs and the foundations for extension
 
 Next: [Order of work](priorities.md) · Tracker: [task-tracker.md](../task-tracker.md)

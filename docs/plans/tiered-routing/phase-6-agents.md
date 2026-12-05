@@ -1,3 +1,6 @@
+---
+status: proposed
+---
 # Phase 6: agents with MCP tools (branch `feat/agents`)
 
 Previous: [Phase 5B](phase-5b-research-judge.md) · Next: [Phase 8](phase-8-admin-ui.md) · Tracker: [task-tracker.md](../../task-tracker.md)

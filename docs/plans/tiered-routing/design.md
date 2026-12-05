@@ -1,3 +1,6 @@
+---
+status: reference
+---
 # model-gateway: Tiered Routing Design
 
 Nov 10, 2026 · @Jake · revised Nov 18, 2026

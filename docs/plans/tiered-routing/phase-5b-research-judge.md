@@ -1,3 +1,6 @@
+---
+status: in-progress
+---
 # Phase 5B: research reports and the judge (branch `feat/research-judge`)
 
 Previous: [Phase 5A](phase-5a-mcp-gateway.md) · Next: [Phase 6](phase-6-agents.md) · Tracker: [task-tracker.md](../../task-tracker.md)

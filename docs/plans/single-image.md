@@ -1,3 +1,6 @@
+---
+status: proposed
+---
 # Plan: one image, two run modes
 
 Previous: [Container hardening](container-hardening.md) · Next: [Release branches](release-branches.md) · Tracker: [task-tracker.md](../task-tracker.md)

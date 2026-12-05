@@ -1,3 +1,6 @@
+---
+status: proposed
+---
 # Plan: after v1
 
 Previous: [Canaries](canaries.md) · Next: [Container hardening](container-hardening.md) · Tracker: [task-tracker.md](../task-tracker.md)

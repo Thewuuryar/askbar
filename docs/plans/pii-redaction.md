@@ -1,3 +1,6 @@
+---
+status: done
+---
 # Plan: PII detection and redaction in model-gateway
 
 Previous: [Tiered routing risks](tiered-routing/risks.md) · Next: [Canaries](canaries.md) · Tracker: [task-tracker.md](../task-tracker.md)

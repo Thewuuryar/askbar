@@ -1,3 +1,6 @@
+---
+status: in-progress
+---
 # Phase 5A: MCP gateway (branch `feat/mcp-gateway`)
 
 Previous: [Phase 4](phase-4-egress-proxy.md) · Next: [Phase 5B](phase-5b-research-judge.md) · Tracker: [task-tracker.md](../../task-tracker.md)

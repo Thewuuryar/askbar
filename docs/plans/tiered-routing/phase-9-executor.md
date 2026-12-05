@@ -1,3 +1,6 @@
+---
+status: proposed
+---
 # Phase 9: executor (branch `feat/executor`, deferrable, coarse)
 
 Previous: [Phase 8](phase-8-admin-ui.md) · Next: [Phase 10](phase-10-script-library.md) · Tracker: [task-tracker.md](../../task-tracker.md)

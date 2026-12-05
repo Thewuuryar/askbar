@@ -1,3 +1,6 @@
+---
+status: reference
+---
 # Risks and open questions for the owner
 
 Previous: [Phase 10](phase-10-script-library.md) · Next: [PII redaction](../pii-redaction.md) · Tracker: [task-tracker.md](../../task-tracker.md)

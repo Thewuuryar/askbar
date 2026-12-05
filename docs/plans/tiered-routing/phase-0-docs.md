@@ -1,3 +1,6 @@
+---
+status: in-progress
+---
 # Phase 0: records and docs (branch `docs/tiered-routing-adr`)
 
 Previous: [Tiered routing](plan.md) · Next: [Phase 1](phase-1-records.md) · Tracker: [task-tracker.md](../../task-tracker.md)

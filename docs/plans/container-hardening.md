@@ -1,3 +1,6 @@
+---
+status: proposed
+---
 # Plan: harden the containers
 
 Previous: [After v1](post-v1.md) · Next: [One image](single-image.md) · Tracker: [task-tracker.md](../task-tracker.md)
